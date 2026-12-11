@@ -23,7 +23,7 @@ const RCFG = {
   SHAKE_MS: 120,       // длительность толчка, мс
   FADE_OPACITY: 0.25,  // прозрачность препятствия между камерой и героем
   DPR_MAX: 2,          // предел плотности пикселей
-  POOL: { zombie_walker: 90, zombie_runner: 30, zombie_loader: 6, xp: 90, res_wood: 16, res_metal: 16 },   // под Z_MAX ядра: пулы не растут по ходу игры
+  POOL: { zombie_walker: 90, zombie_runner: 30, zombie_loader: 6, zombie_screamer: 8, zombie_bloater: 10, boss_foreman: 1, boss_driver: 1, xp: 90, res_wood: 16, res_metal: 16, res_cloth: 8, res_bolts: 8, res_elec: 8 },   // под Z_MAX ядра: пулы не растут по ходу игры
   CORPSE_S: 0.55,      // сколько лежит убитый зомби, с
   PICK_FLY_S: 0.16,    // подобранное летит к герою, с
   POP_S: 0.38,         // ресурс выскакивает из тайника, с
@@ -217,6 +217,106 @@ const Models = (() => {
     res_wood(){ return mergedMesh('rwood', () => [0, 1, 2].map(i => ({ g: box(0.9, 0.09, 0.2), c: i === 1 ? PAL.woodLight : PAL.wood, p: [0, 0.05 + i * 0.095, (i - 1) * 0.05], r: [0, (i - 1) * 0.12, 0] }))); },
     res_metal(){ return mergedMesh('rmetal', () => [{ g: box(0.3, 0.22, 0.26), c: PAL.metal, p: [-0.12, 0.11, 0.06], r: [0, 0.4, 0] }, { g: box(0.26, 0.2, 0.3), c: PAL.metalDark, p: [0.16, 0.1, -0.04], r: [0, -0.3, 0] }, { g: cyl(0.08, 0.08, 0.4, 8), c: PAL.chrome, p: [0, 0.3, 0], r: [0, 0, Math.PI / 2] }]); },
     xp(){ return mergedMesh('xp', () => [{ g: new THREE.OctahedronGeometry(0.16), c: PAL.xp, p: [0, 0.35, 0], s: [1, 1.4, 1] }]); },
+    // --- v0.3: новые враги и боссы (заглушки до GLB; силуэт различим с 40 px) ---
+    // крикун: тощий, вытянутый, голова запрокинута, пасть раскрыта, руки в стороны
+    zombie_screamer(){
+      return mergedMesh('zs', () => [
+        { g: box(0.13, 0.92, 0.13), c: PAL.zPants, p: [0, 0.46, -0.1] }, { g: box(0.13, 0.92, 0.13), c: PAL.zPants, p: [0.03, 0.46, 0.1], r: [0, 0, 0.08] },
+        { g: box(0.24, 0.72, 0.36), c: 0x8a7f6c, p: [-0.02, 1.27, 0], r: [0, 0, 0.12] },
+        { g: box(0.1, 0.6, 0.1), c: PAL.zSkin, p: [0, 1.66, 0], r: [0, 0, 0.25] },
+        { g: box(0.26, 0.36, 0.24), c: PAL.zSkin, p: [0.02, 1.98, 0], r: [0, 0, 0.45] },
+        { g: box(0.16, 0.2, 0.18), c: 0x5a1a1a, p: [0.15, 1.95, 0], r: [0, 0, 0.45] },      // раскрытая пасть
+        { g: box(0.06, 0.05, 0.2), c: 0xf2efe0, p: [0.2, 2.05, 0], r: [0, 0, 0.45] },
+        { g: box(0.62, 0.09, 0.09), c: PAL.zSkinDark, p: [-0.02, 1.55, 0.42], r: [0.9, 0, 0.2] }, { g: box(0.62, 0.09, 0.09), c: PAL.zSkinDark, p: [-0.02, 1.55, -0.42], r: [-0.9, 0, 0.2] },
+      ]);
+    },
+    // пухляк: шар на коротких ногах, маленькая голова, нарывы
+    zombie_bloater(){
+      return mergedMesh('zb', () => [
+        { g: box(0.24, 0.5, 0.24), c: PAL.zPants, p: [0, 0.25, -0.26] }, { g: box(0.24, 0.5, 0.24), c: PAL.zPants, p: [0, 0.25, 0.26] },
+        { g: sph(0.78, 14), c: 0xa4b56a, p: [0, 1.15, 0], s: [1, 0.92, 1.08] },
+        { g: sph(0.62, 12), c: 0x8a6d4c, p: [0.12, 0.98, 0], s: [1, 0.7, 1.15] },            // тесная рубаха поперёк брюха
+        { g: sph(0.2, 8), c: 0xd6e06a, p: [0.5, 1.45, 0.38] }, { g: sph(0.16, 8), c: 0xd6e06a, p: [0.6, 1.1, -0.42] }, { g: sph(0.14, 8), c: 0xd6e06a, p: [-0.2, 1.7, -0.3] },
+        { g: box(0.26, 0.26, 0.26), c: PAL.zSkin, p: [0.15, 1.98, 0] },
+        { g: box(0.42, 0.14, 0.14), c: PAL.zSkinDark, p: [0.45, 1.25, 0.72], r: [0, 0.3, -0.3] }, { g: box(0.42, 0.14, 0.14), c: PAL.zSkinDark, p: [0.45, 1.25, -0.72], r: [0, -0.3, -0.3] },
+      ]);
+    },
+    // Бригадир: громадный, оранжевый жилет, жёлтая каска, кулаки-кувалды
+    boss_foreman(){
+      return mergedMesh('bf', () => [
+        { g: box(0.42, 1.0, 0.42), c: 0x40485a, p: [0, 0.5, -0.34] }, { g: box(0.42, 1.0, 0.42), c: 0x40485a, p: [0.05, 0.5, 0.34] },
+        { g: box(0.36, 0.18, 0.5), c: 0x3a3029, p: [0.08, 0.09, -0.34] }, { g: box(0.36, 0.18, 0.5), c: 0x3a3029, p: [0.13, 0.09, 0.34] },
+        { g: box(0.9, 1.25, 1.45), c: 0x7a8466, p: [0, 1.62, 0], r: [0, 0, -0.08] },
+        { g: box(0.94, 1.0, 1.5), c: 0xf07a1e, p: [0.02, 1.55, 0], r: [0, 0, -0.08] },        // жилет
+        { g: box(0.96, 0.1, 1.52), c: 0xe8f070, p: [0.02, 1.4, 0], r: [0, 0, -0.08] }, { g: box(0.96, 0.1, 1.52), c: 0xe8f070, p: [0.02, 1.75, 0], r: [0, 0, -0.08] },
+        { g: box(0.48, 0.46, 0.48), c: PAL.zSkinDark, p: [0.2, 2.5, 0] },
+        { g: cyl(0.34, 0.38, 0.22, 12), c: 0xf2c21c, p: [0.2, 2.8, 0] }, { g: box(0.3, 0.04, 0.62), c: 0xf2c21c, p: [0.42, 2.7, 0] },   // каска
+        { g: box(0.42, 1.2, 0.42), c: 0x7a8466, p: [0.18, 1.45, 0.98], r: [0, 0, 0.2] }, { g: box(0.42, 1.2, 0.42), c: 0x7a8466, p: [0.18, 1.45, -0.98], r: [0, 0, 0.2] },
+        { g: box(0.58, 0.5, 0.58), c: PAL.zSkin, p: [0.36, 0.78, 1.04] }, { g: box(0.58, 0.5, 0.58), c: PAL.zSkin, p: [0.36, 0.78, -1.04] },
+      ]);
+    },
+    // Вожатый: длинный тёмно-синий китель, фуражка с кокардой, рука-компостер
+    boss_driver(){
+      return mergedMesh('bd', () => [
+        { g: box(0.36, 1.05, 0.36), c: 0x262b3a, p: [0, 0.52, -0.3] }, { g: box(0.36, 1.05, 0.36), c: 0x262b3a, p: [0.04, 0.52, 0.3] },
+        { g: box(0.82, 1.6, 1.25), c: 0x2e4a7a, p: [0, 1.6, 0], r: [0, 0, -0.06] },           // китель до колен
+        { g: box(0.1, 1.2, 0.08), c: 0xe0c060, p: [0.42, 1.65, 0.12] }, { g: box(0.1, 1.2, 0.08), c: 0xe0c060, p: [0.42, 1.65, -0.12] },   // пуговицы
+        { g: box(0.44, 0.44, 0.44), c: PAL.zSkinDark, p: [0.16, 2.62, 0] },
+        { g: cyl(0.32, 0.26, 0.2, 12), c: 0x1e2c4a, p: [0.16, 2.95, 0] }, { g: box(0.24, 0.05, 0.4), c: 0x141414, p: [0.36, 2.86, 0] },   // фуражка с козырьком
+        { g: box(0.08, 0.1, 0.1), c: 0xf0c040, p: [0.42, 2.97, 0] },
+        { g: box(0.36, 1.15, 0.36), c: 0x2e4a7a, p: [0.2, 1.55, 0.82], r: [0, 0, 0.3] }, { g: box(0.36, 1.15, 0.36), c: 0x2e4a7a, p: [0.24, 1.6, -0.82], r: [0, 0, 0.45] },
+        { g: box(0.7, 0.5, 0.42), c: 0x9aa4ad, p: [0.56, 0.98, 0.9] }, { g: box(0.2, 0.16, 0.44), c: 0xd04030, p: [0.92, 1.04, 0.9] },   // компостер
+        { g: box(0.44, 0.4, 0.44), c: PAL.zSkin, p: [0.62, 1.0, -0.92] },
+      ]);
+    },
+    // --- v0.3: оружие и предметы ---
+    item_axe(){ return mergedMesh('axe', () => [{ g: cyl(0.04, 0.05, 1.05, 8), c: 0xc8924e, p: [0, 0.03, 0], r: [0, 0, Math.PI / 2] }, { g: box(0.14, 0.34, 0.1), c: 0xd8322a, p: [0.42, 0.12, 0] }, { g: box(0.06, 0.4, 0.04), c: 0xe8eef2, p: [0.42, 0.28, 0] }, { g: box(0.1, 0.12, 0.08), c: 0x3a3a3a, p: [0.42, -0.05, 0] }]); },
+    item_nailer(){ return mergedMesh('nailer', () => [{ g: box(0.5, 0.2, 0.16), c: 0x2c8fd0, p: [0, 0.24, 0] }, { g: box(0.12, 0.28, 0.12), c: 0x2b2b2b, p: [-0.12, 0.08, 0], r: [0, 0, 0.3] }, { g: box(0.14, 0.08, 0.3), c: 0xb0b8c0, p: [0.05, 0.12, 0] }, { g: cyl(0.04, 0.04, 0.16, 8), c: PAL.chrome, p: [0.32, 0.24, 0], r: [0, 0, Math.PI / 2] }]); },
+    item_pneumo(){ return mergedMesh('pneumo', () => [{ g: cyl(0.13, 0.13, 0.46, 12), c: 0x4a8a5a, p: [0, 0.16, 0], r: [0, 0, Math.PI / 2] }, { g: box(0.22, 0.22, 0.22), c: PAL.metalDark, p: [0.3, 0.14, 0] }, { g: tor(0.12, 0.025), c: 0x2b2b2b, p: [-0.12, 0.32, 0], r: [0, 0, 0] }]); },
+    item_axehead(){ return mergedMesh('axehead', () => [{ g: box(0.2, 0.46, 0.12), c: 0xd8322a, p: [0, 0.23, 0] }, { g: box(0.08, 0.5, 0.06), c: 0xe8eef2, p: [0.14, 0.25, 0] }, { g: box(0.14, 0.14, 0.14), c: 0x3a3a3a, p: [-0.12, 0.23, 0] }]); },
+    item_key(){ return mergedMesh('key', () => [{ g: tor(0.12, 0.04), c: 0xe0b23c, p: [-0.2, 0.1, 0], r: [Math.PI / 2, 0, 0] }, { g: box(0.42, 0.06, 0.06), c: 0xe0b23c, p: [0.1, 0.1, 0] }, { g: box(0.06, 0.12, 0.06), c: 0xe0b23c, p: [0.26, 0.04, 0] }, { g: box(0.06, 0.09, 0.06), c: 0xe0b23c, p: [0.16, 0.05, 0] }, { g: box(0.16, 0.02, 0.24), c: 0xd04030, p: [-0.2, 0.1, 0.2] }]); },
+    item_freqlog(){ return mergedMesh('freqlog', () => [{ g: box(0.36, 0.08, 0.48), c: 0x5a6a3a, p: [0, 0.05, 0] }, { g: box(0.32, 0.09, 0.44), c: 0xf4ecd8, p: [0.02, 0.05, 0] }, { g: box(0.04, 0.1, 0.48), c: 0x3a3029, p: [-0.17, 0.06, 0] }]); },
+    item_firebomb(){ return mergedMesh('firebomb', () => [{ g: cyl(0.1, 0.12, 0.3, 10), c: 0x6a9a4a, p: [0, 0.15, 0] }, { g: cyl(0.04, 0.05, 0.12, 8), c: 0x6a9a4a, p: [0, 0.36, 0] }, { g: box(0.08, 0.16, 0.06), c: 0xf4ecd8, p: [0, 0.48, 0] }]); },
+    item_stim(){ return mergedMesh('stim', () => [{ g: cyl(0.05, 0.05, 0.34, 8), c: 0xe8eef2, p: [0, 0.06, 0], r: [0, 0, Math.PI / 2] }, { g: cyl(0.04, 0.04, 0.2, 8), c: 0x7fe05a, p: [0.02, 0.06, 0], r: [0, 0, Math.PI / 2] }, { g: cyl(0.01, 0.01, 0.12, 6), c: PAL.chrome, p: [0.23, 0.06, 0], r: [0, 0, Math.PI / 2] }]); },
+    res_cloth(){ return mergedMesh('rcloth', () => [{ g: box(0.62, 0.12, 0.4), c: 0x5f87a8, p: [0, 0.06, 0] }, { g: box(0.6, 0.12, 0.38), c: 0xc8b48a, p: [0.02, 0.18, 0], r: [0, 0.15, 0] }, { g: box(0.58, 0.1, 0.36), c: 0xb8432f, p: [-0.02, 0.29, 0], r: [0, -0.1, 0] }]); },
+    res_bolts(){ return mergedMesh('rbolts', () => { const p = [{ g: box(0.48, 0.2, 0.34), c: 0x6d6f73, p: [0, 0.1, 0] }]; for (let i = 0; i < 6; i++) p.push({ g: cyl(0.035, 0.035, 0.14, 6), c: PAL.chrome, p: [-0.16 + (i % 3) * 0.16, 0.25, i < 3 ? -0.07 : 0.07], r: [0.4 * (i % 2 ? 1 : -1), 0, 0.3] }); return p; }); },
+    res_elec(){ return mergedMesh('relec', () => [{ g: tor(0.17, 0.06), c: 0xd06a2a, p: [0, 0.07, 0], r: [Math.PI / 2, 0, 0] }, { g: tor(0.12, 0.05), c: 0x2a2a2a, p: [0, 0.16, 0], r: [Math.PI / 2, 0, 0] }, { g: sph(0.09, 8), c: 0xfff1a8, p: [0.22, 0.24, 0.1] }]); },
+    radio(){ return mergedMesh('radio', () => [{ g: box(0.34, 0.24, 0.16), c: 0x5a6a3a, p: [0, 0.12, 0] }, { g: box(0.14, 0.14, 0.02), c: 0x2b2b2b, p: [0.05, 0.14, 0.085] }, { g: cyl(0.012, 0.012, 0.5, 5), c: 0x2b2b2b, p: [-0.12, 0.48, 0] }, { g: sph(0.03, 6), c: 0xd04030, p: [-0.12, 0.74, 0] }]); },
+    cabinet(){
+      const o = new THREE.Group(), c = 0x7f8a8f, dk = 0x4e565b;
+      o.add(mesh(box(0.7, 1.9, 1.2), dk, [-0.05, 0.95, 0]));
+      for (const y of [0.5, 1.0, 1.5]) o.add(mesh(box(0.6, 0.05, 1.1), 0x9aa4ad, [0, y, 0]));
+      const loot = new THREE.Group(); loot.add(mesh(box(0.4, 0.3, 0.4), 0xc8b48a, [0, 0.67, -0.25]), mesh(box(0.36, 0.22, 0.3), PAL.copper, [0, 1.13, 0.3]), mesh(box(0.3, 0.3, 0.5), 0x5f87a8, [0, 1.67, 0])); o.add(loot);
+      const doorL = pivot([0.31, 0, 0.6]), doorR = pivot([0.31, 0, -0.6]);
+      doorL.add(mesh(box(0.06, 1.88, 0.6), c, [0, 0.95, -0.3])); doorR.add(mesh(box(0.06, 1.88, 0.6), c, [0, 0.95, 0.3]));
+      doorL.add(mesh(box(0.05, 0.2, 0.04), 0x2b2b2b, [0.04, 1.0, -0.54])); doorR.add(mesh(box(0.05, 0.2, 0.04), 0x2b2b2b, [0.04, 1.0, 0.54]));
+      o.add(doorL, doorR); o.userData.parts = { doorL, doorR, loot }; return o;
+    },
+    firepost(){   // пожарный щит: красная доска, топор и рация за решёткой (решётка — у двери, raidx)
+      const o = new THREE.Group();
+      o.add(mesh(box(0.2, 1.8, 1.6), 0xc23a2a, [-0.1, 0.9, 0]));
+      o.add(mesh(box(0.06, 1.5, 1.4), 0xf4ecd8, [0.02, 0.95, 0]));
+      const loot = new THREE.Group(); o.add(loot);
+      const ax = make('item_axe'); ax.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.25); ax.position.set(0.1, 1.05, 0.25); ax.scale.setScalar(1.25); loot.add(ax);
+      const rd = make('radio'); rd.position.set(0.12, 0.55, -0.4); rd.rotation.y = -Math.PI / 2; rd.scale.setScalar(1.3); loot.add(rd);
+      o.userData.parts = { loot }; return o;
+    },
+    keybox(){
+      const o = new THREE.Group();
+      o.add(mesh(box(0.16, 0.9, 0.8), 0x8a6d4c, [0, 1.35, 0]));
+      const loot = new THREE.Group(); o.add(loot);
+      for (let i = 0; i < 4; i++){ const k = make('item_key'); k.rotation.set(0, 0, -Math.PI / 2); k.position.set(0.1, 1.55, -0.27 + i * 0.18); k.scale.setScalar(i === 1 ? 1.1 : 0.7); loot.add(k); }
+      o.add(mesh(box(0.1, 1.0, 0.1), 0x5a4532, [-0.05, 0.45, 0]));
+      o.userData.parts = { loot }; return o;
+    },
+    handcar(){
+      const o = new THREE.Group();
+      o.add(mesh(box(2.0, 0.18, 1.5), 0x6a5038, [0, 0.55, 0]));
+      for (const [x, z] of [[0.65, 0.72], [0.65, -0.72], [-0.65, 0.72], [-0.65, -0.72]]) o.add(mesh(cyl(0.3, 0.3, 0.1, 12), 0x3a3d40, [x, 0.3, z], [Math.PI / 2, 0, 0]));
+      o.add(mesh(box(0.18, 0.9, 0.18), 0x3a3d40, [0, 1.05, 0]));
+      const lever = pivot([0, 1.5, 0]); lever.add(mesh(box(1.4, 0.08, 0.08), 0xc23a2a, [0, 0, 0])); lever.add(mesh(box(0.08, 0.08, 1.0), 0xc23a2a, [0.7, 0, 0])); lever.add(mesh(box(0.08, 0.08, 1.0), 0xc23a2a, [-0.7, 0, 0])); o.add(lever);
+      o.userData.parts = { lever }; return o;
+    },
     _unknown(){ return mesh(box(0.5, 0.5, 0.5), 0xd04cc0, [0, 0.25, 0]); },
   };
   function crate(c1, c2){
@@ -341,7 +441,9 @@ const Models = (() => {
     P.armR.rotation.set(0, (1.2 - arm * 2.6) * (1 - back) - 0.2 * back, 1.45 * (1 - back) + 0.4 * back);
     P.armL.rotation.set(0, 0.4 - tw * 0.6, 1.0 * (1 - back));
   }
-  return { make, flash, pose, swingPose, heroPose, zombiePose, rigOf, merge, box, cyl, sph, tor, mesh };
+  // Заглушка по id даже при наличии GLB (оружие в руке: ось ручки у заглушки известна; открытый пустой шкаф)
+  function stub(id, v){ const o = (STUBS[id] || STUBS._unknown)(v); o.userData.stub = true; o.userData.id = id; const mats = []; o.traverse(m => { if (m.isMesh && m.material && m.material.emissive) mats.push(m.material); }); o.userData.mats = mats; return o; }
+  return { make, stub, flash, pose, swingPose, heroPose, zombiePose, rigOf, merge, box, cyl, sph, tor, mesh };
 })();
 
 const Render = (() => {
@@ -480,11 +582,7 @@ const Render = (() => {
     const edge = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.26, 4), new THREE.MeshBasicMaterial({ color: 0x3a2c1e, depthWrite: false, side: THREE.BackSide })); on(edge, 6); chev.add(edge);
     g.userData.chev = chev; return g;
   }
-  function buildRaid(R){
-    S.R = R; clearGroup(raidG); S.walls.length = 0; S.stashes.length = 0;
-    releaseRaid();
-    S.extract = null; S.death = null; S.swing = null;
-    const map = MAPS[R.mapId], depot = R.mapId === 'depot', rnd = mulberry32(R.seed ^ 0x5eed);
+  function buildLegacyMap(R, map, depot, rnd){
     const outside = depot ? 0x5e6670 : PAL.outside; scene.fog.color.setHex(outside); renderer.setClearColor(outside);
     raidG.add(plane(map.w + 60, map.h + 60, outside, map.w / 2, -map.h / 2, -0.02));
     raidG.add(plane(map.w, map.h, depot ? PAL.groundDepot : PAL.groundSaw, map.w / 2, -map.h / 2, 0));
@@ -527,6 +625,16 @@ const Render = (() => {
       const glow = FX.makeGlowDisc(ws ? 2.6 : 1.6, ws ? 0xffc04a : 0xfff0c8); glow.position.set(s.x, 0.02, -s.y); raidG.add(glow);
       S.stashes.push({ s, o, ring, glow, half: false, openAt: -1 });
     }
+  }
+  function buildRaid(R){
+    S.R = R; clearGroup(raidG); S.walls.length = 0; S.stashes.length = 0;
+    releaseRaid();
+    S.extract = null; S.death = null; S.swing = null;
+    const map = MAPS[R.mapId], depot = R.mapId === 'depot', rnd = mulberry32(R.seed ^ 0x5eed);
+    // v0.3: карта-группа с зонами (MAPS[id].zones) — мир строит raidx.js из данных; старая карта — прежним путём
+    const v3 = !!(map.zones && window.RaidX && RaidX.buildWorld);
+    if (v3) RaidX.buildWorld(R, { group: raidG, S, rnd, tileWall, plane, recolor, scene, renderer });
+    else buildLegacyMap(R, map, depot, rnd);
     // пикап и зона погрузки
     // Модель стоит у южного края зоны погрузки: свободная полоса зоны — у борта кузова, герой не «внутри» машины.
     // Пикап по R.truck.body ядра (кузов — препятствие, зона погрузки вокруг бортов). Мордой на запад, к дороге выезда;
@@ -534,7 +642,8 @@ const Render = (() => {
     const T = R.truck, B = T.body, truck = Models.make('truck');
     S.truckX = B ? B.x + B.w / 2 : T.x; S.truckY = B ? B.y + B.h / 2 : T.y - T.h / 2 - 0.7; S.truckAlongY = B ? B.h > B.w : false;
     truck.position.set(S.truckX, 0, -S.truckY); truck.rotation.y = S.truckAlongY ? -Math.PI / 2 : Math.PI; raidG.add(truck);
-    S.truck = truck; S.zone = FX.makeZone(T.w, T.h); S.zone.position.set(T.x, 0.025, -T.y); raidG.add(S.zone);
+    S.truck = truck; S.zone = FX.makeZone(T.w || 8, T.h || 5); S.zone.position.set(T.x, 0.025, -T.y); raidG.add(S.zone);
+    S.v3 = v3; if (v3) RaidX.buildTruck(R, truck, S.zone);
     // герой
     if (!S.hero){ S.hero = Models.make('hero'); poolG.add(S.hero); }
     if (FS.hero) FS.hero.visible = false;
@@ -571,7 +680,7 @@ const Render = (() => {
   const ix = (e, a) => e._px === undefined ? e.x : lerp(e._px, e.x, a);
   const iy = (e, a) => e._py === undefined ? e.y : lerp(e._py, e.y, a);
   function angLerp(a, b, t){ let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * t; }
-  const ZPOOL = { walker: 'zombie_walker', runner: 'zombie_runner', loader: 'zombie_loader' };
+  const ZPOOL = { walker: 'zombie_walker', runner: 'zombie_runner', loader: 'zombie_loader', screamer: 'zombie_screamer', bloater: 'zombie_bloater', foreman: 'boss_foreman', driver: 'boss_driver' };
   const ZH = { walker: 1.0, runner: 0.95, loader: 1.0 };
 
   function syncRaid(R, alpha, vt, dt){
@@ -580,18 +689,19 @@ const Render = (() => {
     // герой
     if (!S.extract){
       hero.visible = true; hero.position.set(hx, 0, -hy);
-      const sw = R.t - Hh.swingAt, swinging = sw >= 0 && sw < RCFG.SWING_S;
-      const target = swinging ? Hh.aim : Hh.face;
+      const swS = window.RaidX && RaidX.swingS ? RaidX.swingS(R) : RCFG.SWING_S;   // топор машет дольше биты
+      const sw = R.t - Hh.swingAt, swinging = sw >= 0 && sw < swS;
+      const target = swinging || S.aimK > 0.3 || S.windK > 0 ? (S.windK > 0 && S.windAim !== undefined ? S.windAim : Hh.aim) : Hh.face;   // гвоздомёт: в очереди смотрит по прицелу
       S.heroYaw = angLerp(S.heroYaw, target, swinging ? 1 : 1 - Math.exp(-dt * 16));
       hero.rotation.y = S.heroYaw;
       const v = Math.hypot(Hh.vx, Hh.vy), sp = v / CFG.HERO_SPEED;
       S.walkPh = (S.walkPh || 0) + dt * v * RCFG.STEP_RAD;              // шаг от пройденного пути: частота — от скорости ядра
       // риг: ноги идут и во время удара, замах — синхронно со swingAt ядра в сторону aim
-      if (!Models.heroPose(hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: swinging ? sw / RCFG.SWING_S : null, heavy: S.swingHeavy, t: vt })){
+      if (!Models.heroPose(hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: swinging ? sw / swS : null, heavy: S.swingHeavy, t: vt, weapon: R.weapon, aim: S.aimK || 0, recoil: S.recoilK || 0, windup: S.windK > 0 ? S.windK : null })){
         if (!swinging) Models.pose(hero, sp > 0.05 ? 'walk' : 'idle', S.walkPh, Math.min(1, sp));
-        if (swinging){ if (hero.userData.glb) Models.pose(hero, 'swing', 0, sw / RCFG.SWING_S); else Models.swingPose(hero, sw / RCFG.SWING_S, S.swingHeavy); }
+        if (swinging){ if (hero.userData.glb) Models.pose(hero, 'swing', 0, sw / swS); else Models.swingPose(hero, sw / swS, S.swingHeavy); }
       }
-      if (hero.userData.rig && hero.userData.rig.carry){ const c = R.bag.items.some(it => it.from === 'raid' && ITEMS[it.id] && ITEMS[it.id].uniq); if (c !== hero.userData.carrying){ hero.userData.carrying = c; hero.userData.rig.carry(c); } }
+      if (hero.userData.rig && hero.userData.rig.carry){ const c = R.bag.items.some(it => { const I = it.from === 'raid' && ITEMS[it.id]; return !!I && (I.uniq || I.part || I.kind === 'part'); }); if (c !== hero.userData.carrying){ hero.userData.carrying = c; hero.userData.rig.carry(c); } }
       const hurt = R.t - Hh.hurtAt; Models.flash(hero, hurt >= 0 && hurt < 0.12 ? 0.7 : 0, 0xff3020);
       if (R.phase === 'dead'){ const u = Math.min(1, (vt - (S.death || vt)) / 0.5); hero.rotation.z = -u * 1.45; hero.position.y = u * 0.15; } else hero.rotation.z = 0;
       addShadow(hx, hy, 0.95);
@@ -628,7 +738,9 @@ const Render = (() => {
       Models.flash(o, hitT >= 0 && hitT < 0.1 ? 1.1 - hitT * 6 : 0);
       if (rigged){
         const rt = hitT >= 0 && hitT < RCFG.RECOIL_S ? hitT / RCFG.RECOIL_S : (sv >= 0 && sv < 0.25 ? sv / 0.25 * 0.6 : null);
+        const zc = z.cast, cEnd = zc ? (zc.hitAt || zc.until || zc.at + 1) : 0;
         Models.zombiePose(o, { kind: z.type, ph: o.userData.ph, amp: z.idle ? 0 : 1, idle: !!z.idle, t: vt,
+          cast: zc ? Math.max(0, Math.min(1, (R.t - zc.at) / Math.max(0.01, cEnd - zc.at))) : null, castKind: zc ? zc.kind : null, castHit: !!(zc && zc.hitAt && R.t >= zc.hitAt),
           lunge: wt >= 0 && wt < RCFG.LUNGE_S ? wt / RCFG.LUNGE_S : null, recoil: rt, heavy: !!o.userData.hitHeavy && hitT < RCFG.RECOIL_S });
       } else if (o.userData.glb){ if (bend) Models.pose(o, 'flinch', 0, hitT / 0.22); else Models.pose(o, 'shamble', o.userData.ph, Math.min(1, E.speed / 2)); }
       addShadow(x, y, (E.r || 0.45) * 2.1);
@@ -721,7 +833,7 @@ const Render = (() => {
   function syncTruck(R, vt, dt){
     const T = R.truck, tr = S.truck, P = tr.userData.parts, ex = S.extract;
     FX.setZone(S.zone, T.progress, T.inZone, vt);
-    S.zone.visible = !ex;
+    S.zone.visible = !ex && (!S.v3 || T.state === 'parked');
     const on = T.inZone || !!ex, k = ex ? 1 : T.inZone ? Math.min(1, T.progress) : 0;
     if (P){
       for (const h of P.heads){ if (P.glbLights){ h.visible = on; continue; } h.material.color.setHex(on ? PAL.headOn : PAL.headOff); h.material.emissive.setHex(on ? 0xffe08a : 0); h.material.emissiveIntensity = on ? 1 : 0; }
@@ -732,7 +844,12 @@ const Render = (() => {
       const rumble = reducedMotion ? 0 : (ex ? 0.015 : T.inZone ? 0.012 + k * 0.035 : 0);
       P.body.position.y = rumble ? Math.abs(Math.sin(vt * 23)) * rumble : 0; P.body.rotation.x = rumble ? Math.sin(vt * 17) * rumble * 1.2 : 0;
     }
-    if (ex){
+    if (S.v3){
+      // v0.3: пикап уезжает, возвращается, едет на вызов — положение и поворот считает raidx.js по R.truck
+      const q = RaidX.truckSync(R, vt, dt, tr, S.zone, ex);
+      if (q && q.vis) addShadow(q.x, q.y, q.alongY ? 2.6 : 5.4, q.alongY ? 5.4 : 2.6);
+      if (q){ S.truckX = q.x; S.truckY = q.y; S.truckAlongY = q.alongY; }
+    } else if (ex){
       const u = vt - ex.at - 0.3;                                   // хлопок двери → пауза → разгон вниз по дороге
       const d = u > 0 ? 0.5 * 7 * u * u : 0, ax = S.truckAlongY ? 0 : -d, ay = S.truckAlongY ? -d : 0;
       tr.position.set(S.truckX + ax, 0, -(S.truckY + ay));
@@ -752,12 +869,13 @@ const Render = (() => {
     if (item){ const m = Models.make('item_' + item); m.position.set(0.3, 0.3, -0.3); g.add(m); }
   }
 
-  const PICK_MODEL = { wood: 'res_wood', metal: 'res_metal' };
+  const PICK_MODEL = { wood: 'res_wood', metal: 'res_metal', cloth: 'res_cloth', bolts: 'res_bolts', elec: 'res_elec' };
+  const ITEM_MODEL = { key_firepost: 'item_key', nailgun: 'item_nailgun' };   // id вещи ядра → id модели, если не совпадает с item_<id>
   function takePickup(p, R){
     let id, o;
     if (p.kind === 'xp'){ id = 'xp'; o = take('xp'); o.userData.baseScale = 1; }
     else if (p.kind === 'res'){ id = PICK_MODEL[p.res] || 'res_wood'; o = take(id); o.userData.baseScale = p.loose ? 1.6 : 1.25; o.userData.glow = FX.glowTake(p.loose ? 2.2 : 1.4, 0xfff0b8); }
-    else { id = 'item_' + p.item; o = take(id); o.userData.baseScale = 1.6; o.userData.trueScale = p.item === 'disc' ? 1.5 : 1.2; o.userData.glow = FX.glowTake(1.9, 0xffd36b); o.userData.beam = FX.beamTake(); }
+    else { id = ITEM_MODEL[p.item] || 'item_' + p.item; o = take(id); o.userData.baseScale = 1.6; o.userData.trueScale = p.item === 'disc' ? 1.5 : 1.2; o.userData.glow = FX.glowTake(1.9, 0xffd36b); o.userData.beam = FX.beamTake(); }
     o.userData.poolId = id; o.userData.kind = p.kind;
     // откуда выскочил: ближайший тайник
     let src = null, best = 3.2;
@@ -906,15 +1024,24 @@ const Render = (() => {
   function size(){ return { w: W, h: H }; }
 
   // --- ферма: двор по эталонному кадру art/key_farm_390.jpg ---
-  // Забор, ворота сверху и дорога за ними; сарай слева вверху; верстак в центре; грядка и рамка второго ряда слева;
-  // пикап справа; склад — штабель досок (высота = число досок) и ящик металла.
-  const FS = { sites: {}, piles: {}, beds: [], bench: null, hung: {}, truck: null, gate: null, hero: null, fades: [] };
+  // Забор, ворота сверху и дорога за ними; сарай слева вверху; верстак в центре; грядки слева; пикап справа; склад —
+  // пять куч справа внизу (высота по числу на складе); рация внизу по центру; задний двор справа за забором x = w0:
+  // после стройки yard2 забор отъезжает до w1, там стенд и лаборатория. Владелец раздела — «База-оболочка».
+  const FS = { sites: {}, piles: {}, beds: [], bench: null, hung: {}, truck: null, gate: null, hero: null, fades: [], back: null, radio: null };
+  const FCFG = {
+    RISE_H: 1.3,         // с какой глубины поднимается готовая постройка, м
+    FENCE_STEP: 1.5,     // шаг столбов забора, м
+    JUNK_SINK_S: 0.5,    // мусор за забором уходит в землю, когда забор проезжает, с
+    RADIO_BLINK: 2.2,    // мигание лампы рации в эфире, Гц
+    RADIO_GLB: true,     // GLB «radio» (ящик, наушники, мачта); false — своя заглушка-примитив с мачтой
+  };
   function wood(w, h, d, c, p, r){ return Models.mesh(Models.box(w, h, d), c || PAL.wood, p, r); }
   function tree(x, y, s){
     const g = new THREE.Group(); g.add(Models.mesh(Models.cyl(0.22, 0.3, 1.6, 8), 0x7a5232, [0, 0.8, 0]));
     g.add(Models.mesh(Models.sph(1.2, 9), 0x7fa040, [0, 2.2, 0])); g.add(Models.mesh(Models.sph(0.9, 9), 0x93b24c, [0.5, 2.8, 0.3]));
     g.position.set(x, 0, -y); g.scale.setScalar(s || 1); return g;
   }
+  function bush(x, y, s, c){ const g = new THREE.Group(); g.add(Models.mesh(Models.sph(0.6, 8), c || 0x6f9a3a, [0, 0.35, 0])); g.add(Models.mesh(Models.sph(0.45, 8), 0x86ad48, [0.45, 0.3, 0.2])); g.position.set(x, 0, -y); g.scale.setScalar(s || 1); return g; }
   // грядка / рамка: бортик из досок w×h (м); soil — есть ли земля внутри
   function bedFrame(w, h, soil, c){
     const g = new THREE.Group();
@@ -923,24 +1050,131 @@ const Render = (() => {
     for (const x of [w / 2, -w / 2]) g.add(wood(0.12, 0.3, h, c, [x, 0.15, 0]));
     return g;
   }
+  // --- модели ресурсов и деталей двора (заглушки, пока нет GLB): общие для перелётов и куч ---
+  const RESC = { cloth: [0x5f87a8, 0x7fa3c0], bolts: [0x8d949b, 0xc8ced4], elec: [0xc7773d, 0x3a3a3a] };
+  function farmModel(id){
+    if (id === 'wood' || id === 'metal') return Models.make('res_' + id);
+    if (window.Assets && Assets.has && Assets.has('res_' + id)) return Models.make('res_' + id);
+    if (window.Assets && Assets.has && Assets.has('item_' + id)) return Models.make('item_' + id);
+    if (id === 'disc' || id === 'coil') return Models.make('item_' + id);
+    const g = new THREE.Group(), M_ = Models;
+    if (id === 'cloth'){ g.add(M_.mesh(M_.cyl(0.17, 0.17, 0.7, 10), RESC.cloth[0], [0, 0.17, 0], [0, 0, Math.PI / 2])); g.add(M_.mesh(M_.cyl(0.18, 0.18, 0.08, 10), 0xd9c08a, [0.2, 0.17, 0], [0, 0, Math.PI / 2])); g.add(M_.mesh(M_.cyl(0.18, 0.18, 0.08, 10), 0xd9c08a, [-0.2, 0.17, 0], [0, 0, Math.PI / 2])); }
+    else if (id === 'bolts'){ g.add(M_.mesh(M_.cyl(0.14, 0.14, 0.1, 6), RESC.bolts[1], [0, 0.05, 0])); g.add(M_.mesh(M_.cyl(0.05, 0.05, 0.36, 8), RESC.bolts[0], [0.05, 0.12, 0.12], [1.2, 0, 0.3])); g.add(M_.mesh(M_.cyl(0.11, 0.11, 0.09, 6), RESC.bolts[0], [-0.15, 0.05, -0.1])); }
+    else if (id === 'elec'){ g.add(M_.mesh(M_.cyl(0.16, 0.16, 0.22, 12), RESC.elec[0], [0, 0.2, 0], [Math.PI / 2, 0, 0])); for (const z of [0.12, -0.12]) g.add(M_.mesh(M_.cyl(0.24, 0.24, 0.04, 12), 0x8a5a32, [0, 0.24, z], [Math.PI / 2, 0, 0])); }
+    else if (id === 'pneumo'){ g.add(M_.mesh(M_.box(0.5, 0.32, 0.34), 0x3d6a4a, [0, 0.16, 0])); g.add(M_.mesh(M_.cyl(0.08, 0.08, 0.3, 8), PAL.chrome, [0.18, 0.42, 0])); g.add(M_.mesh(M_.cyl(0.06, 0.06, 0.08, 8), 0xd4503a, [-0.12, 0.36, 0.08])); }
+    else if (id === 'axehead'){ g.add(M_.mesh(M_.box(0.08, 0.9, 0.08), 0x8a5a32, [0, 0.45, 0])); g.add(M_.mesh(M_.box(0.36, 0.22, 0.05), 0xd4503a, [0.16, 0.82, 0])); g.add(M_.mesh(M_.box(0.08, 0.24, 0.05), 0xe8eef2, [0.36, 0.82, 0])); }
+    else if (id === 'key_firepost'){ g.add(M_.mesh(M_.tor(0.12, 0.035), 0xd8b84a, [0, 0.14, 0])); g.add(M_.mesh(M_.box(0.34, 0.05, 0.05), 0xd8b84a, [0.28, 0.14, 0])); g.add(M_.mesh(M_.box(0.05, 0.1, 0.05), 0xd8b84a, [0.4, 0.08, 0])); g.add(M_.mesh(M_.box(0.12, 0.08, 0.02), 0xc43c32, [-0.1, 0.02, 0])); }
+    else if (id === 'freqlog'){ g.add(M_.mesh(M_.box(0.42, 0.08, 0.3), 0x6a5a8a, [0, 0.04, 0])); g.add(M_.mesh(M_.box(0.38, 0.03, 0.27), 0xefe4c8, [0, 0.09, 0])); }
+    else g.add(M_.mesh(M_.box(0.4, 0.4, 0.4), 0xd04cc0, [0, 0.2, 0]));
+    return g;
+  }
+  // модель для перелёта во дворе: свой пул 'ff_<id>' (в общих пулах Models таких заглушек нет)
+  function farmFlyId(id){
+    if (id === 'wood' || id === 'metal') return 'res_' + id;
+    const key = 'ff_' + id, pool = pools[key] || (pools[key] = []);
+    if (!pool.seeded){ pool.seeded = true; const n = RES[id] ? 40 : 4; for (let i = pool.length; i < n; i++){ const o = farmModel(id); o.visible = false; poolG.add(o); pool.push(o); } }
+    return key;
+  }
+  // забор: столбы и две жерди; gap — разрыв под ворота { x, w }
+  const fenceM = () => FS.fenceM || (FS.fenceM = new THREE.MeshLambertMaterial({ color: 0xc08a52 }));
+  function fenceLine(x0, y0, x1, y1, gap){
+    const g = new THREE.Group(), post = Models.box(0.22, 1.15, 0.22), len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / FCFG.FENCE_STEP)), alongX = Math.abs(x1 - x0) > Math.abs(y1 - y0);
+    const rail = alongX ? Models.box(len / n, 0.12, 0.08) : Models.box(0.08, 0.12, len / n);
+    for (let i = 0; i <= n; i++){
+      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      if (gap && Math.abs(x - gap.x) < gap.w) continue;
+      const m = new THREE.Mesh(post, fenceM()); m.position.set(x, 0.57, -y); g.add(m);
+      if (i < n){ const xm = x0 + (x1 - x0) * (i + 0.5) / n, ym = y0 + (y1 - y0) * (i + 0.5) / n; if (gap && Math.abs(xm - gap.x) < gap.w + 0.2) continue; for (const hh of [0.45, 0.85]){ const r = new THREE.Mesh(rail, fenceM()); r.position.set(xm, hh, -ym); g.add(r); } }
+    }
+    return g;
+  }
+  // GLB по id, если есть (размер в метрах — из манифеста, лицом к камере); иначе заглушка
+  const hasGlb = id => !!(window.Assets && Assets.has && Assets.has(id));
+  function glbOr(id, w, d, stub){
+    if (!hasGlb(id)) return stub();
+    const o = Models.make(id), g = new THREE.Group(); o.rotation.y = -Math.PI / 2; g.add(o); g.userData.glb = true; return g;
+  }
+  // --- постройки двора (заглушки с читаемым силуэтом) ---
+  function radioModel(){
+    // GLB: вся модель — «мачта» (сломана — завалена набок и потемнела), сверху наша лампа эфира
+    if (FCFG.RADIO_GLB && hasGlb('radio')){
+      const g = new THREE.Group(), tilt = new THREE.Group(), o = Models.make('radio'); o.rotation.y = -Math.PI / 2; tilt.add(o); g.add(tilt);
+      const mats = []; o.traverse(m => { if (m.isMesh && m.material && m.material.color) mats.push([m.material, m.material.color.clone()]); });
+      const bulb = Models.mesh(Models.sph(0.11, 8), 0x8a3a30, [0, 2.4, 0], null, { emissive: 0x000000 }); tilt.add(bulb);
+      g.userData.parts = { mast: tilt, lamp: bulb, bulb, box: o, glb: true, mats };
+      return g;
+    }
+    // заглушка: стол, ящик рации, мачта антенны с растяжкой; parts.mast/lamp/bulb — для поломки, ремонта и эфира
+    const g = new THREE.Group();
+    g.add(wood(1.6, 0.1, 0.9, PAL.wood, [0, 0.8, 0])); for (const [x, z] of [[0.7, 0.35], [-0.7, 0.35], [0.7, -0.35], [-0.7, -0.35]]) g.add(wood(0.09, 0.8, 0.09, PAL.woodDark, [x, 0.4, z]));
+    const box = Models.mesh(Models.box(0.8, 0.46, 0.44), 0x7d8a6a, [-0.2, 1.08, 0]); g.add(box);
+    g.add(Models.mesh(Models.box(0.6, 0.26, 0.02), 0x2b2219, [-0.2, 1.1, 0.23]));
+    g.add(Models.mesh(Models.cyl(0.07, 0.07, 0.05, 10), 0xd9d2b0, [-0.38, 1.1, 0.25], [Math.PI / 2, 0, 0])); g.add(Models.mesh(Models.cyl(0.07, 0.07, 0.05, 10), 0xd9d2b0, [-0.02, 1.1, 0.25], [Math.PI / 2, 0, 0]));
+    const lamp = Models.mesh(Models.sph(0.07, 8), 0x55554a, [0.12, 1.25, 0.2], null, { emissive: 0x000000 }); g.add(lamp);
+    g.add(Models.mesh(Models.box(0.18, 0.12, 0.14), 0x2b2219, [0.45, 0.92, 0.12]));   // трубка
+    const mast = new THREE.Group(); mast.position.set(0.55, 0.85, -0.25); g.add(mast);
+    mast.add(Models.mesh(Models.cyl(0.05, 0.07, 2.4, 6), PAL.chrome, [0, 1.2, 0]));
+    for (const hh of [0.8, 1.5, 2.1]) mast.add(Models.mesh(Models.box(0.36 - hh * 0.08, 0.03, 0.03), PAL.chrome, [0, hh, 0]));
+    const bulb = Models.mesh(Models.sph(0.12, 8), 0x8a3a30, [0, 2.45, 0], null, { emissive: 0x000000 }); mast.add(bulb);
+    g.userData.parts = { mast, lamp, bulb, box };
+    return g;
+  }
+  function standModel(){
+    // стенд-щит с крюками: на нём висит то, что собрано (обновляется по M)
+    const g = new THREE.Group();
+    g.add(wood(2.5, 1.9, 0.12, 0xb07a45, [0, 1.15, -0.25])); for (const x of [-1.2, 1.2]) g.add(wood(0.14, 2.2, 0.14, PAL.woodDark, [x, 1.1, -0.2]));
+    g.add(wood(2.6, 0.12, 0.5, PAL.woodDark, [0, 0.5, 0.05])); g.add(wood(2.7, 0.14, 0.22, 0x8a5a32, [0, 2.15, -0.22]));
+    for (const x of [-0.8, 0, 0.8]) for (const hh of [1.5, 0.95]) g.add(Models.mesh(Models.cyl(0.03, 0.03, 0.18, 6), PAL.chrome, [x, hh, -0.12], [Math.PI / 2, 0, 0]));
+    const hang = new THREE.Group(); g.add(hang); g.userData.hang = hang;
+    g.add(Models.mesh(Models.box(0.4, 0.3, 0.3), 0xa8452f, [0.9, 0.7, 0.12]));   // ящик с напильниками
+    return g;
+  }
+  function labModel(){
+    // будка-лаборатория: стол с колбами под навесом, бочка, труба с паром
+    const g = new THREE.Group();
+    g.add(wood(3.0, 0.12, 2.2, 0x9c8a6a, [0, 0.06, 0]));
+    for (const [x, z] of [[1.4, 1.0], [-1.4, 1.0], [1.4, -1.0], [-1.4, -1.0]]) g.add(wood(0.12, 2.2, 0.12, PAL.woodDark, [x, 1.1, z]));
+    g.add(Models.mesh(Models.box(3.3, 0.12, 2.5), 0x5a7d66, [0, 2.3, 0], [0.12, 0, 0]));
+    g.add(wood(2.4, 1.6, 0.1, 0xb9a782, [0, 0.95, -1.0]));
+    g.add(wood(2.2, 0.1, 0.8, PAL.wood, [0, 0.95, -0.4])); for (const x of [1.0, -1.0]) g.add(wood(0.08, 0.9, 0.08, PAL.woodDark, [x, 0.47, -0.4]));
+    const flasks = [];
+    for (const [x, c] of [[-0.7, 0x9be36b], [-0.25, 0xff9a3c], [0.25, 0x7fe0d4], [0.7, 0x9be36b]]){ const f = Models.mesh(Models.sph(0.15, 8), c, [x, 1.15, -0.4], null, { emissive: c, emissiveIntensity: 0.4, transparent: true, opacity: 0.9 }); g.add(f); flasks.push(f); g.add(Models.mesh(Models.cyl(0.04, 0.04, 0.18, 6), 0xe8eef2, [x, 1.32, -0.4])); }
+    g.add(Models.mesh(Models.cyl(0.3, 0.3, 0.8, 10), 0x5f6870, [1.1, 0.4, 0.6]));
+    g.add(Models.mesh(Models.cyl(0.08, 0.08, 1.4, 8), 0x3a3a3a, [-1.0, 2.9, -0.8]));
+    g.userData.flasks = flasks; return g;
+  }
   function buildFarm(F, M){
-    releaseRaid(); clearGroup(farmG); FS.sites = {}; FS.beds = []; FS.hung = {}; FS.fades = [];
+    releaseRaid(); clearGroup(farmG); FS.sites = {}; FS.beds = []; FS.hung = {}; FS.fades = []; FS.piles = {};
     raidG.visible = false; farmG.visible = true;
     scene.fog.color.setHex(0x8aa35a); renderer.setClearColor(0x8aa35a);
-    const L = F.layout, rnd = mulberry32(7);
-    farmG.add(plane(L.w + 80, L.h + 80, 0x8fae55, L.w / 2, -L.h / 2, -0.02));
-    for (let i = 0; i < 26; i++){ const w = 2 + rnd() * 4, h = 2 + rnd() * 4, x = -14 + rnd() * (L.w + 28), y = -10 + rnd() * (L.h + 24); if (x > -1 && x < L.w + 1 && y > -1 && y < L.h + 1) continue; farmG.add(plane(w, h, 0x9cba5e, x, -y, -0.01)); }
-    farmG.add(plane(L.w, L.h, 0xc69c6c, L.w / 2, -L.h / 2, 0));                                     // утоптанный двор
-    for (let i = 0; i < 14; i++){ const w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5; farmG.add(plane(w, h, rnd() < 0.5 ? 0xb98f60 : 0xa8ad62, w / 2 + rnd() * (L.w - w), -(h / 2 + rnd() * (L.h - h)), 0.004 + i * 0.0002)); }
+    const L = F.layout, W0 = L.w0 || L.w, W1 = L.w1 || L.w, rnd = mulberry32(7);
+    farmG.add(plane(W1 + 80, L.h + 80, 0x8fae55, W1 / 2, -L.h / 2, -0.02));
+    for (let i = 0; i < 26; i++){ const w = 2 + rnd() * 4, h = 2 + rnd() * 4, x = -14 + rnd() * (W1 + 28), y = -10 + rnd() * (L.h + 24); if (x > -1 && x < W1 + 1 && y > -1 && y < L.h + 1) continue; farmG.add(plane(w, h, 0x9cba5e, x, -y, -0.01)); }
+    farmG.add(plane(W0, L.h, 0xc69c6c, W0 / 2, -L.h / 2, 0));                                     // утоптанный двор
+    for (let i = 0; i < 14; i++){ const w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5; farmG.add(plane(w, h, rnd() < 0.5 ? 0xb98f60 : 0xa8ad62, w / 2 + rnd() * (W0 - w), -(h / 2 + rnd() * (L.h - h)), 0.004 + i * 0.0002)); }
     farmG.add(plane(3.4, 16, 0xb38a5e, L.gate.x, -(L.h + 8), 0.006));                                  // дорога за воротами
-    // забор
-    const fenceM = new THREE.MeshLambertMaterial({ color: 0xc08a52 }), post = Models.box(0.22, 1.15, 0.22), railX = Models.box(1.5, 0.12, 0.08), railZ = Models.box(0.08, 0.12, 1.5);
-    for (let x = 0; x <= L.w + 0.01; x += 1.5){ for (const y of [0, L.h]){ if (y === L.h && Math.abs(x - L.gate.x) < 2) continue; const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.57, -y); farmG.add(m);
-      if (x + 1.5 <= L.w + 0.01 && !(y === L.h && Math.abs(x + 0.75 - L.gate.x) < 2.2)) for (const hh of [0.45, 0.85]){ const r = new THREE.Mesh(railX, fenceM); r.position.set(x + 0.75, hh, -y); farmG.add(r); } } }
-    for (let y = 0; y <= L.h + 0.01; y += 1.5){ for (const x of [0, L.w]){ const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.57, -y); farmG.add(m);
-      if (y + 1.5 <= L.h + 0.01) for (const hh of [0.45, 0.85]){ const r = new THREE.Mesh(railZ, fenceM); r.position.set(x, hh, -(y + 0.75)); farmG.add(r); } } }
+    // забор основного двора: сверху с разрывом под ворота, снизу, слева; правый — подвижный (задний двор)
+    farmG.add(fenceLine(0, L.h, W0, L.h, { x: L.gate.x, w: 2 }), fenceLine(0, 0, W0, 0), fenceLine(0, 0, 0, L.h));
+    // задний двор: земля (за забором — бурьян и хлам), продолжение верхнего и нижнего забора, правый забор
+    const back = FS.back = { g: new THREE.Group(), ground: null, junk: [], right: null, top: null, bot: null };
+    farmG.add(back.g);
+    back.weeds = plane(W1 - W0, L.h - 0.6, 0x7f9a46, W0 + (W1 - W0) / 2, -L.h / 2, 0.002); back.g.add(back.weeds);
+    back.ground = plane(1, L.h, 0xc69c6c, W0, -L.h / 2, 0.003); back.ground.userData.w = W1 - W0; back.g.add(back.ground);
+    for (let i = 0; i < 9; i++){ const x = W0 + 0.8 + rnd() * (W1 - W0 - 1.6), y = 1 + rnd() * (L.h - 2), o = i % 3 === 0 ? wood(1.2 + rnd(), 0.12, 0.2, 0x8a6a48, [x, 0.06, -y], [0, rnd() * 3, 0.1]) : bush(x, y, 0.6 + rnd() * 0.5, i % 2 ? 0x6a8f36 : 0x7aa040); back.g.add(o); back.junk.push({ o, x, y0: o.position.y }); }
+    const oldCart = new THREE.Group(); oldCart.add(wood(1.4, 0.5, 0.9, 0x8a6a48, [0, 0.45, 0], [0, 0, 0.15])); oldCart.add(Models.mesh(Models.cyl(0.35, 0.35, 0.1, 10), 0x3a3029, [0.4, 0.35, 0.5], [Math.PI / 2, 0, 0])); oldCart.position.set(W0 + 5.5, 0, -10.5); back.g.add(oldCart); back.junk.push({ o: oldCart, x: W0 + 5.5, y0: 0 });
+    // обжитой задний двор: дорожка, пень с колуном, бочка, поленница — поднимаются, когда забор проезжает
+    back.decor = [];
+    const deco = (o, x, y) => { o.position.x = x; o.position.z = -y; back.g.add(o); back.decor.push({ o, x }); };
+    deco(plane(1.4, L.h - 2, 0xb98f60, 0, 0, 0.004), W0 + 3.2, L.h / 2);
+    const stump = new THREE.Group(); stump.add(Models.mesh(Models.cyl(0.4, 0.45, 0.5, 10), 0x8a5a32, [0, 0.25, 0])); stump.add(wood(0.06, 0.7, 0.06, 0x7a5232, [0.1, 0.75, 0], [0, 0, 0.5])); stump.add(Models.mesh(Models.box(0.26, 0.16, 0.05), 0x8d949b, [0.27, 1.02, 0], [0, 0, 0.5])); deco(stump, W0 + 6.6, 9.4);
+    const barrel = new THREE.Group(); barrel.add(Models.mesh(Models.cyl(0.38, 0.38, 0.95, 12), 0x5f87a8, [0, 0.48, 0])); barrel.add(Models.mesh(Models.cyl(0.4, 0.4, 0.06, 12), 0x3a3a3a, [0, 0.8, 0])); deco(barrel, W1 - 1.0, 17.8);
+    const logs = new THREE.Group(); for (let i = 0; i < 7; i++) logs.add(Models.mesh(Models.cyl(0.14, 0.14, 1.1, 8), i % 2 ? 0x9c6a3a : 0xb07a45, [(i % 4) * 0.3 - 0.45, 0.14 + Math.floor(i / 4) * 0.26, 0], [Math.PI / 2, 0, 0])); deco(logs, W1 - 1.2, 9.3);
+    for (const [x, y] of [[W1 - 0.9, 2.2], [W0 + 1.2, 16.8], [W1 - 0.8, 14.6]]) deco(bush(0, 0, 0.55, 0x7aa040), x, y);
+    back.top = fenceLine(W0, L.h, W1, L.h); back.bot = fenceLine(W0, 0, W1, 0); back.g.add(back.top, back.bot);
+    back.right = fenceLine(0, 0, 0, L.h); back.right.position.x = W0; farmG.add(back.right);
+    back.key = '';
     // деревья за забором
-    for (const [x, y, s] of [[-2.2, 20, 1.2], [L.w + 2.4, 18, 1.1], [-2.5, 9, 1], [L.w + 2.2, 6, 1.15], [L.w + 1.5, L.h + 4, 1.3], [-1.5, L.h + 5, 1.2], [3, L.h + 9, 1]]) farmG.add(tree(x, y, s));
+    for (const [x, y, s] of [[-2.2, 20, 1.2], [W1 + 2.4, 18, 1.1], [-2.5, 9, 1], [W1 + 2.2, 6, 1.15], [W0 + 1.5, L.h + 4, 1.3], [-1.5, L.h + 5, 1.2], [3, L.h + 9, 1], [W1 - 1.5, L.h + 3, 1.1]]) farmG.add(tree(x, y, s));
     // сарай
     const sh = L.shed, shed = new THREE.Group();
     shed.add(Models.mesh(Models.box(sh.w, 2.2, sh.h), 0xb2452f, [0, 1.1, 0]));
@@ -966,17 +1200,24 @@ const Render = (() => {
     farmG.add(FX.makeGlowDisc(2.4, 0xfff0c8).translateX(L.gateZone.x).translateZ(-L.gateZone.y));
     // пикап: смотрит к камере, кузов к верстаку
     const tr = Models.make('truck'); tr.position.set(L.truck.x, 0, -L.truck.y); tr.rotation.y = -Math.PI / 2; farmG.add(tr); FS.truck = tr;
-    // склад
-    FS.piles.wood = new THREE.Group(); FS.piles.wood.position.set(L.wood.x, 0, -L.wood.y); farmG.add(FS.piles.wood);
+    // склад: доски — штабель, металл — ящик, ткань — тюки, крепёж — ящик с горкой, электрика — катушки
+    const P = L.piles || { wood: L.wood, metal: L.metal };
+    FS.piles.wood = new THREE.Group(); FS.piles.wood.position.set(P.wood.x, 0, -P.wood.y); farmG.add(FS.piles.wood);
     FS.piles.wood.add(wood(1.5, 0.1, 0.9, PAL.woodDark, [0, 0.05, 0])); for (const z of [-0.32, 0.32]) FS.piles.wood.add(wood(1.5, 0.12, 0.12, 0x6b4a2a, [0, 0.12, z]));
     const ls = Models.make('lumber_stack'); FS.piles.woodGlb = ls.userData.glb ? ls : null;
     if (FS.piles.woodGlb){ ls.scale.set(0.58, 1, 0.58); ls.position.y = 0.1; FS.piles.wood.add(ls); }   // GLB-штабель: высота по числу досок на складе
-    FS.piles.metal = new THREE.Group(); FS.piles.metal.position.set(L.metal.x, 0, -L.metal.y); farmG.add(FS.piles.metal);
+    FS.piles.metal = new THREE.Group(); FS.piles.metal.position.set(P.metal.x, 0, -P.metal.y); farmG.add(FS.piles.metal);
     const mc = new THREE.Group(); mc.add(Models.mesh(Models.box(1.3, 0.1, 1.0), PAL.woodDark, [0, 0.05, 0]));
     for (const z of [0.48, -0.48]) mc.add(wood(1.3, 0.55, 0.08, PAL.wood, [0, 0.32, z])); for (const x of [0.62, -0.62]) mc.add(wood(0.08, 0.55, 1.0, PAL.woodDark, [x, 0.32, 0]));
     const mg = Models.make('metal_crate'); FS.piles.metalTop = 0.12;
     if (mg.userData.glb){ FS.piles.metal.add(mg); FS.piles.metalTop = 0.62; } else FS.piles.metal.add(mc);
-    FS.piles.n = { wood: -1, metal: -1 };
+    for (const r of ['cloth', 'bolts', 'elec']){
+      if (!P[r]) continue; const g = new THREE.Group(); g.position.set(P[r].x, 0, -P[r].y); farmG.add(g); FS.piles[r] = g;
+      if (r === 'cloth') g.add(wood(1.1, 0.1, 0.9, PAL.woodDark, [0, 0.05, 0]));                                          // поддон
+      if (r === 'bolts'){ g.add(Models.mesh(Models.box(0.95, 0.1, 0.75), PAL.woodDark, [0, 0.05, 0])); for (const z of [0.36, -0.36]) g.add(wood(0.95, 0.4, 0.06, 0x8d949b, [0, 0.25, z])); for (const x of [0.46, -0.46]) g.add(wood(0.06, 0.4, 0.75, 0x6d747b, [x, 0.25, 0])); }
+      if (r === 'elec') g.add(wood(0.95, 0.08, 0.95, PAL.woodDark, [0, 0.04, 0]));
+    }
+    FS.piles.n = {};
     // верстак с доской для инструмента, лампа над ним
     const bench = Models.make('workbench'); bench.position.set(L.bench.x, 0, -L.bench.y); bench.rotation.y = -Math.PI / 2; farmG.add(bench); FS.bench = bench;
     if (bench.userData.stub){
@@ -987,13 +1228,16 @@ const Render = (() => {
     const lampArm = wood(0.08, 0.08, 0.6, 0x3a3a3a, [-0.3, 2.75, 0]); bench.add(lampArm);
     FS.benchLamp = Models.mesh(Models.sph(0.14, 10), 0x6a6a6a, [0, 2.65, 0], null, { emissive: 0x000000 }); bench.add(FS.benchLamp);
     farmG.add(FX.makeGlowDisc(2.2, 0xfff0c8).translateX(L.benchZone.x).translateZ(-L.benchZone.y));
-    // стройки
+    // стройки: каждое место из раскладки, для которого в BUILDS есть постройка
     for (const id in L.sites){
+      if (!BUILDS[id]) continue;
       const s = L.sites[id], g = new THREE.Group(); g.position.set(s.x, 0, -s.y); farmG.add(g);
       const frame = bedFrame(s.w, s.h, false, 0xe2c08a); frame.traverse(m => { if (m.isMesh){ m.material.transparent = true; m.material.opacity = 0.55; } });
       const zone = FX.makeZone(s.w + 0.5, s.h + 0.5); zone.position.y = 0.02; g.add(frame, zone);
       const lay = new THREE.Group(); g.add(lay);
-      FS.sites[id] = { g, frame, zone, lay, model: null, key: '' };
+      FS.sites[id] = { g, frame, zone, lay, model: null, key: '', back: !!s.back };
+      if (id === 'radio'){ const rm = radioModel(); if (!rm.userData.parts.glb) rm.scale.setScalar(1.3); g.add(rm); FS.radio = rm; frame.visible = false; }   // рация стоит всегда: сломанная, потом починенная
+      if (id === 'yard2'){ for (const o of [frame]) o.visible = false; }
     }
     if (!FS.hero){ FS.hero = Models.make('hero'); poolG.add(FS.hero); }
     if (S.hero) S.hero.visible = false;
@@ -1009,53 +1253,95 @@ const Render = (() => {
   }
   function fitWidth(o, w, uniform){ o.updateMatrixWorld(true); const sz = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); const k = w / Math.max(sz.x, sz.z); o.scale.setScalar(uniform ? k : 1); }
   function fadeable(o, rect, h){ const mats = []; o.traverse(m => { if (m.isMesh){ m.material = m.material.clone(); m.material.transparent = true; mats.push(m.material); } }); FS.fades.push({ w: rect, h, mats, fade: 1 }); }
+  // куча ресурса r на складе: n штук → модельки (дёшево: пересборка только при смене числа)
+  function pileFill(r, n){
+    const g = FS.piles[r]; if (!g) return;
+    if (r === 'wood'){
+      removeAll(g, FS.piles.woodGlb ? 4 : 3);
+      if (FS.piles.woodGlb){ FS.piles.woodGlb.visible = n > 0; FS.piles.woodGlb.scale.y = Math.max(0.08, Math.min(1.6, n / 40)); }
+      else for (let i = 0; i < Math.min(n, 96); i++){ const layer = Math.floor(i / 4), side = i % 4; g.add(wood(1.4, 0.1, 0.19, layer % 2 ? PAL.woodLight : PAL.wood, [0, 0.24 + layer * 0.105, -0.3 + side * 0.2], [0, (layer % 3 - 1) * 0.03, 0])); }
+      return;
+    }
+    if (r === 'metal'){
+      removeAll(g, 1);
+      for (let i = 0; i < Math.min(n, 42); i++){ const m = Models.make('res_metal'); m.scale.setScalar(0.75); m.position.set(((i % 3) - 1) * 0.36, FS.piles.metalTop + Math.floor(i / 6) * 0.16, ((Math.floor(i / 3) % 2) - 0.5) * 0.4); m.rotation.y = i * 1.3; g.add(m); }
+      return;
+    }
+    const keep = r === 'bolts' ? 5 : 1; removeAll(g, keep);
+    if (r === 'cloth') for (let i = 0; i < Math.min(Math.ceil(n / 2), 18); i++){ const m = farmModel('cloth'); m.position.set(((i % 2) - 0.5) * 0.46, 0.1 + Math.floor(i / 4) * 0.33, ((Math.floor(i / 2) % 2) - 0.5) * 0.4 + (Math.floor(i / 4) % 2) * 0.04); m.rotation.y = Math.PI / 2 + (i % 3 - 1) * 0.1; g.add(m); }
+    if (r === 'bolts' && n > 0){ const k = Math.min(1, n / 30); const heap = Models.mesh(Models.sph(0.42, 10), 0xaab1b8, [0, 0.12 + 0.26 * k, 0], null); heap.scale.set(1, 0.25 + 0.75 * k, 0.8); g.add(heap); for (let i = 0; i < Math.min(n, 8); i++){ const m = farmModel('bolts'); m.scale.setScalar(0.7); m.position.set(((i % 4) - 1.5) * 0.2, 0.3 + 0.3 * k, ((i >> 2) - 0.5) * 0.2); m.rotation.y = i; g.add(m); } }
+    if (r === 'elec') for (let i = 0; i < Math.min(Math.ceil(n / 2), 12); i++){ const m = farmModel('elec'); m.position.set(((i % 2) - 0.5) * 0.5, 0.08 + Math.floor(i / 4) * 0.48, ((Math.floor(i / 2) % 2) - 0.5) * 0.5); m.rotation.y = (i % 2) * 0.6; g.add(m); }
+  }
+  // модель готовой постройки места id
+  function siteModel(id, s){
+    if (id === 'rack'){ const m = new THREE.Group(); m.add(wood(0.08, 1.3, 0.08, PAL.rack, [-0.35, 0.65, 0])); m.add(wood(0.08, 1.3, 0.08, PAL.rack, [0.35, 0.65, 0])); m.add(wood(0.8, 0.08, 0.08, PAL.rack, [0, 1.25, 0])); m.add(wood(0.8, 0.08, 0.5, PAL.woodDark, [0, 0.3, 0])); return m; }
+    if (id === 'stand') return glbOr('weapon_stand', s.w, s.h, standModel);
+    if (id === 'lab') return glbOr('lab', s.w, s.h, labModel);
+    if (id === 'yard2' || id === 'radio') return null;
+    const gb = Models.make('garden_bed'); let m;
+    if (gb.userData.glb){ m = new THREE.Group(); fitRect(gb, s.w, s.h); m.add(gb); } else m = bedFrame(s.w, s.h, true, PAL.wood);
+    FS.beds.push({ id, crops: makeCrops(m, s.w, s.h, gb.userData.glb ? 0.42 : 0.22) });
+    return m;
+  }
   // склад, постройки, верстак — по мете (дешёвая проверка ключа; летящие материалы ещё не легли)
   function syncFarmStatic(F, M, vt, force){
     const L = F.layout;
-    const shownW = Math.max(0, M.store.wood - (F.incoming.wood || 0)), shownM = Math.max(0, M.store.metal - (F.incoming.metal || 0));
-    if (force || FS.piles.n.wood !== shownW){
-      // штабель: каждая доска на складе — одна доска в штабеле, по четыре в слое (до 96)
-      FS.piles.n.wood = shownW; const g = FS.piles.wood; removeAll(g, FS.piles.woodGlb ? 4 : 3);
-      if (FS.piles.woodGlb){ FS.piles.woodGlb.visible = shownW > 0; FS.piles.woodGlb.scale.y = Math.max(0.08, Math.min(1.6, shownW / 40)); }
-      else for (let i = 0; i < Math.min(shownW, 96); i++){ const layer = Math.floor(i / 4), side = i % 4; const m = wood(1.4, 0.1, 0.19, layer % 2 ? PAL.woodLight : PAL.wood, [0, 0.24 + layer * 0.105, -0.3 + side * 0.2], [0, (layer % 3 - 1) * 0.03, 0]); g.add(m); }
-    }
-    if (force || FS.piles.n.metal !== shownM){
-      FS.piles.n.metal = shownM; const g = FS.piles.metal; removeAll(g, 1);
-      for (let i = 0; i < Math.min(shownM, 42); i++){ const m = Models.make('res_metal'); m.scale.setScalar(0.75); m.position.set(((i % 3) - 1) * 0.36, FS.piles.metalTop + Math.floor(i / 6) * 0.16, ((Math.floor(i / 3) % 2) - 0.5) * 0.4); m.rotation.y = i * 1.3; g.add(m); }
+    for (const r in FS.piles){
+      if (!RES[r] || !FS.piles[r] || !FS.piles[r].isObject3D) continue;
+      const n = Math.max(0, (M.store[r] || 0) - ((F.incoming && F.incoming[r]) || 0));
+      if (force || FS.piles.n[r] !== n){ FS.piles.n[r] = n; pileFill(r, n); }
     }
     for (const id in FS.sites){
       const st = FS.sites[id], B = BUILDS[id], s = L.sites[id], built = M.built[id] && !(F.pending && F.pending[id]);
-      const paid = M.paid[id] || {}, locked = B.needs && !M.built[B.needs];
-      const key = (built ? 'B' : 'S') + JSON.stringify(paid) + (locked ? 'L' : '') + JSON.stringify(F.incomingSite[id] || {});
+      const backOk = !st.back || !!M.built.yard2;
+      const paid = M.paid[id] || {}, open = typeof siteOpen === 'function' ? siteOpen(M, id).ok : !(B.needs && !M.built[B.needs]);
+      const key = (built ? 'B' : 'S') + JSON.stringify(paid) + (open ? '' : 'L') + (backOk ? '' : 'H') + JSON.stringify(F.incomingSite[id] || {});
       if (!force && st.key === key) continue; st.key = key;
+      st.g.visible = backOk;
       removeAll(st.lay, 0);
-      st.frame.visible = !built; st.zone.visible = !built && !locked;
+      st.frame.visible = !built && id !== 'radio' && id !== 'yard2'; st.zone.visible = !built && open;
       if (built){
         if (!st.model){
-          if (id === 'rack'){ st.model = new THREE.Group(); st.model.add(wood(0.08, 1.3, 0.08, PAL.rack, [-0.35, 0.65, 0])); st.model.add(wood(0.08, 1.3, 0.08, PAL.rack, [0.35, 0.65, 0])); st.model.add(wood(0.8, 0.08, 0.08, PAL.rack, [0, 1.25, 0])); st.model.add(wood(0.8, 0.08, 0.5, PAL.woodDark, [0, 0.3, 0])); }
-          else {
-            const gb = Models.make('garden_bed');
-            if (gb.userData.glb){ st.model = new THREE.Group(); fitRect(gb, s.w, s.h); st.model.add(gb); } else st.model = bedFrame(s.w, s.h, true, PAL.wood);
-            FS.beds.push({ id, crops: makeCrops(st.model, s.w, s.h, gb.userData.glb ? 0.42 : 0.22) });
-          }
-          st.g.add(st.model); st.popAt = force ? -9 : vt; if (!force && typeof Game !== 'undefined') Game.fx('buildPop', 0.45, id);
+          st.model = siteModel(id, s);
+          if (st.model){ st.g.add(st.model); st.riseAt = force ? -9 : (F.rise && F.rise[id] !== undefined ? F.rise[id] : vt); }
+          if (!force && typeof Game !== 'undefined') Game.fx('buildPop', 0.45, id);
         }
       } else {
         const inc = F.incomingSite[id] || {};
-        const nW = Math.max(0, (paid.wood || 0) - (inc.wood || 0)), nM = Math.max(0, (paid.metal || 0) - (inc.metal || 0));
-        // внесённые доски лежат вдоль бортика будущей постройки
-        for (let i = 0; i < nW; i++){ const m = wood(Math.min(1.2, s.w * 0.8), 0.09, 0.2, PAL.wood, [0, 0.06 + Math.floor(i / 4) * 0.1, -s.h / 2 + 0.35 + (i % 4) * 0.28]); st.lay.add(m); }
-        for (let i = 0; i < nM; i++){ const m = Models.make('res_metal'); m.scale.setScalar(0.7); m.position.set(-s.w / 4 + (i % 2) * s.w / 2, 0.02, s.h / 2 - 0.4 - Math.floor(i / 2) * 0.4); st.lay.add(m); }
+        // внесённое лежит у будущей постройки: каждый ресурс своим рядом
+        let row = 0;
+        for (const r in paid){
+          const n = Math.max(0, (paid[r] || 0) - (inc[r] || 0)); if (!n) continue;
+          for (let i = 0; i < Math.min(n, 12); i++){
+            const m = r === 'wood' ? wood(Math.min(1.2, s.w * 0.8), 0.09, 0.2, PAL.wood) : farmModel(r);
+            if (r === 'metal') m.scale.setScalar(0.7);
+            m.position.set(-s.w / 2 + 0.35 + row * 0.55, 0.06 + Math.floor(i / 4) * 0.12, -s.h / 2 + 0.35 + (i % 4) * Math.min(0.3, (s.h - 0.5) / 4));
+            st.lay.add(m);
+          }
+          row++;
+        }
       }
     }
-    const hungKey = JSON.stringify(M.kits);
+    // верстак: на доске висят детали дома и собранное (диск, катушка, пневмоблок, топор), ключ — на гвозде
+    const parts = Object.assign({}, M.parts || {}); for (const k in (M.made || {})) if (M.made[k]) parts[k] = (parts[k] || 0) + 1;
+    if (M.kits){ if (M.kits.sawyer) parts.disc = parts.disc || 1; if (M.kits.collector) parts.coil = parts.coil || 1; }
+    if (M.world && M.world.keys && M.world.keys.firepost) parts.key_firepost = 1;
+    const inP = F.incomingParts || {}; for (const k in inP) if (inP[k] > 0 && parts[k]) parts[k] = Math.max(0, parts[k] - inP[k]);
+    const hungKey = JSON.stringify(parts);
     if (force || FS.hungKey !== hungKey){
       FS.hungKey = hungKey; for (const k in FS.hung){ FS.bench.remove(FS.hung[k]); disposeObj(FS.hung[k]); } FS.hung = {};
-      if (M.kits.sawyer){ const d = Models.make('item_disc'); d.scale.setScalar(1.5); d.rotation.z = Math.PI / 2; d.position.set(-0.4, 1.9, 0.45); FS.bench.add(d); FS.hung.disc = d; }
-      if (M.kits.collector){ const c = Models.make('item_coil'); c.position.set(-0.36, 1.45, -0.35); c.rotation.z = Math.PI / 2; FS.bench.add(c); FS.hung.coil = c; }
-      FS.benchLamp.material.color.setHex(M.kits.collector ? 0xfff1a8 : 0x6a6a6a); FS.benchLamp.material.emissive.setHex(M.kits.collector ? 0xffd36b : 0); FS.benchLamp.material.emissiveIntensity = M.kits.collector ? 1.3 : 0;
+      const SPOT = { disc: [-0.4, 1.9, 0.45, 1.5], coil: [-0.36, 1.45, -0.35, 1], pneumo: [-0.38, 1.4, 0.55, 0.8], axehead: [-0.42, 1.3, -0.95, 1], key_firepost: [-0.42, 2.0, -0.25, 1.2], freqlog: [0.2, 1.05, -0.3, 1] };
+      for (const k in SPOT){ if (!parts[k]) continue; const [x, y, z, sc] = SPOT[k]; const o = farmModel(k); o.scale.setScalar(sc); if (k === 'disc' || k === 'coil') o.rotation.z = Math.PI / 2; if (k === 'axehead' || k === 'key_firepost') o.rotation.x = Math.PI / 2; o.position.set(x, y, z); FS.bench.add(o); FS.hung[k] = o; }
+      const lit = Object.keys(parts).some(k => parts[k] > 0);
+      FS.benchLamp.material.color.setHex(lit ? 0xfff1a8 : 0x6a6a6a); FS.benchLamp.material.emissive.setHex(lit ? 0xffd36b : 0); FS.benchLamp.material.emissiveIntensity = lit ? 1.3 : 0;
     }
-    FS.hero.userData.parts && (FS.hero.userData.parts.rack.visible = !!M.built.rack);
+    // стенд: на крюках висит собранное оружие
+    const stS = FS.sites.stand; if (stS && stS.model && stS.model.userData.hang){
+      const made = ['bat'].concat(['axe', 'nailer'].filter(w => M.made && M.made[w])), k = made.join(',');
+      if (force || stS.hangKey !== k){ stS.hangKey = k; const hg = stS.model.userData.hang; removeAll(hg, 0);
+        made.forEach((w, i) => { const x = -0.8 + i * 0.8; if (w === 'bat') hg.add(wood(0.1, 0.95, 0.1, PAL.bat, [x, 1.15, -0.1], [0, 0, 0.15])); else if (w === 'axe'){ hg.add(wood(0.08, 1.0, 0.08, 0x8a5a32, [x, 1.15, -0.1])); hg.add(Models.mesh(Models.box(0.36, 0.24, 0.05), 0xd4503a, [x + 0.15, 1.55, -0.1])); } else { hg.add(Models.mesh(Models.box(0.55, 0.2, 0.16), 0xe08a2a, [x, 1.3, -0.08])); hg.add(Models.mesh(Models.box(0.12, 0.3, 0.12), 0x3a3a3a, [x - 0.12, 1.1, -0.08], [0, 0, 0.3])); } }); }
+    }
+    FS.hero.userData.parts && FS.hero.userData.parts.rack && (FS.hero.userData.parts.rack.visible = !!(M.built.rack || (M.hero && M.hero.bag)));
   }
   // ростки рядами вдоль грядки; растут к созреванию, спелые желтеют
   function makeCrops(g, w, h, top){
@@ -1066,8 +1352,23 @@ const Render = (() => {
     }
     return crops;
   }
+  // задний двор: k = 0 — забор на w0, 1 — на w1. Земля раскрывается за забором, бурьян и хлам уходят в землю.
+  function syncBack(F, M, vt){
+    const B = FS.back; if (!B) return; const L = F.layout, W0 = L.w0 || L.w, W1 = L.w1 || L.w;
+    let k = M.built.yard2 && !(F.pending && F.pending.yard2) ? 1 : 0;
+    if (k && F.yardAt !== null && F.yardAt !== undefined){ const u = Math.min(1, (vt - F.yardAt) / (typeof APP !== 'undefined' ? APP.YARD_S : 1.8)); k = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; }
+    if (B.k === k) return; B.k = k;
+    const x = W0 + (W1 - W0) * k;
+    B.right.position.x = x; B.right.position.y = k > 0 && k < 1 ? Math.abs(Math.sin(k * 18)) * 0.06 : 0;   // забор едет рывками, подпрыгивая
+    B.ground.scale.x = Math.max(0.001, (x - W0)); B.ground.position.x = W0 + (x - W0) / 2; B.ground.visible = k > 0;
+    for (const c of [B.top, B.bot]) for (const o of c.children) o.visible = o.position.x <= x + 0.05;
+    for (const j of B.junk){ const d = (x - j.x) / 1.2; j.o.position.y = j.y0 - Math.max(0, Math.min(1, d)) * 1.2; j.o.visible = d < 1; }
+    for (const q of B.decor){ const d = Math.max(0, Math.min(1, (x - q.x) / 1.5)); q.o.visible = d > 0; q.o.scale.set(1, Math.max(0.01, d < 1 ? easeBack(d) : 1), 1); }
+    B.weeds.visible = k < 1;
+  }
   function syncFarm(F, M, vt, dt, now){
     syncFarmStatic(F, M, vt, false);
+    syncBack(F, M, vt);
     const h = F.hero; shadowN = 0;
     FS.hero.position.set(h.x, 0, -h.y);
     S.heroYaw = angLerp(S.heroYaw, h.face, 1 - Math.exp(-dt * 16)); FS.hero.rotation.y = S.heroYaw;
@@ -1079,12 +1380,39 @@ const Render = (() => {
       const c = M.crops[order.indexOf(b.id)], k = c ? Math.max(0, Math.min(1, 1 - (c.readyAt - now) / CFG.CROP_MS)) : 0, full = k >= 1;
       for (const cr of b.crops){ cr.scale.setScalar(0.3 + 0.75 * k + (full ? Math.sin(vt * 4 + cr.position.z) * 0.05 : 0)); for (const m of cr.children) m.material.color.setHex(full ? PAL.cropRipe : PAL.crop); }
     }
-    for (const id in FS.sites){ const st = FS.sites[id]; if (st.model){ const u = (vt - st.popAt) / 0.45; st.model.scale.setScalar(u >= 1 ? 1 : Math.max(0.01, easeBack(Math.max(0, u)))); } }
+    // готовая постройка поднимается из земли с перехлёстом и встряхивается
+    const riseS = typeof APP !== 'undefined' ? APP.RISE_S : 1.1;
+    for (const id in FS.sites){ const st = FS.sites[id]; if (!st.model) continue; const u = (vt - st.riseAt) / riseS;
+      if (u >= 1){ if (st.risen !== true){ st.risen = true; st.model.position.y = 0; st.model.scale.setScalar(1); st.model.rotation.z = 0; } continue; }
+      st.risen = false; const e = easeBack(Math.max(0, u)); st.model.position.y = -FCFG.RISE_H * (1 - Math.min(1, u * 1.6)); st.model.scale.set(1, Math.max(0.01, e), 1); st.model.rotation.z = Math.sin(u * 22) * 0.04 * (1 - u); }
+    // рация: сломана — мачта завалена, лампа тёмная; ремонт — мачта встаёт, лампа загорается; эфир — лампа мигает
+    if (FS.radio){
+      const P = FS.radio.userData.parts, fixed = M.built.radio && !(F.pending && F.pending.radio);
+      let up = fixed ? 1 : 0;
+      if (fixed && F.radioFixAt !== null && F.radioFixAt !== undefined){ const u = (vt - F.radioFixAt) / (typeof APP !== 'undefined' ? APP.RADIO_FIX_S : 1.2); up = u >= 1 ? 1 : easeBack(Math.max(0, u)); }
+      if (P.glb){ P.mast.rotation.z = (1 - up) * 0.42; P.mast.position.y = -(1 - Math.min(1, up)) * 0.15; const dk = 0.55 + 0.45 * Math.min(1, Math.max(0, up)); if (P.dk !== dk){ P.dk = dk; for (const [m, c] of P.mats) m.color.setRGB(c.r * dk, c.g * dk, c.b * dk); } }
+      else { P.mast.rotation.z = (1 - up) * 1.05; P.mast.scale.y = 0.55 + 0.45 * Math.min(1, up); }
+      const call = F.calling, live = fixed && up >= 1;
+      const blink = call ? (Math.sin(vt * FCFG.RADIO_BLINK * Math.PI * 2 * 3) > 0 ? 1 : 0.2) : live ? (Math.sin(vt * FCFG.RADIO_BLINK * Math.PI * 2) > 0.6 ? 1 : 0.35) : 0;
+      P.lamp.material.emissive.setHex(live ? 0x6bff7a : 0); P.lamp.material.emissiveIntensity = blink * 1.4; P.lamp.material.color.setHex(live ? 0x9bf0a0 : 0x55554a);
+      P.bulb.material.emissive.setHex(live ? 0xff4a3a : 0); P.bulb.material.emissiveIntensity = blink * 1.6;
+      P.box.rotation.z = call ? Math.sin(vt * 40) * 0.015 : 0;   // в эфире ящик мелко дрожит от динамика
+      if (call && typeof FX !== 'undefined' && FX.ring && (FS.ringAt === undefined || vt - FS.ringAt > 0.55)){ FS.ringAt = vt; const s = F.layout.sites.radio; FX.ring(s.x + 0.55, s.y + 0.25, 0x9bf0a0, 0.3, 2.4, 0.5); }
+    }
+    // лаборатория: колбы мерцают
+    const lab = FS.sites.lab; if (lab && lab.model && lab.model.userData.flasks) lab.model.userData.flasks.forEach((f, i) => { f.material.emissiveIntensity = 0.35 + 0.25 * Math.sin(vt * 3 + i * 1.7); });
     const gd = Math.hypot(h.x - F.layout.gate.x, h.y - F.layout.gate.y), go = gd < 4.5 ? 1 : 0;
     FS.gate.open += (go - FS.gate.open) * 0.12; FS.gate.leaf.rotation.y = FS.gate.open * 1.3; FS.gate.leaf2.rotation.y = -FS.gate.open * 1.3;
     addShadow(F.layout.truck.x, F.layout.truck.y, 2.6, 4.2);
     flushShadows();
-    follow(h.x, h.y, h.vx, h.vy, dt, F.layout, RCFG.VIEW_W_FARM);
+    // расширение двора: камера уезжает за забором и возвращается к герою
+    let fx = h.x, fy = h.y;
+    if (FS.back && F.yardAt !== null && F.yardAt !== undefined){
+      const U = (vt - F.yardAt) / (typeof APP !== 'undefined' ? APP.YARD_S : 1.8), L = F.layout, W0 = L.w0 || L.w, W1 = L.w1 || L.w;
+      if (U > -0.4 && U < 1.6){ const k = U < 0 ? (U + 0.4) / 0.4 : U < 1.1 ? 1 : 1 - (U - 1.1) / 0.5, fenceX = W0 + (W1 - W0) * Math.min(1, Math.max(0, 1 - Math.pow(1 - Math.max(0, U), 3)));
+        const e = k * k * (3 - 2 * k); fx = h.x + (fenceX - 2.5 - h.x) * e; fy = h.y + (9 - h.y) * e * 0.5; }
+    }
+    follow(fx, fy, h.vx, h.vy, dt, F.layout.w1 && F.yardAt !== null && F.yardAt !== undefined ? { w: F.layout.w1 } : F.layout, RCFG.VIEW_W_FARM);
     applyCamera(vt);
     const pitch = RCFG.PITCH * Math.PI / 180;
     for (const W of FS.fades){
@@ -1095,6 +1423,7 @@ const Render = (() => {
   function easeBack(u){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); }
   function farmPoint(name){ return FS[name]; }
 
-  return { init, resize, warmup, reloadModels, snapCamera, buildRaid, syncRaid, onRaidEvent, buildFarm, syncFarm, project, render, size, shake, setReducedMotion, setRack,
-    get camera(){ return camera; }, get scene(){ return scene; }, get renderer(){ return renderer; }, S, FS, take, give };
+  return { init, resize, warmup, reloadModels, snapCamera, buildRaid, syncRaid, onRaidEvent, buildFarm, syncFarm, project, render, size, shake, setReducedMotion, setRack, farmFlyId,
+    get camera(){ return camera; }, get scene(){ return scene; }, get renderer(){ return renderer; }, get raidG(){ return raidG; }, S, FS, take, give,
+    addShadow, tileWall, plane, recolor, disposeObj, get reducedMotion(){ return reducedMotion; } };
 })();

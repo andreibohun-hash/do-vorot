@@ -444,5 +444,5 @@ const Juice = (() => {
     vig.amt = 0; vig.hold = 0; vig.m.visible = false; stack.clear(); exAt = -9; swingKills = 0;
   }
   function stats(){ return { world: W ? W.geo.instanceCount : 0, glow: L ? L.geo.instanceCount : 0, top: T ? T.geo.instanceCount : 0, debris: D ? D.count : 0, stains: ST ? ST.count : 0, vig: vig ? +vig.amt.toFixed(2) : 0 }; }
-  return { init, setReduced, onRaidEvent, afterSync, update, warm, clear, built, harvest, land, flash, stats, get LEVEL_DELAY(){ return JCFG.LEVEL_DELAY; } };
+  return { init, setReduced, onRaidEvent, afterSync, update, warm, clear, built, harvest, land, flash, stats, puff, star, flashAt, streaks, droplets, chunks, number, stain, get LEVEL_DELAY(){ return JCFG.LEVEL_DELAY; } };
 })();

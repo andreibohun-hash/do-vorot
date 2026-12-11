@@ -8,13 +8,48 @@ const UCFG = {
   FLOAT_S: 0.9,        // сколько живёт всплывающая надпись, с
   TOAST_MS: 2200,      // тост
 };
-const ICON_IDS = ['bat', 'disc', 'coil', 'nailgun', 'spring', 'washer', 'lamp', 'alarm', 'wood', 'metal', 'ration', 'rack'];
+const ICON_IDS = ['bat', 'disc', 'coil', 'nailgun', 'spring', 'washer', 'lamp', 'alarm', 'wood', 'metal', 'ration', 'rack',   // есть PNG в assets/icons
+  'cloth', 'bolts', 'elec', 'token', 'pneumo', 'axehead', 'axe', 'nailer', 'key_firepost', 'freqlog', 'firebomb', 'stim', 'marta', 'doc', 'jacket',
+  'mod_mag', 'mod_nails', 'mod_stone', 'mod_tape', 'mod_weight'];
+// синонимы: id в игре → файл иконки
+const ICON_ALIAS = { coat: 'jacket', slot_grip: 'mod_tape', slot_haft: 'mod_tape', slot_head: 'mod_nails', slot_blade: 'mod_stone', slot_mag: 'mod_mag', slot_barrel: 'mod_weight', tokens: 'token' };
+// Иконки v0.3, которых ещё нет файлом (делает ведущий): читаемая заглушка — цвет и простой знак на плашке.
+// Появился PNG — id добавить в ICON_IDS, заглушка уйдёт сама.
+const ICON_STUB = {
+  cloth: ['#5f87a8', '<path d="M11 13h18l-3 15H14z" fill="#cfe0ee"/><path d="M11 13l9 4 9-4" stroke="#2b2219" stroke-width="2" fill="none"/>'],
+  bolts: ['#8d949b', '<polygon points="20,9 29,14 29,24 20,29 11,24 11,14" fill="#d6dbe0" stroke="#2b2219" stroke-width="2"/><circle cx="20" cy="19" r="4" fill="#5f6870"/>'],
+  elec: ['#d9a12c', '<path d="M22 7l-9 15h6l-3 11 11-16h-7z" fill="#fff4c2" stroke="#2b2219" stroke-width="2" stroke-linejoin="round"/>'],
+  token: ['#b8862f', '<circle cx="20" cy="20" r="11" fill="#f0c45a" stroke="#2b2219" stroke-width="2.5"/><text x="20" y="25" font-size="13" font-weight="900" text-anchor="middle" font-family="sans-serif" fill="#7a5418">Ж</text>'],
+  pneumo: ['#3d6a4a', '<rect x="11" y="12" width="18" height="14" rx="3" fill="#9fd0a8" stroke="#2b2219" stroke-width="2"/><circle cx="16" cy="19" r="3" fill="#2b2219"/><rect x="25" y="9" width="4" height="6" fill="#cfd3d6"/>'],
+  axehead: ['#b8432f', '<path d="M12 11c8 0 14 4 15 10l-15 2z" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/><rect x="18" y="20" width="4" height="12" fill="#8a5a32"/>'],
+  axe: ['#b8432f', '<rect x="19" y="10" width="3.5" height="22" fill="#8a5a32" stroke="#2b2219" stroke-width="1.5"/><path d="M22 10c6 0 9 3 9 8h-9z" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/>'],
+  nailer: ['#e08a2a', '<rect x="9" y="14" width="20" height="8" rx="2" fill="#ffd08a" stroke="#2b2219" stroke-width="2"/><rect x="13" y="21" width="5" height="10" fill="#3a3a3a"/><rect x="29" y="16" width="4" height="4" fill="#cfd3d6"/>'],
+  key_firepost: ['#c43c32', '<circle cx="15" cy="20" r="5" fill="none" stroke="#ffd04a" stroke-width="3"/><path d="M20 20h12M28 20v5M32 20v4" stroke="#ffd04a" stroke-width="3"/>'],
+  freqlog: ['#6a5a8a', '<rect x="12" y="9" width="16" height="22" rx="2" fill="#efe4c8" stroke="#2b2219" stroke-width="2"/><path d="M15 15h10M15 19h10M15 23h6" stroke="#6a5a8a" stroke-width="2"/>'],
+  firebomb: ['#d4503a', '<rect x="16" y="9" width="8" height="5" fill="#cfd3d6"/><path d="M14 14h12l2 16H12z" fill="#ffb06a" stroke="#2b2219" stroke-width="2"/><path d="M20 4c2 3-2 3 0 5" stroke="#ffd04a" stroke-width="2" fill="none"/>'],
+  stim: ['#2aa39a', '<rect x="11" y="17" width="16" height="6" rx="2" fill="#bff0e8" stroke="#2b2219" stroke-width="2"/><path d="M27 20h5M8 20h3" stroke="#2b2219" stroke-width="2"/><rect x="14" y="18" width="6" height="4" fill="#d4503a"/>'],
+  marta: ['#d59b4d', '<circle cx="20" cy="16" r="6" fill="#f4d3b0" stroke="#2b2219" stroke-width="2"/><path d="M9 32c2-7 20-7 22 0z" fill="#7d9a86" stroke="#2b2219" stroke-width="2"/><path d="M13 13c2-6 12-6 14 0" fill="#9c6a3a"/>'],
+  doc: ['#5f87a8', '<circle cx="20" cy="16" r="6" fill="#f4d3b0" stroke="#2b2219" stroke-width="2"/><path d="M9 32c2-7 20-7 22 0z" fill="#f4f4f4" stroke="#2b2219" stroke-width="2"/><rect x="15" y="14" width="10" height="3" fill="#2b2219"/>'],
+  radio: ['#7d858c', '<rect x="9" y="15" width="22" height="14" rx="2" fill="#c9b58f" stroke="#2b2219" stroke-width="2"/><circle cx="15" cy="22" r="3.5" fill="#2b2219"/><path d="M26 15l4-9" stroke="#2b2219" stroke-width="2"/>'],
+  stand: ['#8a5a32', '<rect x="10" y="9" width="20" height="22" rx="2" fill="#d59b4d" stroke="#2b2219" stroke-width="2"/><path d="M14 14l12 12M26 14L14 26" stroke="#5f6870" stroke-width="3"/>'],
+  lab: ['#3d6a4a', '<path d="M17 9h6v7l6 13H11l6-13z" fill="#bff0c4" stroke="#2b2219" stroke-width="2"/><path d="M13 25h14" stroke="#2aa39a" stroke-width="3"/>'],
+  frame: ['#6d6f73', '<rect x="11" y="9" width="18" height="22" rx="2" fill="none" stroke="#e8eef2" stroke-width="3"/><path d="M11 16h18M11 23h18" stroke="#e8eef2" stroke-width="2"/>'],
+  straps: ['#7b5a3b', '<path d="M10 14h20M10 20h20M10 26h20" stroke="#d59b4d" stroke-width="3"/><rect x="17" y="11" width="6" height="18" fill="none" stroke="#2b2219" stroke-width="2"/>'],
+  coat: ['#5f6b7d', '<path d="M12 11l5-2h6l5 2 2 20H10z" fill="#9aa8bb" stroke="#2b2219" stroke-width="2"/><path d="M14 17h12M14 22h12M14 27h12" stroke="#5f6b7d" stroke-width="1.5"/>'],
+  guards: ['#5f6870', '<path d="M13 10h14v14c0 4-3 7-7 7s-7-3-7-7z" fill="#cfd3d6" stroke="#2b2219" stroke-width="2"/><path d="M20 12v17" stroke="#8d949b" stroke-width="2"/>'],
+  drop: ['#2aa39a', '<path d="M20 8c-6 0-9 5-9 9 0 6 9 15 9 15s9-9 9-15c0-4-3-9-9-9z" fill="#fff" stroke="#2b2219" stroke-width="2"/><circle cx="20" cy="17" r="3" fill="#2aa39a"/>'],
+};
+function iconStub(id){
+  const st = ICON_STUB[id] || (/^slot_/.test(id) ? ['#9aa4ad', '<circle cx="20" cy="20" r="8" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/><path d="M20 12v16M12 20h16" stroke="#2b2219" stroke-width="2"/>'] : null);
+  if (st) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="8" fill="' + st[0] + '" stroke="#2b2219" stroke-width="2.5"/>' + st[1] + '</svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="6" y="6" width="28" height="28" rx="6" fill="#d04cc0" stroke="#2b2219" stroke-width="3"/><text x="20" y="27" font-size="18" text-anchor="middle" font-family="sans-serif" fill="#fff">?</text></svg>';
+}
 function icon(id, cls){
+  if (ICON_ALIAS[id]) id = ICON_ALIAS[id];
   if (ICON_IDS.includes(id)) return '<img src="assets/icons/' + id + '.png" alt="" draggable="false"' + (cls ? ' class="' + cls + '"' : '') + '>';
-  return '<img alt="" class="' + (cls || '') + '" src="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="6" y="6" width="28" height="28" rx="6" fill="#d04cc0" stroke="#2b2219" stroke-width="3"/><text x="20" y="27" font-size="18" text-anchor="middle" font-family="sans-serif" fill="#fff">?</text></svg>') + '">';
+  return '<img alt="" draggable="false" class="' + (cls || '') + '" src="data:image/svg+xml,' + encodeURIComponent(iconStub(id)) + '">';
 }
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="#2b2219" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
-const ACC = { disc: 'зубчатый диск', coil: 'тяговую катушку' };   // винительный падеж для «Вывези …»
 const nameOf = id => (ITEMS[id] && ITEMS[id].name) || (RES[id] && RES[id].name) || id;
 
 const UI = (() => {
@@ -57,7 +92,7 @@ const UI = (() => {
       hud.innerHTML = '<div class="col"><div class="bar hp" id="hpBar"><i></i><b></b></div><div style="display:flex;gap:6px;align-items:center"><div class="bar xp" id="xpBar" style="width:118px"><i></i></div><span class="lvl" id="lvl"></span></div><div class="chips" id="cargo"></div></div>' +
         '<div class="spacer"></div><div class="timer" id="timer"></div><div class="spacer"></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
     } else if (m === 'farm'){
-      hud.innerHTML = '<div class="col"><div class="chips" id="store"></div></div><div class="spacer"></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
+      hud.innerHTML = '<div class="col" style="flex:1;min-width:0"><div class="chips store" id="store"></div></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
     } else hud.innerHTML = '';
     show(bagBtn, m === 'raid'); show(rationEl, m === 'raid' || m === 'farm'); show(truckEl, false); show(loadEl, false);
     hint('');
@@ -76,23 +111,28 @@ const UI = (() => {
     if (cache.xp !== xpS){ cache.xp = xpS; document.getElementById('xpBar').firstChild.style.width = xpS + '%'; }
     set(document.getElementById('lvl'), 'lvl', 'Ур. ' + H.level);
     const sec = Math.floor(R.t); set(document.getElementById('timer'), 'timer', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
-    // груз — главное, что читается в рейде
-    let wood = 0, metal = 0; const items = [];
-    for (const it of R.bag.items){ if (it.id === 'wood') wood += it.n; else if (it.id === 'metal') metal += it.n; else if (!KITS[H.kit] || !KITS[H.kit].items.includes(it.id) || items.includes(it.id)) items.push(it.id); }
-    const cg = (wood ? '<span class="chip" data-r="wood">' + icon('wood') + wood + '</span>' : '') + (metal ? '<span class="chip">' + icon('metal') + metal + '</span>' : '') + items.map(id => '<span class="chip">' + icon(id) + '</span>').join('') + (!wood && !metal && !items.length ? '<span class="chip" style="opacity:.75">' + icon(MAPS[R.mapId].res) + '0</span>' : '');
+    // груз — главное, что читается в рейде: все ресурсы ядра (v0.3 — пять), детали, ключ, сведения; стартовое снаряжение не считаем
+    const kitItems = (typeof KITS !== 'undefined' && H.kit && KITS[H.kit] && KITS[H.kit].items) || [];
+    const res = {}, items = [];
+    for (const it of R.bag.items){ if (RES[it.id]) res[it.id] = (res[it.id] || 0) + it.n; else if (it.from === 'kit' || kitItems.includes(it.id)) continue; else if (!items.includes(it.id)) items.push(it.id); }
+    let nRes = 0; for (const k in res) nRes += res[k];
+    const r0 = MAPS[R.mapId].res || Object.keys(RES)[0];
+    const cg = Object.keys(RES).filter(k => res[k]).map(k => '<span class="chip"' + (k === 'wood' ? ' data-r="wood"' : '') + '>' + icon(k) + res[k] + '</span>').join('') +
+      items.map(id => '<span class="chip' + (ITEMS[id] && (ITEMS[id].part || ITEMS[id].kind === 'part' || ITEMS[id].kind === 'key') ? ' rare' : '') + '">' + icon(id) + '</span>').join('') +
+      (!nRes && !items.length ? '<span class="chip" style="opacity:.75">' + icon(r0) + '0</span>' : '');
     const cgEl = document.getElementById('cargo');
-    if (cache.cargo !== cg){ const grew = cache.cargoN !== undefined && wood + metal + items.length > cache.cargoN; cache.cargo = cg; cgEl.innerHTML = cg; cache.cargoN = wood + metal + items.length; if (grew && cgEl.firstChild) cgEl.firstChild.classList.add('pulse'); }
+    if (cache.cargo !== cg){ const grew = cache.cargoN !== undefined && nRes + items.length > cache.cargoN; cache.cargo = cg; cgEl.innerHTML = cg; cache.cargoN = nRes + items.length; if (grew && cgEl.firstChild) cgEl.firstChild.classList.add('pulse'); }
     const used = R.bag.items.reduce((a, it) => a + it.cells.length, 0), total = R.bag.cols * R.bag.rows;
     set(bagBtn, 'bag', icon('rack') + used + '/' + total);
-    set(rationEl, 'ration', icon('ration') + '×' + H.rations);
+    set(rationEl, 'ration', icon('ration') + '×' + (H.rations || 0));
     // погрузка
     const T = R.truck;
-    show(truckEl, T.inZone && R.phase === 'play');
+    show(truckEl, !!T.inZone && R.phase === 'play' && (!T.state || T.state === 'parked'));
     if (T.inZone){ const k = Math.round(Math.min(1, T.progress) * 100); if (cache.tk !== k){ cache.tk = k; truckEl.lastChild.firstChild.style.width = k + '%'; truckEl.firstChild.textContent = k < 45 ? 'Заводим…' : 'Грузимся!'; } }
     // обыск тайника
-    let st = null; for (const s of R.stashes) if (!s.opened && s.progress > 0) st = s;
+    let st = null; for (const s of R.stashes) if (!s.opened && !s.gone && s.progress > 0) st = s;
     show(loadEl, !!st && R.phase === 'play');
-    if (st){ const k = Math.round(st.progress * 100); if (cache.sk !== k){ cache.sk = k; loadEl.lastChild.firstChild.style.width = k + '%'; loadEl.firstChild.textContent = st.kind === 'workshop' ? 'Мастерская…' : 'Обыск…'; } }
+    if (st){ const k = Math.round(st.progress * 100); if (cache.sk !== k){ cache.sk = k; loadEl.lastChild.firstChild.style.width = k + '%'; loadEl.firstChild.textContent = ({ workshop: 'Мастерская…', cabinet: 'Шкаф…', keybox: 'Ключница…', firepost: 'Пожарный щит…' })[st.kind] || 'Обыск…'; } }
     edgesRaid(R);
   }
   // --- края экрана ---
@@ -129,11 +169,12 @@ const UI = (() => {
       e.style.opacity = (0.35 + 0.65 * Math.abs(Math.sin(R.t * 7))).toFixed(2);
     }
     // сторона машины — всегда, пока её нет в кадре
-    const T = R.truck, tp = Render.project(T.x, T.y, 1), tOff = offscreen(tp) && R.phase === 'play';
+    const T = R.truck, tp = Render.project(T.x, T.y, 1), tOff = offscreen(tp) && R.phase === 'play' && !T.state;   // v0.3: площадку показывает RaidX
     show(edges.truck, false); edges.truck.style.display = tOff ? 'flex' : 'none'; if (tOff) placeEdge(edges.truck, tp);
     // добыча: неоткрытые тайники и вещи на земле вне кадра
     const loot = [];
-    for (const s of R.stashes) if (!s.opened) loot.push({ x: s.x, y: s.y, ic: s.kind === 'workshop' ? MAPS[R.mapId].uniq : MAPS[R.mapId].res, d: Math.hypot(s.x - H.x, s.y - H.y) });
+    const map = MAPS[R.mapId], zr = map.zones && map.zones[R.zone || 0] && map.zones[R.zone || 0].res, zres = zr ? Object.keys(zr).sort((a, b) => zr[b] - zr[a])[0] : map.res;
+    for (const s of R.stashes) if (!s.opened && !s.gone && (s.zone === undefined || s.zone === (R.zone || 0))) loot.push({ x: s.x, y: s.y, ic: s.kind === 'workshop' ? (map.uniq || (R.mapId === 'depot' ? 'coil' : 'disc')) : s.kind === 'keybox' ? 'key_firepost' : s.kind === 'firepost' ? 'axehead' : (zres || 'wood'), d: Math.hypot(s.x - H.x, s.y - H.y) });
     for (const p of R.pickups) if (p.kind === 'item') loot.push({ x: p.x, y: p.y, ic: p.item, d: Math.hypot(p.x - H.x, p.y - H.y) });
     loot.sort((a, b) => a.d - b.d);
     let n = 0;
@@ -180,16 +221,26 @@ const UI = (() => {
   }
   function fade(on){ fadeEl.style.opacity = on ? '1' : '0'; }
 
-  // --- HUD фермы ---
+  // --- HUD фермы: пять ресурсов склада и жетоны; пока груз летит из кузова — число растёт по мере приземления ---
   function farm(M, F){
     const st = document.getElementById('store'); if (!st) return;
-    set(st, 'store', '<span class="chip">' + icon('wood') + M.store.wood + '</span><span class="chip">' + icon('metal') + M.store.metal + '</span>');
+    let h = '';
+    for (const r in RES){ const n = Math.max(0, (M.store[r] || 0) - ((F && F.incoming && F.incoming[r]) || 0)); h += '<span class="chip' + (n ? '' : ' zero') + '" data-r="' + r + '">' + icon(r) + n + '</span>'; }
+    if (M.tokens !== undefined || typeof sell === 'function') h += '<span class="chip tok" data-r="tokens">' + icon('token') + (M.tokens || 0) + '</span>';
+    if (cache.store !== h){
+      const prev = cache.storeN || {}, now = {}; cache.store = h; st.innerHTML = h;
+      for (const c of st.children){ const n = parseInt(c.textContent, 10) || 0; now[c.dataset.r] = n; if (prev[c.dataset.r] !== undefined && n > prev[c.dataset.r]) c.classList.add('pulse'); }
+      cache.storeN = now;
+    }
     set(rationEl, 'ration', icon('ration') + '×' + M.rations);
   }
 
   // --- оверлеи ---
-  function open(html){ card.innerHTML = html; overlay.classList.add('on'); card.scrollTop = 0; }
-  function close(){ overlay.classList.remove('on'); card.innerHTML = ''; }
+  let openKey = null;
+  function open(html){ card.innerHTML = html; overlay.classList.add('on'); card.scrollTop = 0; openKey = null; }
+  // экран базы: тот же key — перерисовка на месте (прокрутка сохраняется), новый — сверху
+  function openHtml(html, key){ const keep = key && key === openKey && overlay.classList.contains('on') ? card.scrollTop : 0; card.innerHTML = html; overlay.classList.add('on'); card.scrollTop = keep; openKey = key || null; }
+  function close(){ overlay.classList.remove('on'); card.innerHTML = ''; openKey = null; }
   function shapeHtml(id){
     const I = ITEMS[id]; if (!I || !I.shape || !I.shape.length) return '';
     let w = 1, h = 1; for (const [x, y] of I.shape){ w = Math.max(w, x + 1); h = Math.max(h, y + 1); }
@@ -285,17 +336,6 @@ const UI = (() => {
         (it ? '<button class="btn green" data-act="swap" data-arg="' + it.uid + '">Вынуть «' + nameOf(it.id) + '», взять находку</button>' : '') +
         '<button class="btn ghost" data-act="leave">Оставить находку на земле</button>';
     },
-    result(sum){
-      const won = sum.outcome === 'won', g = won ? sum.gained : sum.lost, lines = [];
-      for (const r in g) if (g[r]) lines.push('<span class="' + (won ? '' : 'lost') + '">' + icon(r) + ' ' + (won ? '+' : '−') + g[r] + '</span>');
-      let h = '<h2>' + (won ? 'Вывезли!' : 'Не дошёл') + '</h2><p class="sub">' + (MAPS[sum.mapId] ? MAPS[sum.mapId].name : '') + ' · ' + Math.floor(sum.t / 60) + ':' + String(Math.floor(sum.t % 60)).padStart(2, '0') + ' · зомби: ' + (sum.kills || 0) + '</p>';
-      h += '<div class="res-line">' + (lines.join('') || '<span style="font-size:16px;color:#5b4a37">' + (won ? 'Кузов пустой' : 'Ничего не нёс') + '</span>') + '</div>';
-      if (won && sum.uniq) h += '<div class="info">' + icon(sum.uniq) + '<div><div class="t">' + nameOf(sum.uniq) + '</div><div class="d">' + (sum.unlockedKit ? 'Вешаем на верстак. Открыт комплект «' + KITS[sum.unlockedKit].name + '» — с ним можно стартовать.' : 'Такой уже висит дома — разобрали на ' + CFG.UNIQ_DUP_RES + ' ' + (RES[MAPS[ITEMS[sum.uniq].uniq].res].name || '').toLowerCase() + '.') + '</div></div></div>';
-      if (!won && sum.lostUniq) h += '<div class="info" style="opacity:.7">' + icon(sum.lostUniq) + '<div><div class="t lost">' + nameOf(sum.lostUniq) + '</div><div class="d">Пропал вместе с грузом. Шанс будет в следующей мастерской.</div></div></div>';
-      if (!won) h += '<p class="sub" style="margin-top:8px">Постройки, склад и открытые комплекты целы. Бита — с тобой.</p>';
-      else if (sum.buildHint) h += '<p class="sub" style="margin-top:8px">' + sum.buildHint + '</p>';
-      return h + '<button class="btn ' + (won ? 'green' : 'teal') + '" data-act="home">Домой</button>';
-    },
     settings(G){
       const s = G.settings, inRaid = !!(G.R && G.base === 'raid');
       return '<h2>Настройки</h2>' +
@@ -303,49 +343,25 @@ const UI = (() => {
         '<div class="toggle"><span>Меньше движения</span><button class="btn ' + (s.reducedMotion ? 'green' : 'ghost') + '" data-act="rm">' + (s.reducedMotion ? 'вкл' : 'выкл') + '</button></div>' +
         '<p class="sub" style="margin:12px 0 0">Для плейтеста</p>' +
         '<button class="btn dash" data-act="demo">Демо-рейд: диск в первой мастерской</button>' +
-        '<button class="btn dash" data-act="give">+10 досок, +10 металла</button>' +
-        '<button class="btn dash" data-act="unlock">Открыть все комплекты</button>' +
+        '<button class="btn dash" data-act="give">+10 каждого ресурса, +20 жетонов</button>' +
+        '<button class="btn dash" data-act="unlock">' + (G.M && G.M.unlockAll ? 'Всё открыто ✓ (ещё раз)' : 'Открыть всё: чертежи, высадки, двери') + '</button>' +
         (inRaid ? '<button class="btn dash" data-act="abandon">Бросить вылазку (как гибель)</button>' : '') +
         '<button class="btn dash" data-act="reset">' + (G.resetArm ? 'Точно сбросить? Нажми ещё раз' : 'Сбросить прогресс') + '</button>' +
-        '<button class="btn teal" data-act="closeSettings">Назад</button>';
-    },
-    map(M){
-      let h = '<h2>Ворота</h2><p class="sub">Куда едем? Пикап ждёт у въезда весь рейд.</p>' + kitRow(M);
-      for (const id of Object.keys(MAPS)){
-        const m = MAPS[id], uq = m.uniq, kit = ITEMS[uq] && ITEMS[uq].kit, have = kit && M.kits[kit];
-        const need = nearestNeed(M, m.res);
-        h += '<div class="mapcard"><div class="h">' + icon(m.res) + m.name + '</div>' +
-          '<div class="need">Здесь берут <b>' + RES[m.res].name.toLowerCase() + '</b>: два ящика и дальняя мастерская.</div>' +
-          (need ? '<div class="need">Дома ждёт: <b>' + need + '</b></div>' : '') +
-          '<div class="uq">' + icon(uq, have ? '' : 'sil') + '<span>' + (have ? nameOf(uq) + ' — уже на верстаке' : 'В мастерской бывает редкая вещь') + '</span></div>' +
-          '<button class="btn ' + (id === 'sawmill' ? 'green' : 'teal') + '" data-act="go" data-arg="' + id + '">Ехать</button></div>';
-      }
-      return h + '<button class="btn ghost" data-act="closeMap">Остаться во дворе</button>';
-    },
-    bench(M){
-      let h = '<h2>Верстак</h2><p class="sub">Стартовый комплект на следующий рейд.</p>';
-      for (const k in KITS){
-        const K = KITS[k], open = M.kits[k], it = K.items[0] || 'bat', from = it !== 'bat' && ITEMS[it] ? MAPS[ITEMS[it].uniq] : null;
-        h += '<div class="opt' + (M.kit === k ? ' sel' : '') + (open ? '' : ' locked') + '" data-act="' + (open ? 'kit' : 'noop') + '" data-arg="' + k + '">' + icon(it, open ? '' : 'sil') +
-          '<div><div class="t">' + K.name + (M.kit === k ? ' ✓' : '') + '</div><div class="d">' + (open ? (it === 'bat' ? 'Только бита. Весь рюкзак под добычу.' : 'Бита + ' + nameOf(it).toLowerCase() + ' (' + ITEMS[it].cells + ' кл.). ' + ITEMS[it].desc) : 'Вывези ' + (ACC[it] || nameOf(it).toLowerCase()) + ' с локации «' + (from ? from.name : '?') + '».') + '</div></div></div>';
-      }
-      return h + '<button class="btn teal" data-act="closeBench">Готово</button>';
+        '<button class="btn teal" data-act="closeSettings">Назад</button>' +
+        '<p class="sub" id="ver" style="margin:10px 0 0;text-align:center">До ворот · ' + (typeof APP !== 'undefined' && APP.VERSION ? APP.VERSION : '') + '</p>';
     },
   };
   function upgradeIcon(u){ const id = (u && u.id) || ''; if (id.startsWith('bat')) return 'bat'; if (id.startsWith('disc')) return 'disc'; if (id.startsWith('coil')) return 'coil'; if (id.startsWith('hero')) return 'ration'; return 'rack'; }
-  function kitRow(M){
-    return '<div class="kits">' + Object.keys(KITS).map(k => { const it = KITS[k].items[0] || 'bat', open = M.kits[k]; return '<span class="kit' + (M.kit === k ? ' sel' : '') + (open ? '' : ' locked') + '" data-act="' + (open ? 'kitMap' : 'noop') + '" data-arg="' + k + '">' + icon(it, open ? '' : 'sil') + KITS[k].name + '</span>'; }).join('') + '</div>';
-  }
   // ближайшая постройка под этот ресурс: «Грядка — ещё 4 доски»
   function nearestNeed(M, res){
     for (const id in BUILDS){
-      const B = BUILDS[id]; if (M.built[id] || (B.needs && !M.built[B.needs])) continue;
-      const need = buildNeed(M, id); if (!need[res]) continue;
+      const B = BUILDS[id]; if (M.built[id] || (B.needs && !M.built[B.needs]) || !B.cost) continue;
+      const need = buildNeed(M, id); if (!need || !need[res]) continue;
       const left = Math.max(0, need[res] - (M.store[res] || 0));
       return B.name + (left ? ' — ещё ' + left + ' ' + RES[res].name.toLowerCase() : ' — на складе хватает');
     }
     return '';
   }
   function card_(name, ...a){ open(CARDS[name](...a)); }
-  return { init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, close, nearestNeed, icon, show, get overlayOn(){ return overlay.classList.contains('on'); } };
+  return { init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, show, get overlayOn(){ return overlay.classList.contains('on'); } };
 })();

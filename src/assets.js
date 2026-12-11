@@ -184,6 +184,10 @@ function makeRigAnim(root, instance){
     if (o.swing != null){ batSwing(o.swing, o.heavy); if (amp > 0.02) armsSwing(o.ph, amp * 0.6, 'left'); }
     else { armsSwing(o.ph, amp, carrying ? 'right' : 'both'); turn('RightArm', 'x', -0.12); }   // правая чуть вперёд — бита наготове
     if (carrying) carryArm();
+    // топор: замах перед ударом (windup 0..1) — топор над правым плечом, корпус скручен назад
+    if (o.windup != null && o.swing == null){ const k = ease(o.windup); turn('Spine', 'y', -0.7 * k); turn('Spine1', 'y', -0.3 * k); turn('Spine', 'x', -0.12 * k); turn('RightArm', 'x', -2.4 * k); turn('RightArm', 'y', -0.6 * k); turn('RightForeArm', 'x', -0.9 * k); turn('LeftArm', 'x', -1.0 * k); }
+    // гвоздомёт у плеча: правая вперёд по прицелу, левая поддерживает; отдача — кисть вверх
+    if (o.weapon === 'nailer' && o.aim > 0 && o.swing == null){ const a = Math.min(1, o.aim * 2), rc = o.recoil || 0; turn('RightArm', 'x', -1.45 * a + 0.3 * rc); turn('RightForeArm', 'x', 0.15 * a); turn('LeftArm', 'x', -1.25 * a + 0.15 * rc); turn('LeftArm', 'y', 0.45 * a); turn('Spine', 'x', -0.08 * rc); }
     turn('Head', 'y', 0.08 * Math.sin(t * 0.9) * (1 - amp));
   }
   // --- позы зомби: kind walker|runner|loader; ph — фаза шага; lunge/recoil — 0..1 или null; heavy — сильный удар ---
@@ -209,6 +213,20 @@ function makeRigAnim(root, instance){
       turn('LeftArm', 'x', -0.5 + 0.35 * Math.sin(ph)); turn('RightArm', 'x', -0.5 - 0.35 * Math.sin(ph));
       turn('LeftArm', 'z', 0.2); turn('RightArm', 'z', -0.2);
       turn('Head', 'x', 0.1 + 0.1 * Math.sin(ph * 2));
+    } else if (kind === 'screamer'){                  // крикун: дёрганый, прямой, голова мотается; держит дистанцию
+      turn('Spine', 'x', 0.12); legs(ph, amp * 0.9, 1.1); armsSwing(ph, amp * 0.7, 'both');
+      turn('LeftArm', 'z', 0.25); turn('RightArm', 'z', -0.25);
+      turn('Head', 'z', 0.3 * Math.sin(ph * 3 + off)); turn('Head', 'x', -0.15 + 0.1 * Math.sin(ph * 2));
+    } else if (kind === 'bloater'){                   // пухляк: переваливается с боку на бок, короткий шаг, руки в стороны
+      turn('Hips', 'z', -0.28 * Math.sin(ph) * amp); turn('Spine', 'z', 0.22 * Math.sin(ph) * amp); turn('Spine', 'x', -0.08);
+      legs(ph, amp * 0.5, 0.5);
+      turn('LeftArm', 'z', 0.55); turn('RightArm', 'z', -0.55); turn('LeftArm', 'x', -0.3 + 0.2 * Math.sin(ph)); turn('RightArm', 'x', -0.3 - 0.2 * Math.sin(ph));
+      turn('Head', 'z', 0.12 * Math.sin(ph * 2 + off));
+    } else if (kind === 'foreman' || kind === 'driver'){   // боссы: тяжёлый шаг вразвалку, плечи вперёд
+      turn('Hips', 'z', -0.16 * Math.sin(ph) * amp); turn('Spine', 'z', 0.22 * Math.sin(ph) * amp); turn('Spine', 'x', 0.22);
+      turn('Spine1', 'y', 0.16 * Math.sin(ph) * amp); legs(ph, amp * 0.7, 0.7);
+      turn('LeftArm', 'x', -0.35 + 0.3 * Math.sin(ph)); turn('RightArm', 'x', -0.35 - 0.3 * Math.sin(ph)); turn('LeftArm', 'z', 0.3); turn('RightArm', 'z', -0.3);
+      turn('Head', 'x', -0.1);
     } else {                                          // ходок: раскачивается, волочит ногу, руки впереди вразнобой, голова болтается
       const sway = Math.sin(ph), drag = 0.6 + 0.3 * Math.abs(bias);
       turn('Hips', 'z', 0.16 * sway * amp); turn('Spine', 'z', -0.28 * sway * amp); turn('Spine', 'x', 0.28 + 0.06 * bias);
@@ -220,6 +238,23 @@ function makeRigAnim(root, instance){
       turn('LeftArm', 'y', -0.2 + 0.1 * Math.sin(ph)); turn('RightArm', 'y', 0.2 + 0.1 * Math.sin(ph));
       turn('LeftForeArm', 'x', -0.3 - 0.25 * Math.sin(ph * 1.3 + off)); turn('RightForeArm', 'x', -0.3 + 0.25 * Math.sin(ph * 1.1 + off));
       turn('Head', 'z', 0.25 * bias + 0.32 * Math.sin(ph * 2 + off)); turn('Head', 'x', 0.15 + 0.15 * Math.sin(ph * 2 + off + 1));
+    }
+    // замах особого приёма (z.cast ядра): k 0..1 до удара; castHit — удар идёт
+    if (o.cast != null){
+      const k = ease(o.cast), ck = o.castKind, tr = Math.sin((o.t || 0) * 40) * 0.06 * k;
+      if (ck === 'scream'){                           // крик: запрокинул голову, руки в стороны
+        turn('Spine', 'x', -0.35 * k); turn('Head', 'x', -0.7 * k); turn('LeftArm', 'z', 1.0 * k); turn('RightArm', 'z', -1.0 * k); turn('Spine1', 'z', tr);
+      } else if (ck === 'burst'){                     // запал пухляка: трясётся, руки к животу
+        turn('Spine', 'z', tr * 2); turn('Spine1', 'x', 0.2 * k); turn('LeftArm', 'x', -0.6 * k); turn('RightArm', 'x', -0.6 * k); turn('Head', 'x', -0.3 * k);
+      } else if (ck === 'charge'){                    // рывок: пригнулся, руки назад; в рывке — корпус вперёд
+        const h = o.castHit ? 1 : k; turn('Spine', 'x', 0.55 * h); turn('Head', 'x', -0.4 * h); turn('LeftArm', 'x', 0.6 * h); turn('RightArm', 'x', 0.6 * h);
+        turn('LeftUpLeg', 'x', -0.35 * h); turn('RightUpLeg', 'x', -0.35 * h); turn('LeftLeg', 'x', 0.6 * h); turn('RightLeg', 'x', 0.6 * h);
+      } else if (ck === 'log'){                       // бросок бревна: обе руки над головой, корпус назад; удар — вперёд
+        const h = o.castHit ? -0.5 : k; turn('Spine', 'x', -0.35 * h); turn('LeftArm', 'x', -2.6 * Math.max(0, h)); turn('RightArm', 'x', -2.6 * Math.max(0, h)); turn('Spine', 'x', o.castHit ? 0.5 : 0);
+      } else if (ck === 'punch' || ck === 'rails'){   // компостер / разряд: правая рука высоко, левая в упор; удар — сверху вниз
+        if (o.castHit){ turn('Spine', 'x', 0.55); turn('RightArm', 'x', -0.4); turn('RightForeArm', 'x', -0.2); }
+        else { turn('Spine', 'x', -0.2 * k); turn('RightArm', 'x', -2.5 * k); turn('RightArm', 'z', -0.3 * k); turn('LeftArm', 'x', -0.8 * k); turn('Spine1', 'z', tr); }
+      } else { turn('Spine', 'x', -0.3 * k); turn('Head', 'x', -0.5 * k); }   // свисток и прочее: выпрямился
     }
     if (o.lunge != null){                             // выпад: корпус и руки вперёд
       const e = env(o.lunge); turn('Spine', 'x', 0.45 * e); turn('LeftArm', 'x', -0.5 * e); turn('RightArm', 'x', -0.5 * e); turn('Head', 'x', -0.2 * e);

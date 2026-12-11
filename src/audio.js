@@ -127,13 +127,74 @@ const Sfx = (() => {
     bird(){ const b = 2600 + ((lastAt.bird = ((lastAt.bird || 0) + 1) % 4) * 230); [0, 0.13, 0.24].forEach((d, i) => tone({ f: b + i * 260, f2: b + 900 + i * 150, dur: 0.08, vol: 0.05, at: d })); },
     tap(){ tone({ f: 700, dur: 0.03, vol: 0.07 }); },
     gate(){ tone({ type: 'sawtooth', f: 180, f2: 140, dur: 0.3, vol: 0.06, lp: 900 }); },
+    // --- v0.3: мир, пикап, рация, приёмы боссов, новые враги, оружие, расходники («Рейд-оболочка») ---
+    radio(o){ // треск рации: щелчок тангенты, шипение эфира, писк в конце
+      tone({ type: 'square', f: 1250, dur: 0.05, vol: 0.05, lp: 4000 });
+      const n = Math.min(2.2, 0.5 + ((o && o.len) || 30) * 0.02);
+      noise({ f: 1900, q: 0.6, dur: n, vol: 0.05, a: 0.05, at: 0.04 });
+      for (let i = 0; i < 5; i++) noise({ ft: 'highpass', f: 3500, dur: 0.03, vol: 0.12, at: 0.08 + i * n / 5 + (i * 0.037) % 0.09 });
+      tone({ type: 'square', f: 900, dur: 0.06, vol: 0.04, lp: 3500, at: n + 0.05 });
+    },
+    zone(o){ noise({ f: 500, f2: 1600, q: 1.2, dur: 0.45, vol: 0.12 }); const fs = o && o.first ? [392, 523, 659] : [440, 587]; fs.forEach((f, i) => tone({ type: 'triangle', f, dur: 0.35, vol: 0.12, at: 0.18 + i * 0.12 })); },
+    truckAway(){ truckStop(0.05); tone({ type: 'square', f: 330, dur: 0.16, vol: 0.06, lp: 1600 }); tone({ type: 'square', f: 415, dur: 0.16, vol: 0.05, lp: 1600 });
+      tone({ type: 'sawtooth', f: 52, f2: 95, dur: 1.0, vol: 0.2, lp: 380, at: 0.2 }); tone({ type: 'sawtooth', f: 95, f2: 70, dur: 1.6, vol: 0.12, lp: 300, at: 1.15 }); },
+    truckBack(){ for (const d of [0, 0.28]){ tone({ type: 'square', f: 330, dur: 0.18, vol: 0.07, lp: 1800, at: d }); tone({ type: 'square', f: 415, dur: 0.18, vol: 0.06, lp: 1800, at: d }); } tone({ type: 'sawtooth', f: 70, f2: 48, dur: 0.8, vol: 0.14, lp: 300, at: 0.1 }); },
+    truckArrive(){ noise({ f: 3200, f2: 2200, q: 6, dur: 0.35, vol: 0.08 }); R.truckBack(); },
+    revBeep(){ tone({ type: 'square', f: 1050, dur: 0.12, vol: 0.04, lp: 3000 }); },
+    padOpen(){ [392, 523, 659, 784, 1046].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.32, vol: 0.14, at: i * 0.09 })); noise({ ft: 'highpass', f: 4000, f2: 9000, dur: 0.6, vol: 0.05, at: 0.3 }); },
+    doorLocked(){ for (let i = 0; i < 4; i++){ tone({ type: 'square', f: 620 + (i % 2) * 90, dur: 0.04, vol: 0.06, lp: 2600, at: i * 0.07 }); noise({ ft: 'highpass', f: 3000, dur: 0.03, vol: 0.18, at: i * 0.07 }); } tone({ type: 'triangle', f: 160, dur: 0.12, vol: 0.2, at: 0.3 }); },
+    doorOpen(){ R.latch(); noise({ ft: 'highpass', f: 3000, dur: 0.05, vol: 0.3, at: 0.05 }); tone({ type: 'sawtooth', f: 150, f2: 260, dur: 0.6, vol: 0.06, lp: 900, at: 0.15 }); tone({ type: 'sawtooth', f: 230, f2: 140, dur: 0.35, vol: 0.05, lp: 700, at: 0.7 }); tone({ type: 'triangle', f: 120, dur: 0.2, vol: 0.25, at: 1.0 }); R.metal(); },
+    gateOpen(){ tone({ type: 'sawtooth', f: 95, f2: 150, dur: 0.75, vol: 0.07, lp: 600 }); tone({ type: 'sawtooth', f: 160, f2: 110, dur: 0.4, vol: 0.05, lp: 700, at: 0.65 }); noise({ ft: 'lowpass', f: 500, dur: 0.25, vol: 0.3, at: 0.95 }); tone({ f: 70, f2: 45, dur: 0.2, vol: 0.35, at: 0.95 }); },
+    stashGone(){ noise({ ft: 'lowpass', f: 1200, f2: 200, dur: 0.3, vol: 0.25 }); tone({ type: 'triangle', f: 400, f2: 200, dur: 0.15, vol: 0.08 }); },
+    stashEmpty(){ tone({ type: 'triangle', f: 190, dur: 0.08, vol: 0.2 }); tone({ type: 'triangle', f: 170, dur: 0.1, vol: 0.16, at: 0.13 }); },
+    keyFound(){ [1568, 2093, 1760, 2349].forEach((f, i) => tone({ f, dur: 0.18, vol: 0.08, at: i * 0.07 })); noise({ ft: 'highpass', f: 6000, dur: 0.3, vol: 0.06 }); },
+    partFound(){ // редкая находка: низкий удар, аккорд вверх, звон
+      tone({ f: 60, f2: 40, dur: 0.6, vol: 0.5 }); noise({ ft: 'lowpass', f: 600, dur: 0.3, vol: 0.3 });
+      [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.9 - i * 0.1, vol: 0.12, at: 0.12 + i * 0.08 }));
+      for (let i = 0; i < 6; i++) tone({ f: 2093 + i * 260, dur: 0.12, vol: 0.04, at: 0.5 + i * 0.06 });
+    },
+    hazardTell(o){ // нарастающий сигнал до удара: длина = упреждение
+      const lead = Math.max(0.25, Math.min(2.5, (o && o.lead) || 1)), k = o && o.kind;
+      if (k === 'rails'){ tone({ type: 'sawtooth', f: 120, f2: 480, dur: lead, vol: 0.06, lp: 1400 }); noise({ ft: 'highpass', f: 4000, dur: lead, vol: 0.03, a: lead * 0.8 }); return; }
+      if (k === 'fire') return;
+      tone({ type: 'sawtooth', f: k === 'scream' ? 500 : 220, f2: k === 'scream' ? 1100 : 720, dur: lead, vol: 0.07, lp: 1600, a: lead * 0.7 });
+      const n = Math.floor(lead / 0.22); for (let i = 0; i < n; i++) tone({ type: 'square', f: 880, dur: 0.05, vol: 0.03 + 0.03 * i / n, lp: 3000, at: i * lead / n });
+    },
+    hazardHit(o){
+      const k = o && o.kind;
+      if (k === 'rails'){ noise({ ft: 'highpass', f: 2400, dur: 0.45, vol: 0.3 }); tone({ type: 'sawtooth', f: 2400, f2: 300, dur: 0.4, vol: 0.08 }); tone({ type: 'square', f: 60, dur: 0.4, vol: 0.1, lp: 300 }); return; }
+      if (k === 'burst'){ R.burst(); return; }
+      if (k === 'fire'){ noise({ ft: 'lowpass', f: 300, f2: 1500, dur: 0.5, vol: 0.3 }); return; }
+      if (k === 'scream') return;
+      noise({ ft: 'lowpass', f: k === 'log' ? 1200 : 700, f2: 150, dur: 0.35, vol: 0.55 }); tone({ f: 70, f2: 35, dur: 0.35, vol: 0.7 });
+      if (k === 'log') for (let i = 0; i < 3; i++) tone({ type: 'triangle', f: 210 - i * 30, dur: 0.08, vol: 0.2, at: 0.06 + i * 0.07 });
+    },
+    bossWake(){ tone({ type: 'sawtooth', f: 85, f2: 140, dur: 0.5, vol: 0.25, lp: 700 }); tone({ type: 'sawtooth', f: 140, f2: 60, dur: 0.9, vol: 0.22, lp: 600, at: 0.45 }); noise({ f: 400, q: 1.5, dur: 1.2, vol: 0.15 });
+      for (let i = 0; i < 3; i++) tone({ f: 55, f2: 40, dur: 0.25, vol: 0.6, at: 1.0 + i * 0.32 }); },
+    bossAttack(){ tone({ type: 'sawtooth', f: 110, f2: 80, dur: 0.3, vol: 0.14, lp: 600 }); },
+    bossDown(){ tone({ type: 'sawtooth', f: 160, f2: 40, dur: 1.2, vol: 0.25, lp: 600 }); tone({ f: 50, f2: 30, dur: 0.6, vol: 0.8, at: 0.5 }); noise({ ft: 'lowpass', f: 500, dur: 0.6, vol: 0.5, at: 0.5 });
+      [523, 659, 784].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.4, vol: 0.12, at: 1.2 + i * 0.12 })); },
+    screamWind(){ noise({ f: 600, f2: 2400, q: 2, dur: 0.5, vol: 0.08, a: 0.4 }); },
+    scream(){ tone({ type: 'sawtooth', f: 800, f2: 1500, dur: 0.25, vol: 0.12, lp: 3500 }); tone({ type: 'sawtooth', f: 1500, f2: 650, dur: 0.55, vol: 0.12, lp: 3000, at: 0.22 }); noise({ f: 1800, q: 1.4, dur: 0.75, vol: 0.14 }); },
+    fuseTick(o){ tone({ type: 'square', f: 1700 + ((o && o.k) || 0) * 600, dur: 0.035, vol: 0.06, lp: 5000 }); },
+    burst(){ noise({ ft: 'lowpass', f: 1400, f2: 90, dur: 0.7, vol: 0.8 }); tone({ f: 70, f2: 28, dur: 0.6, vol: 0.9 }); noise({ f: 900, q: 3, dur: 0.25, vol: 0.25, at: 0.05 }); },
+    shortcut(o){ if (o && o.kind === 'handcar'){ for (let i = 0; i < 8; i++){ tone({ type: 'triangle', f: 220, dur: 0.05, vol: 0.14, at: i * 0.2 }); tone({ type: 'triangle', f: 180, dur: 0.05, vol: 0.12, at: i * 0.2 + 0.08 }); } } else { noise({ ft: 'lowpass', f: 350, dur: 1.6, vol: 0.2, a: 0.1 }); for (let i = 0; i < 10; i++) noise({ ft: 'highpass', f: 2500, dur: 0.02, vol: 0.08, at: i * 0.15 }); } },
+    shortcutEnd(){ noise({ ft: 'lowpass', f: 600, dur: 0.15, vol: 0.35 }); tone({ type: 'triangle', f: 140, dur: 0.12, vol: 0.25 }); },
+    consThrow(){ noise({ f: 700, f2: 1800, q: 1.5, dur: 0.25, vol: 0.12 }); },
+    fireIgnite(){ for (let i = 0; i < 4; i++) noise({ ft: 'highpass', f: 3500, dur: 0.04, vol: 0.25, at: i * 0.03 }); noise({ ft: 'lowpass', f: 300, f2: 1600, dur: 0.6, vol: 0.4, at: 0.05 }); },
+    stim(){ noise({ ft: 'highpass', f: 5000, dur: 0.15, vol: 0.12 }); for (const d of [0.2, 0.36, 0.75, 0.91]) tone({ f: 70, f2: 45, dur: 0.12, vol: 0.45, at: d }); tone({ type: 'triangle', f: 660, f2: 990, dur: 0.3, vol: 0.08, at: 0.1 }); },
+    perk(){ [880, 1175, 1568].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.18, vol: 0.1, at: i * 0.05 })); noise({ ft: 'highpass', f: 6000, dur: 0.2, vol: 0.05 }); },
+    reload(o){ const t = Math.max(0.3, (o && o.time) || 1); noise({ ft: 'highpass', f: 2500, dur: 0.03, vol: 0.25 }); tone({ type: 'square', f: 500, dur: 0.04, vol: 0.05, lp: 2500 }); for (let i = 1; i < 4; i++) noise({ f: 1500, q: 3, dur: 0.025, vol: 0.08, at: t * i / 4 }); noise({ ft: 'highpass', f: 2000, dur: 0.05, vol: 0.35, at: t - 0.05 }); tone({ type: 'triangle', f: 700, dur: 0.06, vol: 0.12, at: t - 0.04 }); },
+    nailBurst(o){ if (o && o.last){ noise({ ft: 'highpass', f: 1800, dur: 0.06, vol: 0.4 }); tone({ type: 'triangle', f: 260, f2: 90, dur: 0.14, vol: 0.4 }); tone({ type: 'square', f: 1200, f2: 500, dur: 0.07, vol: 0.06, lp: 4000 }); } else R.nail(); },
+    axeSwing(){ noise({ f: 380, f2: 1700, q: 1.3, dur: 0.24, vol: 0.16, a: 0.08 }); },
+    axeHit(){ noise({ ft: 'lowpass', f: 1300, dur: 0.1, vol: 0.5 }); tone({ type: 'triangle', f: 120, f2: 60, dur: 0.16, vol: 0.5 }); tone({ f: 55, f2: 32, dur: 0.3, vol: 0.8, at: 0.01 }); },
   };
   function truckStop(fade){
     if (!truckBus) return; const b = truckBus; truckBus = null;
     b.gain.setTargetAtTime(0, now(), (fade || 0.1) / 3); setTimeout(() => { try { b.disconnect(); } catch (e) {} }, (fade || 0.1) * 1000 + 400);
   }
   // play(name, opts): throttle — не чаще раза в minGap с (толпа не забивает микшер)
-  const GAP = { bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08 };
+  const GAP = { bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08, fuseTick: 0.04, revBeep: 0.3, doorLocked: 1.0, hazardTell: 0.12, hazardHit: 0.08, burst: 0.08, nailBurst: 0.04, axeHit: 0.05, scream: 0.2, screamWind: 0.2, radio: 0.4, perk: 0.15 };
   function play(name, o){
     if (logFn) logFn('sound', name, o && o.info || '');
     if (!ac || muted || !R[name]) return;

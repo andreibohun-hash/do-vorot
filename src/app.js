@@ -9,7 +9,8 @@ for (const k in TUNE) CFG[k] = TUNE[k];
 /* КОНЕЦ TUNE */
 
 const APP = {
-  SAVE_KEY: 'do-vorot.v1',   // localStorage: { M, settings }
+  VERSION: 'v0.3 · 11.12.2026', // показывается в настройках и в хуке DO_VOROT.version — по ней сверяют выкладку
+  SAVE_KEY: 'do-vorot.v3',   // localStorage: { M, settings } — v0.3 с чистого старта (сейв v1 не читаем и не трогаем)
   MAX_SUB: 8,                // лимит подшагов ядра за кадр (защита от спирали)
   HITSTOP_MS: 45,            // стоп-кадр на сильном ударе (DESIGN «Ощущение в руке»)
   END_WON_S: 2.2,            // от хлопка двери до экрана итога, с
@@ -18,20 +19,37 @@ const APP = {
   FARM_DWELL: 0.4,           // сколько постоять у ворот/верстака/стройки, с
   FLY_S: 0.55,               // перелёт материала на ферме, с
   FLY_GAP: 0.07,             // интервал между летящими досками, с
+  FLY_MAX: 40,               // больше штук за выгрузку не летит (остальное ложится сразу) — кадр не тонет в перелётах
   FPS_N: 120,                // окно замера кадра
   FARM_SPEED: 5.0,           // скорость героя во дворе, м/с (в рейде — CFG.HERO_SPEED ядра; дома шагаем легче)
   BIRD_EVERY: [4, 9],        // птица во дворе раз в столько секунд
+  RISE_S: 1.1,               // стройка: постройка поднимается из земли, с
+  YARD_S: 1.8,               // расширение: забор отъезжает на новое место, с
+  RADIO_FIX_S: 1.2,          // ремонт рации: антенна выдвигается, лампа загорается, с
+  CALL_DELAY_S: 0.9,         // после ремонта (или по приезде) до первого вызова по рации, с
 };
 // Двор фермы по эталону art/key_farm_390.jpg: та же система координат, что у карт ядра (x вправо, y вглубь);
-// walls — для collideWalls ядра. Ворота сверху, верстак в центре, грядки слева, пикап и склад справа.
+// walls — для столкновений. Ворота сверху, верстак в центре, грядки слева, пикап и склад справа, рация внизу по центру.
+// Задний двор (стройка yard2) — справа за забором x = w0: после стройки забор отъезжает до x = w1, там стенд и лаборатория.
 const FARM = {
-  w: 13, h: 20,
+  w0: 13, w1: 22, h: 20,
+  get w(){ return (G.M && G.M.built && G.M.built.yard2 && !(G.F && G.F.pending && G.F.pending.yard2)) ? this.w1 : this.w0; },
   hero: { x: 6.5, y: 8.5 }, back: { x: 9.1, y: 8.8 },
   gate: { x: 6.5, y: 20 }, gateZone: { x: 6.5, y: 18.2 },
   shed: { x: 0.4, y: 15.9, w: 3.4, h: 3.2 }, tower: { x: 11.7, y: 17.9 },
-  truck: { x: 10.9, y: 11.6 }, wood: { x: 10.5, y: 6.2 }, metal: { x: 10.7, y: 3.6 },
+  truck: { x: 10.9, y: 11.6 },
+  piles: { wood: { x: 10.5, y: 6.2 }, metal: { x: 10.7, y: 3.6 }, cloth: { x: 8.3, y: 1.6 }, bolts: { x: 10.2, y: 1.2 }, elec: { x: 11.95, y: 1.5 } },
+  get wood(){ return this.piles.wood; }, get metal(){ return this.piles.metal; },
   bench: { x: 6.5, y: 12.6 }, benchZone: { x: 6.5, y: 10.9 },
-  sites: { bed1: { x: 2.3, y: 11.2, w: 2.1, h: 3.6 }, bed2: { x: 2.3, y: 5.9, w: 2.1, h: 3.0 }, rack: { x: 6.5, y: 4.6, w: 1.7, h: 1.7 } },
+  // места строек; act — экран у готовой постройки (стоишь рядом — открывается); back: true — на заднем дворе
+  sites: {
+    bed1: { x: 2.3, y: 11.2, w: 2.1, h: 3.6 }, bed2: { x: 2.3, y: 5.9, w: 2.1, h: 3.0 },
+    radio: { x: 6.5, y: 3.9, w: 1.7, h: 1.1, act: 'radio', zone: { x: 6.5, y: 5.3, r: 1.5 } },
+    yard2: { x: 12.3, y: 7.9, w: 1.2, h: 2.6, zone: { x: 11.9, y: 7.9, r: 1.6 } },
+    stand: { x: 17.2, y: 13.2, w: 2.6, h: 1.0, act: 'stand', back: true, zone: { x: 17.2, y: 11.9, r: 1.6 } },
+    lab:   { x: 18.2, y: 5.6, w: 3.0, h: 2.2, act: 'lab', back: true, zone: { x: 18.2, y: 3.6, r: 1.7 } },
+    rack:  { x: 4.6, y: 2.4, w: 1.7, h: 1.7 },                                     // только старое ядро v0.2
+  },
   walls: [
     { x: 0.4, y: 15.9, w: 3.4, h: 3.2 },       // сарай
     { x: 11.0, y: 17.1, w: 1.5, h: 1.6 },      // бак
@@ -39,7 +57,13 @@ const FARM = {
     { x: 5.35, y: 12.15, w: 2.3, h: 0.95 },    // верстак
     { x: 9.8, y: 5.75, w: 1.45, h: 0.9 },      // штабель досок
     { x: 10.05, y: 3.1, w: 1.3, h: 1.0 },      // ящик металла
+    { x: 7.75, y: 1.15, w: 1.1, h: 0.9 },      // тюки ткани
+    { x: 9.7, y: 0.75, w: 1.0, h: 0.8 },       // ящик крепежа
+    { x: 11.45, y: 1.0, w: 1.0, h: 1.0 },      // катушки электрики
     { x: 4.4, y: 19.8, w: 0.4, h: 0.4 }, { x: 8.2, y: 19.8, w: 0.4, h: 0.4 },   // столбы ворот
+  ],
+  backWalls: [   // вещи заднего двора (render.js ставит их в те же точки): пень с колуном, поленница, бочка
+    { x: 19.2, y: 9.0, w: 0.8, h: 0.8 }, { x: 20.15, y: 9.05, w: 1.3, h: 0.5 }, { x: 20.6, y: 17.4, w: 0.8, h: 0.8 },
   ],
 };
 
@@ -58,7 +82,7 @@ function log(kind, name, info){
 function later(sec, fn){ G.timers.push({ at: G.vt + sec, fn }); }
 function fxLog(name, dur, info){ log('fx.start', name, info); later(dur, () => log('fx.end', name, info)); }
 // известные типы снарядов звучат по событиям ядра; у незнакомого — общий звук
-const Game = { log, fx: fxLog, act: (a, arg) => act(a, arg), raid: () => G.R, shot: t => { if (!['disc', 'nail', 'spark', 'alarm'].includes(t)) Sfx.play('shot', { info: t }); }, bagMove: (uid, cell, rot) => bagMoveUI(uid, cell, rot) };
+const Game = { log, fx: fxLog, later: (sec, fn) => later(sec, fn), cmd: c => cmd(c), vt: () => G.vt, act: (a, arg) => act(a, arg), raid: () => G.R, shot: t => { if (!['disc', 'nail', 'spark', 'alarm'].includes(t)) Sfx.play('shot', { info: t }); }, bagMove: (uid, cell, rot) => bagMoveUI(uid, cell, rot) };
 
 // --- сейв ---
 function merge(base, saved){
@@ -98,40 +122,53 @@ function renderOver(){
   if (n === 'levelup') UI.open('levelup', R);
   else if (n === 'bag') UI.open('bag', R, G.sel);
   else if (n === 'bagfull') UI.open('bagfull', R, G.sel);
-  else if (n === 'result-won' || n === 'result-dead') UI.open('result', G.result);
+  else if (n === 'result-won' || n === 'result-dead') UI.openHtml(Base.resultScreen(G.result), 'result');
   else if (n === 'settings') UI.open('settings', G);
-  else if (n === 'map') UI.open('map', G.M);
-  else if (n === 'bench') UI.open('bench', G.M);
+  else if (Base.isScreen(n)) UI.openHtml(Base.render(n, G.M), n);   // экраны базы: перерисовка того же экрана не сбрасывает прокрутку
 }
 function closeOver(){ const was = G.over; G.over = null; UI.close(); G.resetArm = false; if (was){ log('screen', G.base, 'from=' + was); setHash(G.base); } }
 
+const BASE_ALIAS = { map: () => 'map-' + (Base.S.group || 'sawmill'), bench: () => 'bench-' + benchTab(), workbench: () => 'bench-' + benchTab() };
 function goto(s){
   s = String(s || '').replace(/^#/, '');
   if (s === 'unlock'){ unlockAll(); s = 'farm'; }
+  if (BASE_ALIAS[s]) s = BASE_ALIAS[s]();
   if (s.startsWith('raid')){
-    const m = s.split('-')[1];
+    const p = s.split('-'), m = p[1];
     if (m === 'demo') startRaid('sawmill', CFG.DEMO_SEED, { demo: true });
-    else startRaid(MAPS[m] ? m : 'sawmill');
+    else startRaid(MAPS[m] ? m : 'sawmill', undefined, p[2] !== undefined ? { drop: +p[2] || 0 } : undefined);
+    return state();
+  }
+  // рейд у особых мест мира: арена мини-босса, пожарный пост, диспетчерская (ключница)
+  if (/^boss-/.test(s) || s === 'firepost' || s === 'dispatch'){
+    const g = s === 'firepost' ? 'sawmill' : s === 'dispatch' ? 'depot' : s.slice(5);
+    startRaid(MAPS[g] ? g : 'sawmill');
+    const map = MAPS[G.R.mapId], R = G.R;
+    let pt = null;
+    if (s.startsWith('boss-') && map.boss) pt = { x: map.boss.x, y: map.boss.y - (map.boss.r || 8) - 1.5 };
+    else { const kind = s === 'firepost' ? 'firepost' : 'keybox', st = (R.stashes || []).find(q => q.kind === kind) || (map.stashes || []).find(q => q.kind === kind); if (st) pt = { x: st.x, y: st.y - 2.2 }; }
+    if (pt) tp(pt.x, pt.y); else UI.toast('Этого места в мире ещё нет (ядро мира v0.3)');
+    log('event', 'gotoPlace', s + (pt ? ' ' + pt.x.toFixed(1) + ',' + pt.y.toFixed(1) : ' нет'));
     return state();
   }
   const ensureRaid = () => { if (!G.R || G.base !== 'raid' || G.R.phase === 'won' || G.R.phase === 'dead') startRaid('sawmill'); if (G.over) closeOver(); };
+  if (Base.isScreen(s)){ if (G.base !== 'farm') enterFarm(); openOver(s); return state(); }
   switch (s){
     case 'farm': enterFarm(); break;
-    case 'map': case 'bench': case 'workbench': if (G.base !== 'farm') enterFarm(); openOver(s === 'map' ? 'map' : 'bench'); break;
     case 'settings': openOver('settings'); break;
     case 'levelup': ensureRaid(); if (G.R.phase === 'play'){ G.R.phase = 'levelup'; G.R.choice = UPGRADES.slice(0, 3); } openOver('levelup'); break;
     case 'bag': ensureRaid(); openOver('bag'); break;
     case 'bagfull': {
-      ensureRaid(); const R = G.R;
-      while (bagAdd(R, MAPS[R.mapId].res, CFG.STACK)) {}
-      R.phase = 'bagfull'; R.choice = { pickup: { id: R.nextId++, kind: 'item', item: 'nailgun', n: 1, x: R.hero.x + 1, y: R.hero.y }, fits: false };
+      ensureRaid(); const R = G.R, res = Object.keys(RES)[0];
+      while (bagAdd(R, res, CFG.STACK)) {}
+      R.phase = 'bagfull'; R.choice = { pickup: { id: R.nextId++, kind: 'item', item: ITEMS.nailgun ? 'nailgun' : Object.keys(ITEMS)[0], n: 1, x: R.hero.x + 1, y: R.hero.y }, fits: false };
       openOver('bagfull'); break;
     }
     case 'result-won': case 'result-dead': {
       const kind = s.slice(7);
       if (!G.result || G.result.outcome !== kind) G.result = kind === 'won'
-        ? { outcome: 'won', mapId: 'sawmill', gained: { wood: 7, metal: 0 }, lost: { wood: 0, metal: 0 }, uniq: 'disc', unlockedKit: 'sawyer', dup: false, t: 131, kills: 42, preview: true }
-        : { outcome: 'dead', mapId: 'sawmill', gained: { wood: 0, metal: 0 }, lost: { wood: 6, metal: 0 }, uniq: null, lostUniq: 'disc', t: 158, kills: 37, preview: true };
+        ? { outcome: 'won', group: 'depot', t: 412, kills: 96, level: 7, depth: 2, gained: { wood: 0, metal: 18, cloth: 6, bolts: 0, elec: 4 }, lost: {}, parts: ['coil'], lostParts: [], key: 'key_firepost', lostKey: null, newDrop: 1, doorOpened: [], contact: null, blueprints: [], notes: ['Диспетчерскую прошли: ключ дома.'], preview: true }
+        : { outcome: 'dead', group: 'sawmill', t: 288, kills: 61, level: 5, depth: 3, gained: {}, lost: { wood: 14, bolts: 5, cloth: 2 }, parts: [], lostParts: ['disc'], key: null, lostKey: 'key_firepost', newDrop: null, doorOpened: [], contact: null, blueprints: [], notes: [], preview: true };
       openOver(s); break;
     }
     default: if (!G.base) enterFarm();
@@ -143,16 +180,19 @@ function goto(s){
 function startRaid(mapId, seed, opts){
   if (!MAPS[mapId]) mapId = 'sawmill';
   const M = G.M;
-  opts = Object.assign({ pity: (M.pity && M.pity[mapId]) || 0 }, opts || {});
+  const W = M.world || {};
+  opts = Object.assign({ pity: (M.pity && M.pity[mapId]) || 0, drop: (W.drop && W.drop[mapId]) || 0 }, opts || {});
   if (seed === undefined || seed === null) seed = (Math.imul(M.seedCounter || 1, 2654435761) ^ (mapId === 'depot' ? 0x5bd1e995 : 0)) >>> 0;
   if (G.over) closeOver();
   G.R = createRaid(M, mapId, seed, opts);
   G.base = 'raid'; G.acc = 0; G.ending = null; G.result = null; G.botPolicy = null; G.god = false; G.half = {}; G.xpStreak = 0;
   FX.clear(); UI.clearFloats(); Sfx.hordeReset();
   Render.buildRaid(G.R); UI.setMode('raid');
-  log('screen', 'raid', mapId); setHash('raid'); log('event', 'raidStart', 'map=' + mapId + ' seed=' + seed + ' kit=' + M.kit + (opts.demo ? ' demo' : ''));
+  if (window.RaidX) RaidX.start(G.R);
+  log('screen', 'raid', mapId); setHash('raid'); log('event', 'raidStart', 'map=' + mapId + ' seed=' + seed + ' drop=' + opts.drop + ' weapon=' + (G.R.weapon || (M.loadout && M.loadout.weapon) || M.kit) + (opts.demo ? ' demo' : ''));
   handleEvents();
-  later(0.4, () => { if (G.base === 'raid' && G.R && G.R.t < 3) UI.toast(icon2(MAPS[mapId].res) + ' в ящиках · пикап у въезда', 1800); });
+  Base.radioHide();
+  if (MAPS[mapId].res && !G.R.truck.state) later(0.4, () => { if (G.base === 'raid' && G.R && G.R.t < 3) UI.toast(icon2(MAPS[mapId].res) + ' в ящиках · пикап у въезда', 1800); });   // v0.2; в v0.3 о пикапе говорит рация
   return G.R;
 }
 const icon2 = id => UI.icon(id).replace('<img ', '<img style="width:22px;height:22px;vertical-align:-5px" ');
@@ -162,7 +202,8 @@ function snapshot(R){
   for (const s of R.shots){ s._px = s.x; s._py = s.y; }
 }
 function tickRaid(){
-  const R = G.R; if (!R || R.phase !== 'play') return;
+  const R = G.R; if (!R) return;
+  if (R.phase !== 'play'){ if (G.botPolicy && !G.over) phaseCheck(); return; }   // бот не должен застревать в паузе выбора
   const inp = G.botPolicy ? botInput(R, G.botPolicy) : (G.held || Input.vec());
   snapshot(R);
   if (G.god) R.hero.hp = R.hero.hpMax;
@@ -181,33 +222,34 @@ function tickRaid(){
 function phaseCheck(){
   const R = G.R; if (!R) return;
   if (R.phase === 'levelup' && G.over !== 'levelup'){
-    if (G.botPolicy){ raidCommand(R, { type: 'upgrade', i: typeof botUpgrade === 'function' ? botUpgrade(R) : 0 }); handleEvents(); }
+    if (G.botPolicy){ for (let k = 0; k < 12 && R.phase === 'levelup'; k++){ if (!raidCommand(R, { type: 'upgrade', i: typeof botUpgrade === 'function' ? botUpgrade(R) : 0 }) && !raidCommand(R, { type: 'upgrade', i: 0 })) break; handleEvents(); } }   // несколько уровней подряд (после босса)
     else if (!G.lvlWait){ G.lvlWait = true; later(typeof Juice === 'undefined' ? 0 : Juice.LEVEL_DELAY, () => { G.lvlWait = false; if (G.R === R && R.phase === 'levelup' && G.over !== 'levelup') openOver('levelup'); }); }   // вспышка уровня, затем карточки
   } else if (R.phase === 'bagfull' && G.over !== 'bagfull'){
     if (G.botPolicy) botBagfull(R);
     else openOver('bagfull');
   } else if ((R.phase === 'won' || R.phase === 'dead') && !G.ending){
     G.ending = { kind: R.phase, at: G.vt };
-    if (R.phase === 'won') fxLog('extractDrive', APP.END_WON_S, 'cargo=' + bagCount(R, 'wood') + 'w/' + bagCount(R, 'metal') + 'm');
+    if (R.phase === 'won') fxLog('extractDrive', APP.END_WON_S, 'cargo=' + Object.keys(RES).map(r => r + bagCount(R, r)).join(','));
     else fxLog('heroFall', APP.END_DEAD_S, '');
   }
 }
 function finishNow(){
   const R = G.R, M = G.M, kind = G.ending.kind;
-  // уник, который не доехал (для экрана гибели)
+  // уник v0.2, который не доехал (старое ядро; в v0.3 это lostParts сводки)
   let lostUniq = null;
-  if (kind === 'dead') for (const it of R.bag.items) if (ITEMS[it.id] && ITEMS[it.id].uniq && !(KITS[M.kit].items || []).includes(it.id)) lostUniq = it.id;
+  if (kind === 'dead' && typeof KITS !== 'undefined' && M.kit) for (const it of R.bag.items) if (ITEMS[it.id] && ITEMS[it.id].uniq && !(KITS[M.kit].items || []).includes(it.id)) lostUniq = it.id;
   const sum = finishRaid(M, R, Date.now());
-  sum.lostUniq = lostUniq;
+  if (!sum.lostParts && lostUniq) sum.lostUniq = lostUniq;
   if (kind === 'won'){
-    const res = MAPS[R.mapId].res, hint = UI.nearestNeed(M, res);
-    if (hint) sum.buildHint = 'Дома: ' + hint + '.';
-    G.unload = { wood: sum.gained.wood || 0, metal: sum.gained.metal || 0, uniq: sum.uniq };
+    const parts = (sum.parts || (sum.uniq ? [sum.uniq] : [])).slice();
+    G.unload = { res: Object.assign({}, sum.gained || {}), parts, key: sum.key || null };
+    if (!Base.has('goals') && MAPS[R.mapId] && MAPS[R.mapId].res){ const hint = UI.nearestNeed(M, MAPS[R.mapId].res); if (hint) sum.buildHint = 'Дома: ' + hint + '.'; }
   } else G.unload = null;
   G.result = sum; save();
-  log('event', kind === 'won' ? 'raidWon' : 'raidLost', JSON.stringify({ gained: sum.gained, lost: sum.lost, uniq: sum.uniq, kit: sum.unlockedKit }));
+  log('event', kind === 'won' ? 'raidWon' : 'raidLost', JSON.stringify({ gained: sum.gained, lost: sum.lost, parts: sum.parts || sum.uniq, lostParts: sum.lostParts, key: sum.key, lostKey: sum.lostKey, newDrop: sum.newDrop, contact: sum.contact }));
   Sfx.hordeReset();
   openOver(kind === 'won' ? 'result-won' : 'result-dead');
+  if (sum.newDrop !== null && sum.newDrop !== undefined){ later(0.4, () => { Sfx.play('levelup'); Sfx.vibrate([20, 40, 20]); }); fxLog('newDrop', 1.2, (sum.group || R.mapId) + ' ' + sum.newDrop); }
 }
 // Бот при полном рюкзаке: уник берёт, вынимая пачки ресурса (самые маленькие первыми); остальное оставляет на земле.
 function botBagfull(R){
@@ -240,6 +282,7 @@ function cmd(c){
   if (c && c.type === 'bag') return bagCmd(c);
   const ok = raidCommand(R, c); handleEvents();
   if (R.phase === 'play' && (G.over === 'levelup' || G.over === 'bagfull')) closeOver();
+  else if (ok && R.phase === 'levelup' && G.over === 'levelup'){ renderOver(); log('screen', 'levelup', 'next level=' + R.hero.level); }   // второй уровень подряд: новые карточки
   phaseCheck();
   return ok;
 }
@@ -253,6 +296,7 @@ function handleEvents(){
     try { Render.onRaidEvent(e, R, G.vt); } catch (er) { log('event', 'fxError', e.type + ': ' + er.message); }
     try { onEventFeel(e, R); } catch (er) { log('event', 'feelError', e.type + ': ' + er.message); }
     try { if (typeof Juice !== 'undefined') Juice.onRaidEvent(e, R, G.vt); } catch (er) { log('event', 'fxError', 'juice ' + e.type + ': ' + er.message); }
+    try { if (window.RaidX) RaidX.event(e, R, G.vt); } catch (er) { log('event', 'fxError', 'raidx ' + e.type + ': ' + er.message); }
   }
 }
 function evInfo(e){ const o = {}; for (const k in e) if (k !== 'type' && k !== 't' && typeof e[k] !== 'object') o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k]; return JSON.stringify(o); }
@@ -321,9 +365,23 @@ function onEventFeel(e, R){
 }
 
 // --- ферма ---
+const farmSiteOn = id => !!BUILDS[id] && !!FARM.sites[id] && (!FARM.sites[id].back || (!!G.M.built.yard2 && !(G.F && G.F.pending.yard2)));
+function siteOpen(M, id){   // → { ok, why }: можно ли начинать стройку (чертёж изучен, предыдущая стройка есть)
+  const B = BUILDS[id]; if (!B) return { ok: false, why: '' };
+  if (Base.has('buildOpen')){
+    const r = Base.call('buildOpen', true, M, id);
+    if (r === true || (r && r.ok)) return { ok: true };
+    const bp = Base.call('bpState', 'none', M, B.bp || id), why = (r && (r.reason || r.why)) || (B.needs && !M.built[B.needs] ? 'Сначала — ' + BUILDS[B.needs].name.toLowerCase()
+      : bp === 'owned' ? 'Чертёж куплен — изучи на верстаке' : 'Нужен чертёж: купи по рации, изучи на верстаке');
+    return { ok: false, why };
+  }
+  if (B.needs && !M.built[B.needs]) return { ok: false, why: 'Сначала — ' + BUILDS[B.needs].name.toLowerCase() };
+  return { ok: true };
+}
 function createFarm(fromTruck){
-  const p = fromTruck ? FARM.back : FARM.hero;
-  return { layout: FARM, speed: APP.FARM_SPEED, birdAt: 2, hero: { x: p.x, y: p.y, vx: 0, vy: 0, face: fromTruck ? Math.PI : -Math.PI / 2 }, zones: {}, incoming: { wood: 0, metal: 0 }, incomingSite: {}, pending: {} };
+  const p = fromTruck ? FARM.back : FARM.hero, inc = {}; for (const r in RES) inc[r] = 0;
+  return { layout: FARM, speed: APP.FARM_SPEED, birdAt: 2, hero: { x: p.x, y: p.y, vx: 0, vy: 0, face: fromTruck ? Math.PI : -Math.PI / 2 }, zones: {}, incoming: inc, incomingSite: {}, pending: {},
+    rise: {}, yardAt: null, radioFixAt: null, calling: null, callAt: G.vt + APP.CALL_DELAY_S + (fromTruck ? 2.2 : 0), incomingParts: {} };
 }
 function enterFarm(){
   if (G.over) closeOver();
@@ -332,122 +390,215 @@ function enterFarm(){
   metaTick(G.M, Date.now());
   G.F = createFarm(fromTruck);
   FX.clear(); UI.clearFloats(); Sfx.hordeReset();
+  if (window.RaidX) RaidX.end();
   if (G.unload) startUnload(G.unload);
   Render.buildFarm(G.F, G.M); UI.setMode('farm');
   G.unload = null; save();
-  setHash('farm'); log('screen', 'farm', 'store=' + G.M.store.wood + 'w/' + G.M.store.metal + 'm');
+  setHash('farm'); log('screen', 'farm', 'store=' + JSON.stringify(G.M.store) + ' tokens=' + (G.M.tokens || 0));
 }
-// выгрузка: груз из кузова перелетает на склад, уник — на верстак
+// выгрузка: груз из кузова перелетает на склад по кучам, детали и ключ — на верстак
 function startUnload(u){
   const F = G.F, L = FARM, from = [L.truck.x, L.truck.y + 1.4, 1.3]; let i = 0;
-  F.incoming.wood = u.wood; F.incoming.metal = u.metal;
-  for (const r of ['wood', 'metal']) for (let k = 0; k < u[r]; k++, i++){
-    const base = G.M.store[r] - u[r], to = r === 'wood' ? [L.wood.x, L.wood.y, 0.3 + Math.floor((base + k) / 4) * 0.105] : [L.metal.x, L.metal.y, 0.4];
-    FX.fly(r === 'wood' ? 'res_wood' : 'res_metal', from, to, APP.FLY_S, 0.35 + i * APP.FLY_GAP, () => { F.incoming[r] = Math.max(0, F.incoming[r] - 1); Sfx.play(r === 'wood' ? 'plank' : 'metal'); });
+  const res = u.res || {};
+  for (const r in res){
+    const n = res[r] || 0; if (!n || !L.piles[r]) continue;
+    F.incoming[r] = n; const fly = Math.min(n, Math.max(1, Math.round(APP.FLY_MAX * n / Math.max(1, Object.values(res).reduce((a, b) => a + (b || 0), 0)))));
+    for (let k = 0; k < fly; k++, i++){
+      const last = k === fly - 1, chunk = last ? n - (fly - 1) : 1, P = L.piles[r];
+      FX.fly(Render.farmFlyId(r), from, [P.x, P.y, 0.6], APP.FLY_S, 0.35 + i * APP.FLY_GAP, () => { F.incoming[r] = Math.max(0, F.incoming[r] - chunk); Sfx.play(r === 'wood' ? 'plank' : r === 'metal' ? 'metal' : 'plank'); });
+    }
   }
-  if (u.uniq) FX.fly('item_' + u.uniq, from, [L.bench.x, L.bench.y + 0.4, 1.9], 0.8, 0.5 + i * APP.FLY_GAP, () => { Sfx.play('uniq'); UI.toast(icon2(u.uniq) + ' ' + nameOf(u.uniq) + ' — на верстаке'); });
-  if (i || u.uniq) fxLog('unload', 0.35 + i * APP.FLY_GAP + APP.FLY_S, 'wood=' + u.wood + ' metal=' + u.metal);
+  for (const p of (u.parts || []).concat(u.key ? [u.key] : [])){
+    F.incomingParts[p] = (F.incomingParts[p] || 0) + 1;
+    FX.fly(Render.farmFlyId(p), from, [L.bench.x, L.bench.y + 0.4, 1.9], 0.8, 0.5 + i * APP.FLY_GAP, () => { F.incomingParts[p]--; Sfx.play('uniq'); UI.toast(icon2(p) + ' ' + Base.nm(p) + ' — на верстаке'); log('event', 'partHome', p); });
+    i++;
+  }
+  if (i) fxLog('unload', 0.35 + i * APP.FLY_GAP + APP.FLY_S, JSON.stringify(res) + ' parts=' + (u.parts || []).join(',') + (u.key ? ' key=' + u.key : ''));
 }
 function farmZones(){
   const L = FARM, z = [{ id: 'gate', x: L.gateZone.x, y: L.gateZone.y, r: 2.2 }, { id: 'bench', x: L.benchZone.x, y: L.benchZone.y, r: APP.FARM_R }];
-  for (const id in L.sites){ const s = L.sites[id]; z.push({ id, x: s.x, y: s.y, r: id === 'rack' ? APP.FARM_R : Math.max(s.w, s.h) / 2 + 0.6 }); }
+  for (const id in L.sites){ if (!farmSiteOn(id)) continue; const s = L.sites[id], zz = s.zone || { x: s.x, y: s.y, r: id === 'rack' ? APP.FARM_R : Math.max(s.w, s.h) / 2 + 0.6 }; z.push({ id, x: zz.x, y: zz.y, r: zz.r }); }
   return z;
 }
+// столкновения во дворе: прямоугольники + постройки, которые уже стоят; граница — текущий забор
+function farmCollide(h){
+  const r = CFG.HERO_R, L = FARM, M = G.M, walls = L.walls.slice();
+  for (const id of ['radio', 'stand', 'lab']) if (farmSiteOn(id) && M.built[id]){ const s = L.sites[id]; walls.push({ x: s.x - s.w / 2, y: s.y - s.h / 2, w: s.w, h: s.h }); }
+  if (L.w > L.w0) for (const w of L.backWalls) walls.push(w);
+  for (const w of walls){
+    if (h.x < w.x - r || h.x > w.x + w.w + r || h.y < w.y - r || h.y > w.y + w.h + r) continue;
+    const nx = Math.max(w.x, Math.min(h.x, w.x + w.w)), ny = Math.max(w.y, Math.min(h.y, w.y + w.h));
+    const dx = h.x - nx, dy = h.y - ny, d = Math.hypot(dx, dy);
+    if (d < r && d > 1e-6){ h.x = nx + dx / d * r; h.y = ny + dy / d * r; }
+    else if (d <= 1e-6){ const l = h.x - w.x, rr = w.x + w.w - h.x, b = h.y - w.y, t = w.y + w.h - h.y, m = Math.min(l, rr, b, t);
+      if (m === l) h.x = w.x - r; else if (m === rr) h.x = w.x + w.w + r; else if (m === b) h.y = w.y - r; else h.y = w.y + w.h + r; }
+  }
+  h.x = Math.max(r, Math.min(L.w - r, h.x)); h.y = Math.max(r, Math.min(L.h - r, h.y));
+}
 function tickFarm(){
-  const F = G.F, M = G.M, h = F.hero; if (!F) return;
+  const F = G.F, M = G.M; if (!F) return; const h = F.hero;
   // во дворе тихо, изредка птица — контраст с гулом орды
   F.birdAt -= CFG.DT; if (F.birdAt <= 0){ F.birdT = (F.birdT || 0) + 1; F.birdAt = APP.BIRD_EVERY[0] + ((F.birdT * 2654435761) >>> 0) % 1000 / 1000 * (APP.BIRD_EVERY[1] - APP.BIRD_EVERY[0]); if (!G.driving) Sfx.play('bird'); }
   let inp = G.held || Input.vec();
   if (G.botPolicy){ let tg = farmBotTarget(G.botPolicy);
     // обход верстака: цель выше него, герой ниже и напротив — сначала в сторону
     const B = FARM.bench; if (tg && tg.y > B.y + 0.5 && h.y < B.y + 0.8 && Math.abs(h.x - B.x) < 2.2 && tg !== FARM.benchZone) tg = { x: B.x - 2.8, y: B.y + 1.2 };
+    // задний двор — через проход между штабелем и пикапом (y ≈ 7,9): к входу со своей стороны, потом насквозь
+    if (tg && FARM.w > FARM.w0 && (tg.x > FARM.w0) !== (h.x > FARM.w0)){
+      const side = h.x > FARM.w0 ? 1 : -1, gx = FARM.w0 + side * 1.4;
+      tg = Math.abs(h.y - 7.9) > 0.45 && Math.hypot(h.x - gx, h.y - 7.9) > 0.5 ? { x: gx, y: 7.9 } : { x: FARM.w0 - side * 1.3, y: 7.9 };
+    }
     if (tg){ const dx = tg.x - h.x, dy = tg.y - h.y, d = Math.hypot(dx, dy); inp = d < 0.3 ? { mx: 0, my: 0 } : { mx: dx / d, my: dy / d }; } }
+  if (F.calling) inp = { mx: 0, my: 0 };   // первый вызов по рации: герой стоит и слушает
   let mx = inp.mx || 0, my = inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1){ mx /= ml; my /= ml; }
   h.vx = mx * APP.FARM_SPEED; h.vy = my * APP.FARM_SPEED; h.x += h.vx * CFG.DT; h.y += h.vy * CFG.DT;
-  collideWalls(FARM, h, CFG.HERO_R); if (ml > 0.05) h.face = Math.atan2(my, mx);
+  farmCollide(h); if (ml > 0.05) h.face = Math.atan2(my, mx);
+  if (F.calling && F.calling.face) h.face = F.calling.face;
   const now = Date.now();
   for (const z of farmZones()){
     const st = F.zones[z.id] || (F.zones[z.id] = { dwell: 0, lock: false });
     const inside = Math.hypot(h.x - z.x, h.y - z.y) < z.r;
     if (!inside){ st.dwell = 0; st.lock = false; continue; }
-    if (z.id === 'bed1' || z.id === 'bed2'){
-      if (M.built[z.id] && !F.pending[z.id]){ const got = harvest(M, now); if (got){ Sfx.play('harvest'); if (typeof Juice !== 'undefined') Juice.harvest(h.x, h.y); UI.float('+' + got + ' ' + icon2('ration'), h.x, h.y, G.vt); log('event', 'harvest', 'got=' + got + ' rations=' + M.rations); save(); } continue; }
+    if ((z.id === 'bed1' || z.id === 'bed2') && M.built[z.id]){
+      if (!F.pending[z.id]){ const got = harvest(M, now); if (got){ Sfx.play('harvest'); if (typeof Juice !== 'undefined') Juice.harvest(h.x, h.y); UI.float('+' + got + ' ' + icon2('ration'), h.x, h.y, G.vt); log('event', 'harvest', 'got=' + got + ' rations=' + M.rations); save(); } }
+      continue;
     }
     if (st.lock) continue;
-    // верстак открывается, только если остановился рядом: путь к воротам идёт мимо него
-    if (z.id === 'bench' && Math.hypot(h.vx, h.vy) > 0.5){ st.dwell = 0; continue; }
+    const S = FARM.sites[z.id], ready = S && M.built[z.id] && !F.pending[z.id];
+    // экраны у построек открываются, только если остановился рядом: путь к воротам идёт мимо
+    if ((z.id === 'bench' || (ready && S.act)) && Math.hypot(h.vx, h.vy) > 0.5){ st.dwell = 0; continue; }
     st.dwell += CFG.DT;
     if (st.dwell < APP.FARM_DWELL) continue;
     st.lock = true;
-    if (z.id === 'gate'){ Sfx.play('gate'); openOver('map'); }
-    else if (z.id === 'bench') openOver('bench');
-    else farmPay(z.id);
+    if (z.id === 'gate'){ Sfx.play('gate'); openOver('map-' + (Base.S.group || 'sawmill')); }
+    else if (z.id === 'bench') openOver('bench-' + benchTab());
+    else if (ready){ if (S.act && !F.calling) openOver(S.act); }
+    else if (!M.built[z.id]) farmPay(z.id);
   }
+  // первый вызов по рации: рация починена, есть открытый контакт, которого ещё не слышали
+  if (!F.calling && !G.over && G.vt >= F.callAt && !F.pending.radio && Base.radioReady(M)){
+    const c = Base.contacts(M).find(q => q.open && !(G.settings.heard || {})[q.id]);
+    if (c) radioCall(c.id);
+  }
+}
+function benchTab(){   // верстак открывается на самой полезной вкладке
+  const list = Base.call('bpList', [], G.M) || [];
+  if (list.some(b => b.state === 'owned')) return 'bp';
+  if (list.some(b => b.state === 'known' && (b.kind === 'weapon' || b.kind === 'gear') && !Base.call('isMade', false, G.M, b.made || b.item || b.id.replace(/^bp_/, '')))) return 'make';
+  return 'start';
+}
+// первый контакт: герой поворачивается к рации, треск, реплика печатается в пузыре, лампа рации мигает
+function radioCall(id){
+  const F = G.F, s = FARM.sites.radio, h = F.hero;
+  G.settings.heard = G.settings.heard || {}; G.settings.heard[id] = true; save();
+  F.calling = { id, at: G.vt, face: Math.atan2(s.y - h.y, s.x - h.x) };
+  Sfx.vibrate([20, 60, 20]);
+  const dur = Base.radioSay(id, Base.firstLine(id));
+  fxLog('firstContact', dur, id); log('event', 'contact', 'first ' + id);
+  later(dur, () => { if (G.F === F){ F.calling = null; UI.toast(icon2(id) + ' ' + Base.nm(id) + ' на связи — подойди к рации', 2600); } });
 }
 function farmPay(id){
   const F = G.F, M = G.M, L = FARM, s = L.sites[id];
+  const op = siteOpen(M, id);
+  if (!op.ok){ UI.toast((op.why || 'Пока нельзя') + ''); log('event', 'buildLocked', id + ' ' + op.why); return; }
   const r = payBuild(M, id, Date.now());
   if (!r){
-    const B = BUILDS[id];
-    if (!M.built[id]){ const need = buildNeed(M, id); UI.toast(B.needs && !M.built[B.needs] ? 'Сначала — ' + BUILDS[B.needs].name.toLowerCase() : 'Не хватает: ' + Object.keys(need).map(k => need[k] + ' ' + icon2(k)).join(' ')); }
+    if (!M.built[id]){ const need = buildNeed(M, id); UI.toast('Не хватает: ' + Object.keys(need).map(k => need[k] + ' ' + icon2(k)).join(' ')); }
     return;
   }
   log('event', 'buildPay', id + ' ' + JSON.stringify(r.paid) + (r.built ? ' built' : ''));
   const inc = F.incomingSite[id] = F.incomingSite[id] || {}; let i = 0;
   if (r.built) F.pending[id] = true;
+  const done = () => { delete F.pending[id]; builtMoment(id); };
   for (const res in r.paid){
     inc[res] = (inc[res] || 0) + r.paid[res];
-    const from = res === 'wood' ? [L.wood.x, L.wood.y, 0.3 + Math.floor((M.store.wood || 0) / 4) * 0.105] : [L.metal.x, L.metal.y, 0.6];
-    for (let k = 0; k < r.paid[res]; k++, i++){
-      FX.fly(res === 'wood' ? 'res_wood' : 'res_metal', from, [s.x, s.y - s.h / 2 + 0.35 + (k % 4) * 0.28, 0.2], APP.FLY_S, i * APP.FLY_GAP, () => {
-        inc[res] = Math.max(0, inc[res] - 1); Sfx.play(res === 'wood' ? 'plank' : 'metal');
-        if (r.built && Object.values(inc).every(v => !v)){ delete F.pending[id]; Sfx.play('build'); if (typeof Juice !== 'undefined') Juice.built(s); Sfx.vibrate(20); UI.toast(BUILDS[id].name + ' — готово! ' + buildPerk(id)); log('event', 'built', id); }
+    const P = L.piles[res] || L.piles.wood, from = [P.x, P.y, 0.6], n = r.paid[res], fly = Math.min(n, 16);
+    for (let k = 0; k < fly; k++, i++){
+      const chunk = k === fly - 1 ? n - (fly - 1) : 1;
+      FX.fly(Render.farmFlyId(res), from, [s.x, s.y - s.h / 2 + 0.35 + (k % 4) * 0.28, 0.2], APP.FLY_S, i * APP.FLY_GAP, () => {
+        inc[res] = Math.max(0, inc[res] - chunk); Sfx.play(res === 'metal' ? 'metal' : 'plank');
+        if (r.built && F.pending[id] && Object.values(inc).every(v => !v)) done();
       });
     }
   }
+  if (!i && r.built) done();
   fxLog('buildFly', i * APP.FLY_GAP + APP.FLY_S, id + ' n=' + i);
   save();
 }
-function buildPerk(id){ return id === 'bed1' ? 'Паёк созреет за ' + Math.round(CFG.CROP_MS / 60000) + ' мин.' : id === 'rack' ? 'Рюкзак +1 ряд.' : id === 'bed2' ? 'Два пайка в запасе.' : ''; }
+// постройка готова: поднимается из земли (Render по F.rise), пыль, звук; у рации и заднего двора — свои моменты
+function builtMoment(id){
+  const F = G.F, s = FARM.sites[id];
+  F.rise[id] = G.vt; Sfx.play('build'); if (typeof Juice !== 'undefined') Juice.built(s); Sfx.vibrate(20);
+  later(0.35, () => Sfx.play('plank')); later(0.6, () => Sfx.play('plank'));
+  fxLog('buildRise', APP.RISE_S, id);
+  if (id === 'yard2'){ F.yardAt = G.vt; fxLog('yardExpand', APP.YARD_S, 'w=' + FARM.w1); later(0.2, () => Sfx.play('gate')); }
+  if (id === 'radio'){ F.radioFixAt = G.vt; F.callAt = G.vt + APP.RADIO_FIX_S + APP.CALL_DELAY_S; fxLog('radioFix', APP.RADIO_FIX_S, ''); later(APP.RADIO_FIX_S * 0.7, () => Base.sfx('radioOn')); }
+  UI.toast(BUILDS[id].name + ' — готово! ' + buildPerk(id));
+  log('event', 'built', id);
+}
+function buildPerk(id){
+  return { bed1: 'Паёк созреет за ' + Math.round(CFG.CROP_MS / 60000) + ' мин.', rack: 'Рюкзак +1 ряд.', bed2: 'Два пайка в запасе.', radio: 'Слушаем эфир…', yard2: 'Забор отодвинут — там место под стенд и лабораторию.',
+    stand: 'Модификации оружия — у стенда.', lab: 'Расходники в рейд — в лаборатории.' }[id] || '';
+}
 function farmBotTarget(p){
-  const M = G.M, L = FARM;
+  const M = G.M, L = FARM, zone = id => { const s = L.sites[id]; return s.zone || s; };
   if (p === 'gate') return L.gateZone;
   if (p === 'bench') return L.benchZone;
   if (p === 'harvest') return L.sites.bed2 && M.built.bed2 && !M.built.bed1 ? L.sites.bed2 : L.sites.bed1;
-  if (p === 'build'){ for (const id of ['bed1', 'rack', 'bed2']){ const B = BUILDS[id]; if (M.built[id] || (B.needs && !M.built[B.needs])) continue; const need = buildNeed(M, id); if (Object.keys(need).some(r => (M.store[r] || 0) > 0)) return L.sites[id]; } return null; }
+  if (p === 'radio') return zone('radio');
+  if (p === 'stand' || p === 'lab') return M.built.yard2 ? zone(p) : zone('yard2');
+  if (p === 'build'){
+    for (const id of Object.keys(L.sites)){
+      if (!farmSiteOn(id) || M.built[id] || !siteOpen(M, id).ok) continue;
+      const need = buildNeed(M, id); if (Object.keys(need).some(r => (M.store[r] || 0) > 0)) return zone(id);
+    }
+    return null;
+  }
   return null;
 }
 // подписи над объектами фермы и подсказка внизу
 function farmLabels(){
   const M = G.M, F = G.F, L = FARM, now = Date.now(), list = [];
   list.push({ x: L.gate.x, y: L.gate.y - 0.5, h: 3.2, html: 'Ворота · на вылазку', cls: 'go' });
-  list.push({ x: L.bench.x, y: L.bench.y, h: 2.9, html: 'Верстак · ' + KITS[M.kit].name });
-  const sw = Math.max(0, M.store.wood - F.incoming.wood), sm = Math.max(0, M.store.metal - F.incoming.metal);
-  list.push({ x: L.wood.x, y: L.wood.y, h: 1.6, html: UI.icon('wood') + ' ' + sw });
-  list.push({ x: L.metal.x, y: L.metal.y, h: 1.6, html: UI.icon('metal') + ' ' + sm });
+  const W = (M.loadout && M.loadout.weapon) || 'bat';
+  list.push({ x: L.bench.x, y: L.bench.y, h: 2.9, html: 'Верстак · ' + (typeof KITS !== 'undefined' && M.kit && KITS[M.kit] && !M.loadout ? KITS[M.kit].name : Base.nm(W)) });
+  for (const r in L.piles){
+    if (!RES[r]) continue; const n = Math.max(0, (M.store[r] || 0) - (F.incoming[r] || 0));
+    if (n || r === 'wood' || r === 'metal') list.push({ x: L.piles[r].x, y: L.piles[r].y, h: 1.4, html: UI.icon(r) + ' ' + n, cls: 'pile' });
+  }
   for (const id in L.sites){
+    if (!farmSiteOn(id)) continue;
     const s = L.sites[id], B = BUILDS[id];
     if (M.built[id] && !F.pending[id]){
-      if (id === 'rack'){ list.push({ x: s.x, y: s.y, h: 2.2, html: B.name + ' ✓', cls: 'ok' }); continue; }
-      const i = id === 'bed1' ? 0 : 1, c = M.crops[i]; if (!c) continue;
-      const left = Math.max(0, c.readyAt - now);
-      list.push({ x: s.x, y: s.y, h: 1.4, html: left ? UI.icon('ration') + ' ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : UI.icon('ration') + ' готов — пройди', cls: left ? '' : 'ok' });
+      if (id === 'bed1' || id === 'bed2'){
+        const i = id === 'bed1' ? 0 : 1, c = M.crops[i]; if (!c) continue;
+        const left = Math.max(0, c.readyAt - now);
+        list.push({ x: s.x, y: s.y, h: 1.4, html: left ? UI.icon('ration') + ' ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : UI.icon('ration') + ' готов — пройди', cls: left ? '' : 'ok' });
+      } else if (s.act){
+        const tag = id === 'radio' ? (F.calling ? 'Рация · приём!' : 'Рация') : B.name;
+        list.push({ x: s.x, y: s.y, h: id === 'lab' ? 2.9 : 2.3, html: tag, cls: id === 'radio' && F.calling ? 'go' : 'ok' });
+      } else if (id === 'rack') list.push({ x: s.x, y: s.y, h: 2.2, html: B.name + ' ✓', cls: 'ok' });
       continue;
     }
-    if (B.needs && !M.built[B.needs]) continue;
+    const op = F.pending[id] ? { ok: true } : siteOpen(M, id);   // пока материалы летят — это стройка, не замок
+    if (!op.ok){ list.push({ x: s.x, y: s.y, h: 1.5, html: '🔒 ' + B.name, cls: 'lock' }); continue; }
     const paid = M.paid[id] || {}, inc = F.incomingSite[id] || {};
     const parts = Object.keys(B.cost).map(r => Math.max(0, (paid[r] || 0) - (inc[r] || 0)) + '/' + B.cost[r] + ' ' + UI.icon(r)).join(' ');
-    list.push({ x: s.x, y: s.y, h: 1.5, html: B.name + ' ' + parts });
+    list.push({ x: s.x, y: s.y, h: id === 'radio' ? 2.0 : 1.5, html: (id === 'radio' ? 'Рация сломана · ' : B.name + ' ') + parts });
   }
   UI.worldLabels(list);
-  // подсказка
+  // подсказка: ближайшая цель (goals меты), иначе — стройка с материалами на складе, паёк, ворота
   let hint = '';
-  if (FX.flying()) hint = '';
+  if (FX.flying() || F.calling) hint = '';
   else {
-    const site = ['bed1', 'rack', 'bed2'].find(id => { const B = BUILDS[id]; if (M.built[id] || (B.needs && !M.built[B.needs])) return false; const need = buildNeed(M, id); return Object.keys(need).some(r => (M.store[r] || 0) > 0); });
-    if (site) hint = 'К «' + BUILDS[site].name + '» — материалы перелетят';
-    else if (ripeCount(M, now) > 0 && M.rations < Math.max(1, bedRows(M))) hint = 'Паёк созрел — пройди по грядке';
-    else hint = 'Ворота — выбрать вылазку';
+    const gl = Base.call('goals', null, M);
+    if (gl && gl.length) hint = gl[0].text + (gl[0].where ? ' · ' + gl[0].where : '');
+    else {
+      const site = Object.keys(L.sites).find(id => { if (!farmSiteOn(id) || M.built[id] || !siteOpen(M, id).ok) return false; const need = buildNeed(M, id); return Object.keys(need).some(r => (M.store[r] || 0) > 0); });
+      if (site) hint = 'К «' + BUILDS[site].name + '» — материалы перелетят';
+      else if (ripeCount(M, now) > 0 && M.rations < Math.max(1, bedRows(M))) hint = 'Паёк созрел — пройди по грядке';
+      else hint = 'Ворота — выбрать вылазку';
+    }
   }
   UI.hint(hint);
 }
@@ -457,8 +608,9 @@ function raidLabels(R){
   const camps = {};
   for (const z of R.zombies) if (z.idle && z.camp !== undefined){ const c = camps[z.camp] || (camps[z.camp] = [0, 0, 0]); c[0] += z.x; c[1] += z.y; c[2]++; }
   for (const k in camps){ const c = camps[k]; list.push({ x: c[0] / c[2], y: c[1] / c[2], h: 2.6, html: 'z z z', cls: 'zz' }); }
-  if (ws && !ws.opened) list.push({ x: ws.x, y: ws.y, h: 2.6, html: 'Мастерская' + (R.opts.demo ? ' · диск!' : '') });
-  if (R.phase === 'play' && (R.t < 8 || R.truck.inZone)) list.push({ x: R.truck.x, y: R.truck.y, h: 2.8, html: R.truck.inZone ? 'Стой — заводим!' : 'Пикап · стой рядом = уехать', cls: 'go' });
+  if (ws && !ws.opened && (ws.kind === 'workshop' || !ws.kind)) list.push({ x: ws.x, y: ws.y, h: 2.6, html: 'Мастерская' + (R.opts.demo ? ' · диск!' : '') });
+  if (R.phase === 'play' && (!R.truck.state || R.truck.state === 'parked') && (R.t < 8 || R.truck.inZone)) list.push({ x: R.truck.x, y: R.truck.y, h: 2.8, html: R.truck.inZone ? 'Стой — заводим!' : 'Пикап · стой рядом = уехать', cls: 'go' });
+  if (window.RaidX) RaidX.labels(R, list);
   UI.worldLabels(list);
 }
 
@@ -467,14 +619,30 @@ function act(a, arg){
   Sfx.init(); if (a !== 'noop') Sfx.play('tap');
   log('input', 'tap', a + (arg !== undefined ? ':' + arg : ''));
   const R = G.R, M = G.M;
+  // экраны базы: действие меты → тост, звук, строка журнала, сейв, перерисовка
+  const r = Base.act(a, arg, M);
+  if (r){
+    if (r.log) log('event', r.log[0], r.log[1]);
+    if (r.msg) UI.toast(r.msg, r.ok ? 1600 : 2200);
+    if (!r.ok && !r.quiet) Sfx.play('bagFull');
+    if (r.sfx) Base.sfx(r.sfx);
+    if (r.ok && !r.quiet) save();
+    renderOver(); return;
+  }
   switch (a){
+    case 'open': {
+      const sc = String(arg || ''); if (!sc) break;
+      if (Base.isScreen(sc)) openOver(sc); else goto(sc);
+      break;
+    }
+    case 'close': closeOver(); break;
     case 'settings': openOver('settings'); break;
     case 'closeSettings': closeOver(); break;
     case 'mute': G.settings.muted = !G.settings.muted; applySettings(); save(); renderOver(); break;
     case 'rm': G.settings.reducedMotion = !G.settings.reducedMotion; applySettings(); save(); renderOver(); break;
     case 'demo': fadeTo(() => startRaid('sawmill', CFG.DEMO_SEED, { demo: true })); break;
-    case 'give': give({ wood: 10, metal: 10 }); UI.toast('+10 ' + icon2('wood') + ' +10 ' + icon2('metal')); renderOver(); break;
-    case 'unlock': unlockAll(); UI.toast('Все комплекты открыты'); renderOver(); break;
+    case 'give': { const g = {}; for (const k in RES) g[k] = 10; g.tokens = 20; give(g); UI.toast('+10 каждого ресурса, +20 ' + icon2('token')); renderOver(); break; }
+    case 'unlock': unlockAll(); UI.toast('Открыто: чертежи изучены, высадки и двери открыты'); renderOver(); break;
     case 'abandon': if (R && R.phase === 'play'){ R.hero.hp = 0; R.phase = 'dead'; closeOver(); log('event', 'abandon', ''); phaseCheck(); } break;
     case 'reset': if (!G.resetArm){ G.resetArm = true; renderOver(); } else reset(); break;
     case 'bag': if (R && G.base === 'raid' && R.phase === 'play' && !G.over) openOver('bag'); break;
@@ -493,10 +661,13 @@ function act(a, arg){
     case 'swap': bagCmd({ type: 'bag', action: 'swap', uid: +arg }); break;
     case 'leave': bagCmd({ type: 'bag', action: 'leave' }); break;
     case 'home': fadeTo(() => enterFarm()); break;
-    case 'go': fadeTo(() => startRaid(arg)); break;
+    case 'go': {
+      const g = MAPS[arg] ? arg : 'sawmill', d = (M.world && M.world.drop && M.world.drop[g]) || 0;
+      log('event', 'go', g + ' drop=' + d); fadeTo(() => startRaid(g)); break;
+    }
     case 'closeMap': case 'closeBench': closeOver(); break;
-    case 'kit': case 'kitMap': if (selectKit(M, arg)){ save(); log('event', 'kit', arg); renderOver(); } break;
-    case 'noop': UI.toast('Пока закрыто — вывези уник, и комплект откроется'); break;
+    case 'kit': case 'kitMap': if (typeof selectKit === 'function' && selectKit(M, arg)){ save(); log('event', 'loadout', 'kit ' + arg); renderOver(); } break;
+    case 'noop': UI.toast('Пока закрыто'); break;
   }
 }
 // перекладка вещи в рюкзаке (палец или «Повернуть»): команда ядра bagMove, неудача — короткий тост
@@ -544,6 +715,7 @@ function draw(alpha, dt){
     const R = G.R;
     Render.syncRaid(R, Math.min(1, alpha), G.vt, dt || 0);
     UI.raid(R, G.vt); raidLabels(R);
+    if (window.RaidX) RaidX.frame(R, G.vt, dt || 0);
     let near = 0; for (const z of R.zombies) if (Math.abs(z.x - R.hero.x) + Math.abs(z.y - R.hero.y) < ACFG.HORDE_NEAR * 1.3) near++;
     Sfx.horde(R.phase === 'play' ? near : 0);
     const disc = R.shots.find(s => s.type === 'disc'); Sfx.discSet(!!disc && R.phase === 'play', disc ? Math.hypot(disc.x - R.hero.x, disc.y - R.hero.y) : 0);
@@ -567,29 +739,64 @@ function drive(sec){
 }
 
 // --- дебаг-хук и читы ---
+const copy = o => o === undefined || o === null ? o : JSON.parse(JSON.stringify(o));
 function state(){
-  const R = G.R, M = G.M;
+  const R = G.R, M = G.M, T = R && R.truck;
   return {
     screen: screen(), base: G.base, phase: R ? R.phase : null, map: R ? R.mapId : null,
     hp: R ? Math.round(R.hero.hp) : null, t: R ? +R.t.toFixed(2) : 0, zombies: R ? R.zombies.length : 0, level: R ? R.hero.level : null,
     bag: R ? R.bag.items.map(it => ({ id: it.id, n: it.n, cells: it.cells.slice() })) : [],
-    store: Object.assign({}, M.store), built: Object.assign({}, M.built), paid: JSON.parse(JSON.stringify(M.paid)), kits: Object.assign({}, M.kits), kit: M.kit,
+    store: Object.assign({}, M.store), built: Object.assign({}, M.built), paid: copy(M.paid), kits: M.kits ? Object.assign({}, M.kits) : undefined, kit: M.kit,
     rations: M.rations, ripe: ripeCount(M, Date.now()), stats: Object.assign({}, M.stats),
-    result: G.result ? { outcome: G.result.outcome, gained: G.result.gained, lost: G.result.lost, uniq: G.result.uniq, unlockedKit: G.result.unlockedKit } : null,
-    farm: G.F && G.base === 'farm' ? { x: +G.F.hero.x.toFixed(2), y: +G.F.hero.y.toFixed(2), flying: FX.flying() } : null,
-    bot: G.botPolicy, god: G.god, speed: G.speed, muted: G.settings.muted,
+    tokens: M.tokens || 0, parts: copy(M.parts || {}), bp: copy(M.bp || {}), made: copy(M.made || {}), loadout: copy(M.loadout || null), contacts: copy(M.contacts || {}),
+    world: copy(M.world || {}), cons: R ? copy(R.cons || []) : copy(M.cons || {}),
+    zone: R && R.zone !== undefined ? R.zone : null, depth: R && R.depthMax !== undefined ? R.depthMax : null,
+    truck: T ? { state: T.state || (T.inZone ? 'loading' : 'parked'), pad: T.pad !== undefined ? T.pad : null, backIn: T.backAt !== undefined && T.state === 'away' ? +Math.max(0, T.backAt - R.t).toFixed(1) : 0 } : null,
+    boss: R && R.boss ? { type: R.boss.type, hp: Math.round(R.boss.hp), state: R.boss.state } : null, hazards: R && R.hazards ? R.hazards.length : 0,
+    result: G.result ? { outcome: G.result.outcome, gained: G.result.gained, lost: G.result.lost, parts: G.result.parts || G.result.uniq, lostParts: G.result.lostParts, key: G.result.key, newDrop: G.result.newDrop, contact: G.result.contact } : null,
+    farm: G.F && G.base === 'farm' ? { x: +G.F.hero.x.toFixed(2), y: +G.F.hero.y.toFixed(2), flying: FX.flying(), w: FARM.w, calling: G.F.calling ? G.F.calling.id : null, pending: Object.keys(G.F.pending) } : null,
+    bot: G.botPolicy, god: G.god, speed: G.speed, muted: G.settings.muted, heard: Object.assign({}, G.settings.heard || {}),
   };
 }
-function give(r){ r = r || {}; for (const k in RES) G.M.store[k] = (G.M.store[k] || 0) + (+r[k] || 0); save(); log('event', 'cheatGive', JSON.stringify(r)); return Object.assign({}, G.M.store); }
-function unlockAll(){ for (const k in KITS) G.M.kits[k] = true; G.M.unlockAll = true; save(); log('event', 'cheatUnlock', ''); }
-function spawnHorde(n, type){
+// give({ wood, metal, cloth, bolts, elec, tokens, parts: { disc: 1 } | ['disc'] })
+function give(r){
+  r = r || {}; const M = G.M;
+  for (const k in RES) M.store[k] = (M.store[k] || 0) + (+r[k] || 0);
+  if (r.tokens) M.tokens = (M.tokens || 0) + (+r.tokens || 0);
+  if (r.parts){ M.parts = M.parts || {}; const p = Array.isArray(r.parts) ? r.parts.reduce((o, id) => (o[id] = (o[id] || 0) + 1, o), {}) : r.parts; for (const id in p) M.parts[id] = (M.parts[id] || 0) + (+p[id] || 0); }
+  save(); log('event', 'cheatGive', JSON.stringify(r)); if (G.over) renderOver();
+  return { store: Object.assign({}, M.store), tokens: M.tokens || 0, parts: Object.assign({}, M.parts || {}) };
+}
+function unlockAll(){
+  const M = G.M;
+  if (typeof unlockAllMeta === 'function'){ try { unlockAllMeta(M); } catch (e) { log('event', 'metaError', 'unlockAllMeta: ' + e.message); } }
+  if (M.kits && typeof KITS !== 'undefined') for (const k in KITS) M.kits[k] = true;
+  M.unlockAll = true; save(); log('event', 'cheatUnlock', ''); if (G.over) renderOver();
+}
+function spawnHorde(n, type, x, y){
   const R = G.R; if (!R || typeof spawnZombie !== 'function') return 0;
-  const map = MAPS[R.mapId], H = R.hero; type = ENEMIES[type] ? type : 'walker';
-  for (let i = 0; i < (n || 10); i++){
-    const a = i / n * Math.PI * 2, r = 8 + (i % 4) * 1.5;
-    spawnZombie(R, type, Math.max(1, Math.min(map.w - 1, H.x + Math.cos(a) * r)), Math.max(1, Math.min(map.h - 1, H.y + Math.sin(a) * r)));
+  const map = MAPS[R.mapId], H = R.hero; type = ENEMIES[type] ? type : 'walker'; n = n || 10;
+  const cx = x === undefined ? H.x : +x, cy = y === undefined ? H.y : +y, near = x !== undefined;
+  for (let i = 0; i < n; i++){
+    const a = i / n * Math.PI * 2, r = near ? (n > 1 ? 1 + (i % 3) * 0.8 : 0) : 8 + (i % 4) * 1.5;
+    spawnZombie(R, type, Math.max(1, Math.min(map.w - 1, cx + Math.cos(a) * r)), Math.max(1, Math.min(map.h - 1, cy + Math.sin(a) * r)));
   }
-  handleEvents(); return R.zombies.length;
+  handleEvents(); log('event', 'cheatSpawn', type + ' n=' + n); return R.zombies.length;
+}
+// телепорт героя (дебаг, кадры): в рейде — по карте ядра, во дворе — по двору
+function tp(x, y){
+  if (G.base === 'raid' && G.R){ const H = G.R.hero; H.x = +x; H.y = +y; H._px = H.x; H._py = H.y; }
+  else if (G.F){ G.F.hero.x = +x; G.F.hero.y = +y; }
+  Render.snapCamera(); log('event', 'tp', (+x).toFixed(1) + ',' + (+y).toFixed(1)); return state();
+}
+// показать опасный приём у героя (для кадров): hazard ядра через addHazard, без урона
+function hazard(kind){
+  const R = G.R; if (!R || typeof addHazard !== 'function'){ log('event', 'cheatHazard', 'нет addHazard'); return null; }
+  const H = R.hero; kind = kind || 'log';
+  const shape = kind === 'charge' || kind === 'rails' ? { type: 'lane', x: H.x - 6, y: H.y + 1.5, ax: 1, ay: 0, w: 2.2, len: 12 }
+    : kind === 'scream' ? { type: 'ring', x: H.x, y: H.y + 3, r0: 0, r1: 6 } : { type: 'circle', x: H.x + 1.5, y: H.y + 2.5, r: kind === 'burst' ? 3 : 2.4 };
+  const h = addHazard(R, { id: 'dbg' + (R.nextId || 0), kind, shape, tellAt: R.t, hitAt: R.t + 1.4, endAt: R.t + 1.8, dmg: 0, src: 'debug' });
+  handleEvents(); log('event', 'cheatHazard', kind); return h || true;
 }
 function fps(){
   const a = G.frameMs.slice(); if (!a.length) return { avg: 0, p95: 0, n: 0 };
@@ -599,18 +806,22 @@ function fps(){
 function reset(){
   try { localStorage.removeItem(APP.SAVE_KEY); } catch (e) {}
   G.M = createMeta(Date.now()); metaTick(G.M, Date.now());
+  G.settings.heard = {};
   G.R = null; G.result = null; G.unload = null; G.resetArm = false; G.botPolicy = null; G.god = false; G.speed = 1; G.held = null;
   enterFarm(); log('event', 'reset', ''); return state();
 }
 window.DO_VOROT = {
-  state, goto, drive, cmd, give, unlockAll, spawnHorde, fps, reset, G,
+  state, goto, drive, cmd, give, unlockAll, spawnHorde, tp, hazard, fps, reset, G,
+  spawn(type, n, x, y){ return spawnHorde(n || 1, type, x, y); },
+  ui(action, arg){ act(action, arg); return state(); },
   startRaid(mapId, seed, opts){ startRaid(mapId, seed, opts); return state(); },
   setInput(mx, my){ G.held = (mx === null || mx === undefined) ? null : { mx: +mx || 0, my: +my || 0 }; },
   bot(policy){ G.botPolicy = policy || null; log('event', 'bot', String(policy)); },
   god(on){ G.god = on !== false; },
   speed(x){ G.speed = Math.max(0, Number.isFinite(+x) ? +x : 1); },
-  R: () => G.R, M: () => G.M,
+  R: () => G.R, M: () => G.M, F: () => G.F,
   journal: () => G.journal.slice(),
+  version: APP.VERSION,
 };
 
 // --- старт ---
@@ -620,7 +831,7 @@ function boot(){
   applySettings();
   Sfx.setLog((k, n, i) => log(k, n, i));
   Input.attach(document.getElementById('game'), document.getElementById('joy'), { onFirst: () => Sfx.init(), onDown: () => log('input', 'touch', '') });
-  log('event', 'boot', 'three r' + THREE.REVISION);
+  log('event', 'boot', APP.VERSION + ' three r' + THREE.REVISION);
   const h = location.hash.slice(1);
   enterFarm();
   if (h && h !== 'farm') goto(h);

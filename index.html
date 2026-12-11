@@ -145,6 +145,8 @@ body.rm .banner.go{animation:none}
 @media (prefers-reduced-motion: reduce){ .chip.pulse{animation:none} }
 body.rm .chip.pulse{animation:none}
 </style>
+<link rel="stylesheet" href="src/raidx.css">
+<link rel="stylesheet" href="src/base.css">
 </head>
 <body>
 <div id="frame">
@@ -161,12 +163,17 @@ body.rm .chip.pulse{animation:none}
 <!-- Порядок скриптов — контракт (PLAN.md): классические скрипты, общая глобальная область, без модулей и сборки. -->
 <script src="vendor/three.js"></script>
 <script src="src/core.js"></script>
+<script src="src/combat.js"></script>
+<script src="src/meta.js"></script>
+<script src="src/bots.js"></script>
 <script src="src/assets.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/render.js"></script>
 <script src="src/fx.js"></script>
 <script src="src/juice.js"></script>
+<script src="src/raidx.js"></script>
 <script src="src/ui.js"></script>
+<script src="src/baseui.js"></script>
 <script src="src/input.js"></script>
 <script src="src/app.js"></script>
 </body>

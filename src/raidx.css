@@ -1,0 +1,66 @@
+/* raidx.css — стили нового HUD рейда v0.3 (владелец — «Рейд-оболочка»). Анимации стартуют с видимого состояния (PROTO-BASE §9). */
+/* глубина и пикап — под таймером */
+.rx-mid{position:absolute;right:12px;top:calc(64px + var(--safe-t));display:flex;flex-direction:column;align-items:flex-end;gap:4px;z-index:6;pointer-events:none}
+.rx-chip{display:flex;align-items:center;gap:5px;background:rgba(43,34,25,.78);color:#fff6e4;border:2px solid #2b2219;border-radius:11px;padding:1px 8px;font-weight:800;font-size:13px;white-space:nowrap}
+.rx-dots{display:inline-flex;gap:3px;margin-right:2px}
+.rx-dots i{width:8px;height:8px;border-radius:2px;background:rgba(255,246,228,.25);transform:rotate(45deg);display:block}
+.rx-dots i.on{background:#e0b23c}
+.rx-dots i.cur{background:#ffd36b;box-shadow:0 0 0 2px rgba(255,211,107,.35)}
+.rx-truck svg{flex:none}
+.rx-truck.away{background:rgba(120,70,40,.85)}
+.rx-truck.coming{background:rgba(31,127,120,.9)}
+.rx-truck.parked{background:var(--teal)}
+.rx-truck.pulse{animation:rxPulse .5s ease-in-out infinite alternate}
+@keyframes rxPulse{0%{transform:scale(1)}100%{transform:scale(1.14)}}
+/* полоса босса */
+.rx-boss{position:absolute;left:50%;transform:translateX(-50%);top:calc(104px + var(--safe-t));width:250px;z-index:6;pointer-events:none;text-align:center}
+.rx-boss b{display:block;color:#fff;font-weight:1000;font-size:15px;letter-spacing:1px;text-shadow:0 2px 0 #2b2219,0 0 4px #2b2219;text-transform:uppercase}
+.rx-bar{position:relative;height:14px;border-radius:7px;background:rgba(43,34,25,.8);border:2px solid #2b2219;overflow:hidden}
+.rx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#ef7a5f,#c8432f);transition:width .15s}
+/* плашка зоны */
+.rx-plaque{position:absolute;left:50%;top:19%;transform:translateX(-50%);z-index:7;pointer-events:none;text-align:center;background:rgba(43,34,25,.82);border:3px solid #2b2219;border-radius:16px;padding:6px 20px 8px;color:#fff6e4;min-width:180px}
+.rx-plaque small{display:block;font-size:12px;font-weight:800;letter-spacing:.5px;color:#e0b23c;text-transform:uppercase}
+.rx-plaque b{display:block;font-size:22px;font-weight:1000;line-height:1.1;white-space:nowrap}
+.rx-plaque.first b{font-size:26px}
+.rx-plaque.in{animation:rxPlaque .45s ease-out}
+@keyframes rxPlaque{0%{transform:translateX(-50%) scale(1.25)}100%{transform:translateX(-50%) scale(1)}}
+/* рация */
+.rx-radio{position:absolute;left:10px;right:90px;bottom:calc(150px + var(--safe-b));z-index:7;pointer-events:none;display:flex;align-items:flex-end;gap:6px}
+.rx-ava{flex:none;width:40px;height:40px;border-radius:50%;background:#f4ead6;border:3px solid #2b2219;display:flex;align-items:center;justify-content:center}
+.rx-bub{background:#f4ead6;border:3px solid #2b2219;border-radius:14px 14px 14px 4px;padding:5px 10px;font-weight:700;font-size:14px;line-height:1.2;box-shadow:0 3px 0 #2b2219}
+.rx-bub b{display:block;font-size:11px;font-weight:900;color:#1f7f78;text-transform:uppercase;letter-spacing:.5px}
+.rx-radio.in .rx-ava{animation:rxShake .35s linear}
+@keyframes rxShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+/* расходники */
+.rx-cons{position:absolute;right:16px;bottom:calc(100px + var(--safe-b));display:flex;flex-direction:column;gap:8px;z-index:6}
+.rx-con{width:56px;height:56px;position:relative}
+.rx-con img{width:34px;height:34px}
+.rx-con b{position:absolute;right:-4px;bottom:-4px;background:#2b2219;color:#fff;border-radius:9px;font-size:12px;padding:0 5px;line-height:17px}
+.rx-con.off{opacity:.45}
+/* редкая находка */
+.rx-find{position:absolute;left:50%;top:15%;transform:translateX(-50%);z-index:8;pointer-events:none;text-align:center;background:radial-gradient(circle at 50% 40%,#fff6d0 0,#f4ead6 70%);border:3px solid #2b2219;border-radius:18px;padding:8px 22px 10px;box-shadow:0 0 0 4px rgba(255,211,107,.6),0 5px 0 #2b2219}
+.rx-find small{display:block;font-size:12px;font-weight:900;color:#a8781c;text-transform:uppercase;letter-spacing:1px}
+.rx-find img{width:64px;height:64px;display:block;margin:4px auto}
+.rx-find b{font-size:20px;font-weight:1000}
+.rx-find.in{animation:rxFind .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes rxFind{0%{transform:translateX(-50%) scale(1.5) rotate(-6deg)}100%{transform:translateX(-50%) scale(1) rotate(0)}}
+/* перезарядка */
+.rx-reload{position:absolute;left:50%;transform:translateX(-50%);top:64%;width:120px;z-index:6;pointer-events:none;text-align:center;color:#fff;font-weight:900;font-size:12px;text-shadow:0 2px 0 #000}
+.rx-reload .rx-bar{height:9px}
+.rx-reload .rx-bar i{background:linear-gradient(#bde3ff,#5aa0d8);transition:none}
+/* указатели края: площадка, проход, босс */
+.edge.rx-edge{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:3px solid #2b2219;display:flex;align-items:center;justify-content:center;z-index:4;box-sizing:border-box}
+.edge.rx-edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:10px solid #2b2219;transform:rotate(var(--a)) translate(23px,-7px);transform-origin:0 0}
+.rx-pad{background:var(--teal)}
+.rx-pad.away{background:#8a5a3a;opacity:.85}
+.rx-pad.coming{background:#7fe0d4}
+.rx-pass{background:#e0b23c;color:#2b2219;font-weight:1000;font-size:17px}
+.rx-bossE{background:#c8432f}
+/* подписи в мире */
+.wl.rx-away{background:rgba(120,70,40,.92);color:#fff6e4}
+.wl.rx-away svg{vertical-align:-3px}
+.wl.rx-lock{background:#e2775f;color:#fff}
+.wl.rx-empty{background:rgba(60,60,60,.55);color:#e8e8e8;border-color:rgba(20,20,20,.5);font-style:italic}
+.wl.rx-boss{background:#2b2219;color:#ffd36b;letter-spacing:.5px}
+@media (prefers-reduced-motion: reduce){ .rx-truck.pulse,.rx-plaque.in,.rx-find.in,.rx-radio.in .rx-ava{animation:none} }
+body.rm .rx-truck.pulse,body.rm .rx-plaque.in,body.rm .rx-find.in,body.rm .rx-radio.in .rx-ava{animation:none}
