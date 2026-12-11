@@ -1,0 +1,17 @@
+{
+  "hero": {"file": "hero.glb", "height": 1.8, "yaw": 1.5708, "rig": true},
+  "zombie_walker": {"file": "zombie_walker.glb", "height": 1.8, "yaw": 1.5708, "rig": true},
+  "truck": {"file": "truck.glb", "height": 2.3, "yaw": 3.1416, "rig": false},
+  "tram": {"file": "tram.glb", "height": 3.0, "yaw": 1.5708, "rig": false},
+  "sawmill_machine": {"file": "sawmill_machine.glb", "height": 2.0, "yaw": 1.5708, "rig": false},
+  "stash_crate": {"file": "stash_crate.glb", "height": 0.95, "yaw": 1.5708, "rig": false},
+  "lumber_stack": {"file": "lumber_stack.glb", "height": 1.5, "yaw": 0, "rig": false},
+  "metal_crate": {"file": "metal_crate.glb", "height": 0.95, "yaw": 0, "rig": false},
+  "garden_bed": {"file": "garden_bed.glb", "height": 0.55, "yaw": 0, "rig": false},
+  "workbench": {"file": "workbench.glb", "height": 2.0, "yaw": 1.5708, "rig": false},
+  "gate": {"file": "gate.glb", "height": 1.7, "yaw": 0, "rig": false},
+  "item_disc": {"file": "item_disc.glb", "height": 0.7, "yaw": 0, "rig": false},
+  "item_coil": {"file": "item_coil.glb", "height": 0.6, "yaw": 0, "rig": false},
+  "zombie_runner": {"file": "zombie_runner.glb", "height": 1.95, "yaw": 1.5708, "rig": true},
+  "zombie_loader": {"file": "zombie_loader.glb", "height": 1.95, "yaw": 1.5708, "rig": true}
+}

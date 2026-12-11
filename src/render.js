@@ -1,0 +1,1100 @@
+'use strict';
+// render.js — сцена three.js «До ворот»: камера, свет, модели (Models.make), рейд и ферма. Частицы и вспышки — fx.js.
+// Координаты ядра: x вправо, y вглубь карты. В сцене X = x, Z = -y, Y — высота.
+// Модель «смотрит» в +X (как у Assets.spawn), поворот rotation.y = угол ядра atan2(dy, dx).
+const RCFG = {
+  FOV: 34,             // вертикальный угол камеры, град
+  PITCH: 50,           // наклон камеры от горизонта, град (ниже — фигуры выше на экране)
+  SWING_S: 0.28,       // длительность замаха битой на экране, с (от swingAt ядра)
+  STEP_RAD: 2.4,       // фаза шага героя на метр пути, рад: частота шагов от скорости ядра
+  ZSTEP_RAD: 2.8,      // то же у зомби
+  RECOIL_S: 0.3,       // отдача зомби от удара, с
+  LUNGE_S: 0.3,        // выпад зомби при атаке, с
+  CHAR_SCALE: 1.2,     // герой и зомби крупнее метрики ядра: игрушечные пропорции, силуэт читается в 390 px (хитбоксы не меняются)
+  VIEW_W: 9.3,         // сколько метров земли видно по ширине кадра в точке героя (рейд): герой ≈ 1/11 высоты кадра
+  VIEW_W_FARM: 11,     // то же на ферме: камера идёт за героем по двору 13 м
+  VIEW_W_EXTRACT: 13,  // отъезд: камера отходит, видно машину, дорогу и оставленную орду
+  EDGE_SLACK: 1.6,     // насколько камера может заглянуть за край карты, м
+  HERO_SCREEN: 0.56,   // где по высоте кадра стоит герой (0 — верх, 1 — низ): со старта внизу виден пикап, вперёд — 14 м
+  LEAD: 0.35,          // упреждение камеры по скорости героя, с
+  AHEAD: 0.6,          // постоянный сдвиг взгляда вглубь карты, м
+  FOLLOW: 5.5,         // жёсткость следования камеры, 1/с
+  SHAKE: 0.25,         // амплитуда толчка камеры на сильном ударе, м
+  SHAKE_MS: 120,       // длительность толчка, мс
+  FADE_OPACITY: 0.25,  // прозрачность препятствия между камерой и героем
+  DPR_MAX: 2,          // предел плотности пикселей
+  POOL: { zombie_walker: 90, zombie_runner: 30, zombie_loader: 6, xp: 90, res_wood: 16, res_metal: 16 },   // под Z_MAX ядра: пулы не растут по ходу игры
+  CORPSE_S: 0.55,      // сколько лежит убитый зомби, с
+  PICK_FLY_S: 0.16,    // подобранное летит к герою, с
+  POP_S: 0.38,         // ресурс выскакивает из тайника, с
+  UNIQ_HOVER_S: 0.55,  // редкий дроп висит над мастерской, с
+};
+
+// Палитра «потёртые крашеные игрушки» (DESIGN.md · Арт)
+const PAL = {
+  jacket: 0xd9a12c, jacketDark: 0xa8781c, pants: 0x4b5868, skin: 0xe9b98c, glove: 0x8b5a2e, cap: 0xb8432f, boots: 0x3a3029,
+  bat: 0xcf9a5c, pack: 0x7b5a3b, rack: 0x6d6f73,
+  zSkin: 0x93a383, zSkinDark: 0x748566, zShirts: [0x5f6b7d, 0x6a7282, 0x56687a], zPants: 0x56584f, runner: 0x8f9c86, loader: 0x5f6b5a, loaderApron: 0x8a6d4c,
+  truck: 0x2aa39a, truckDark: 0x1f7f78, hood: 0xf1e7d2, tire: 0x2b2b2d, chrome: 0xcfd3d6, glass: 0x2e3e48, headOff: 0xd9d2b0, headOn: 0xfff2b0, tail: 0xb3322c,
+  wood: 0xd59b4d, woodDark: 0x9c6a30, woodLight: 0xe8c07c, metal: 0x9aa4ad, metalDark: 0x5f6870, copper: 0xc7773d,
+  groundSaw: 0xc9ad80, groundSaw2: 0xb89a6c, groundDepot: 0x8b96a2, groundDepot2: 0x7b8693, rail: 0x3e434a, outside: 0x6f6a5c,
+  enamel: 0x5f87a8, enamelLight: 0xe9e2cf, roof: 0x7d858c,
+  grass: 0x9db56a, grass2: 0x8ea65e, soil: 0x7b5236, soilDark: 0x5e3d28, crop: 0x5fae4a, cropRipe: 0xe0b23c, fence: 0xc9b58f, house: 0xe6d7b8, houseRoof: 0xb0553c,
+  xp: 0xbff05c, ring: 0xfff4d6, threat: 0xe0533d, zone: 0x2aa39a,
+};
+
+const Models = (() => {
+  const GC = {};
+  const shared = g => { g.userData.shared = true; return g; };   // общая геометрия: не освобождать при смене сцены
+  const box = (w, h, d) => GC['b' + w + ',' + h + ',' + d] || (GC['b' + w + ',' + h + ',' + d] = shared(new THREE.BoxGeometry(w, h, d)));
+  const cyl = (rt, rb, h, n) => GC['c' + rt + ',' + rb + ',' + h + ',' + (n || 10)] || (GC['c' + rt + ',' + rb + ',' + h + ',' + (n || 10)] = shared(new THREE.CylinderGeometry(rt, rb, h, n || 10)));
+  const sph = (r, n) => GC['s' + r + ',' + (n || 8)] || (GC['s' + r + ',' + (n || 8)] = shared(new THREE.SphereGeometry(r, n || 8, Math.max(4, (n || 8) - 2))));
+  const tor = (r, t) => GC['t' + r + ',' + t] || (GC['t' + r + ',' + t] = shared(new THREE.TorusGeometry(r, t, 6, 14)));
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
+
+  // Склейка примитивов в одну геометрию с цветами вершин: один вызов отрисовки на зомби.
+  // part: { g: геометрия, c: цвет, p: [x,y,z], r: [rx,ry,rz], s: [sx,sy,sz] }
+  function merge(parts){
+    const gs = []; let total = 0;
+    for (const pt of parts){
+      const g = pt.g.index ? pt.g.toNonIndexed() : pt.g.clone();
+      E.set(...(pt.r || [0, 0, 0])); Q.setFromEuler(E); S.set(...(pt.s || [1, 1, 1])); P.set(...(pt.p || [0, 0, 0]));
+      M4.compose(P, Q, S); g.applyMatrix4(M4); gs.push([g, pt.c]); total += g.attributes.position.count;
+    }
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3); let o = 0;
+    for (const [g, c] of gs){
+      const n = g.attributes.position.count; pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+      C.set(c); for (let i = 0; i < n; i++){ col[(o + i) * 3] = C.r; col[(o + i) * 3 + 1] = C.g; col[(o + i) * 3 + 2] = C.b; }
+      o += n; g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeBoundingSphere(); return geo;
+  }
+  const MERGED = {};
+  function mergedMesh(key, partsFn){
+    const geo = MERGED[key] || (MERGED[key] = shared(merge(partsFn())));
+    return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  }
+  function mesh(g, c, p, r, extra){
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial(Object.assign({ color: c }, extra || {})));
+    if (p) m.position.set(...p); if (r) m.rotation.set(...r); return m;
+  }
+  function pivot(p){ const g = new THREE.Group(); g.position.set(...p); return g; }
+
+  // --- заглушки-примитивы: габарит как у будущей модели, смотрят в +X ---
+  const STUBS = {
+    hero(){
+      const o = new THREE.Group(), body = new THREE.Group(); o.add(body);
+      const legL = pivot([0, 0.82, -0.13]), legR = pivot([0, 0.82, 0.13]);
+      for (const L of [legL, legR]){ L.add(mesh(box(0.2, 0.7, 0.2), PAL.pants, [0, -0.38, 0])); L.add(mesh(box(0.3, 0.14, 0.22), PAL.boots, [0.05, -0.76, 0])); body.add(L); }
+      const torso = pivot([0, 0.8, 0]); body.add(torso);
+      torso.add(mesh(box(0.38, 0.62, 0.58), PAL.jacket, [0, 0.33, 0]));
+      torso.add(mesh(box(0.4, 0.12, 0.6), PAL.jacketDark, [0, 0.04, 0]));
+      torso.add(mesh(sph(0.2, 10), PAL.skin, [0.02, 0.84, 0]));
+      torso.add(mesh(box(0.34, 0.12, 0.36), PAL.cap, [0, 0.98, 0]));
+      torso.add(mesh(box(0.2, 0.04, 0.3), PAL.cap, [0.2, 0.93, 0]));
+      const pack = mesh(box(0.24, 0.5, 0.46), PAL.pack, [-0.31, 0.36, 0]); torso.add(pack);
+      const rack = new THREE.Group(); rack.add(mesh(box(0.06, 0.62, 0.06), PAL.rack, [-0.46, 0.25, 0.22])); rack.add(mesh(box(0.06, 0.62, 0.06), PAL.rack, [-0.46, 0.25, -0.22]));
+      rack.add(mesh(box(0.28, 0.18, 0.5), PAL.woodDark, [-0.36, -0.06, 0])); rack.visible = false; torso.add(rack);
+      const armR = pivot([0, 0.58, 0.36]), armL = pivot([0, 0.58, -0.36]); armR.rotation.order = armL.rotation.order = 'YZX';
+      for (const A of [armR, armL]){ A.add(mesh(box(0.16, 0.5, 0.16), PAL.jacket, [0, -0.24, 0])); A.add(mesh(box(0.24, 0.2, 0.24), PAL.glove, [0, -0.54, 0])); torso.add(A); }
+      const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0.42, -0.56, 0], [0, 0, -Math.PI / 2]); armR.add(bat);
+      o.userData.parts = { body, legL, legR, torso, armR, armL, bat, rack, pack };
+      return o;
+    },
+    zombie_walker(v){
+      const k = (v || 0) % 3;
+      return mergedMesh('zw' + k, () => [
+        { g: box(0.2, 0.78, 0.2), c: PAL.zPants, p: [0, 0.39, -0.13] }, { g: box(0.2, 0.78, 0.2), c: PAL.zPants, p: [0.04, 0.39, 0.13], r: [0, 0, 0.12] },
+        { g: box(0.36, 0.64, 0.56), c: PAL.zShirts[k], p: [0.03, 1.1, 0], r: [0.08, 0, -0.1] },
+        { g: box(0.3, 0.32, 0.3), c: PAL.zSkin, p: [0.1, 1.58, 0.03], r: [0.2, 0.1, -0.15] },
+        { g: box(0.08, 0.05, 0.22), c: 0x2d3326, p: [0.26, 1.62, 0.03] },
+        { g: box(0.55, 0.14, 0.14), c: PAL.zSkinDark, p: [0.34, 1.26, 0.3], r: [0, 0.1, -0.12] }, { g: box(0.5, 0.14, 0.14), c: PAL.zSkinDark, p: [0.3, 1.2, -0.3], r: [0, -0.1, -0.25] },
+      ]);
+    },
+    zombie_runner(){
+      return mergedMesh('zr', () => [
+        { g: box(0.17, 0.74, 0.17), c: PAL.zPants, p: [-0.12, 0.37, -0.12], r: [0, 0, 0.35] }, { g: box(0.17, 0.74, 0.17), c: PAL.zPants, p: [0.14, 0.37, 0.12], r: [0, 0, -0.35] },
+        { g: box(0.3, 0.6, 0.44), c: 0x7a6a8a, p: [0.12, 1.02, 0], r: [0, 0, -0.42] },
+        { g: box(0.26, 0.28, 0.26), c: PAL.runner, p: [0.38, 1.38, 0], r: [0, 0, -0.3] },
+        { g: box(0.08, 0.05, 0.2), c: 0x2d3326, p: [0.52, 1.4, 0] },
+        { g: box(0.14, 0.5, 0.12), c: PAL.runner, p: [-0.1, 1.05, 0.28], r: [0, 0, 0.9] }, { g: box(0.14, 0.5, 0.12), c: PAL.runner, p: [0.3, 0.95, -0.28], r: [0, 0, -0.9] },
+      ]);
+    },
+    zombie_loader(){
+      return mergedMesh('zl', () => [
+        { g: box(0.36, 0.9, 0.36), c: PAL.zPants, p: [0, 0.45, -0.28] }, { g: box(0.36, 0.9, 0.36), c: PAL.zPants, p: [0, 0.45, 0.28] },
+        { g: box(0.8, 1.05, 1.2), c: PAL.loader, p: [0, 1.4, 0] },
+        { g: box(0.84, 0.8, 1.0), c: PAL.loaderApron, p: [0.05, 1.3, 0] },
+        { g: box(0.38, 0.36, 0.38), c: PAL.zSkinDark, p: [0.14, 2.1, 0] },
+        { g: box(0.1, 0.06, 0.26), c: 0x2d3326, p: [0.34, 2.14, 0] },
+        { g: box(0.34, 1.0, 0.34), c: PAL.loader, p: [0.18, 1.15, 0.78], r: [0, 0, 0.25] }, { g: box(0.34, 1.0, 0.34), c: PAL.loader, p: [0.18, 1.15, -0.78], r: [0, 0, 0.25] },
+        { g: box(0.42, 0.36, 0.42), c: PAL.zSkin, p: [0.32, 0.6, 0.82] }, { g: box(0.42, 0.36, 0.42), c: PAL.zSkin, p: [0.32, 0.6, -0.82] },
+      ]);
+    },
+    truck(){
+      const o = new THREE.Group(), body = new THREE.Group(); o.add(body);
+      body.add(mesh(box(5.0, 0.35, 2.1), 0x3a3d40, [0, 0.6, 0]));
+      body.add(mesh(box(1.7, 1.0, 2.0), PAL.truck, [0.45, 1.3, 0]));
+      body.add(mesh(box(0.06, 0.5, 1.7), PAL.glass, [1.31, 1.48, 0]));
+      body.add(mesh(box(1.72, 0.08, 2.04), PAL.hood, [0.45, 1.83, 0]));
+      body.add(mesh(box(1.35, 0.6, 2.0), PAL.hood, [1.95, 1.05, 0]));
+      body.add(mesh(box(0.14, 0.3, 2.14), PAL.chrome, [2.66, 0.8, 0]));
+      body.add(mesh(box(2.3, 0.16, 2.1), PAL.truckDark, [-1.35, 0.86, 0]));
+      body.add(mesh(box(2.3, 0.5, 0.1), PAL.truck, [-1.35, 1.15, 1.02])); body.add(mesh(box(2.3, 0.5, 0.1), PAL.truck, [-1.35, 1.15, -1.02]));
+      body.add(mesh(box(0.1, 0.5, 2.1), PAL.truck, [-2.48, 1.15, 0]));
+      const heads = [], tails = [];
+      for (const z of [0.68, -0.68]){
+        const h = mesh(box(0.08, 0.22, 0.34), PAL.headOff, [2.64, 1.12, z]); body.add(h); heads.push(h);
+        const t = mesh(box(0.06, 0.2, 0.2), PAL.tail, [-2.53, 1.15, z * 1.25]); body.add(t); tails.push(t);
+      }
+      const cargo = new THREE.Group(); cargo.position.set(-1.35, 0.95, 0); body.add(cargo);
+      const wheels = [];
+      for (const [x, z] of [[1.65, 1.02], [1.65, -1.02], [-1.6, 1.02], [-1.6, -1.02]]){ const w = mesh(cyl(0.44, 0.44, 0.3, 14), PAL.tire, [x, 0.44, z], [Math.PI / 2, 0, 0]); o.add(w); wheels.push(w); }
+      const beams = new THREE.Group(); beams.visible = false; body.add(beams);
+      for (const z of [0.68, -0.68]){
+        const b = new THREE.Mesh(new THREE.ConeGeometry(1.6, 9, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+        b.rotation.z = Math.PI / 2; b.position.set(2.7 + 4.5, 0.75, z); beams.add(b);
+      }
+      // световая балка на крыше кабины: при погрузке бьёт назад над кузовом — в толпу
+      const bar = mesh(box(0.25, 0.14, 1.5), 0x3a3d40, [0.2, 1.93, 0]); body.add(bar);
+      const barLamps = []; for (const z of [-0.5, 0, 0.5]){ const l = mesh(box(0.06, 0.12, 0.3), PAL.headOff, [0.06, 1.93, z]); body.add(l); barLamps.push(l); }
+      const rear = new THREE.Group(); rear.visible = false; body.add(rear);
+      for (const z of [-0.5, 0.5]){
+        const b = new THREE.Mesh(new THREE.ConeGeometry(1.3, 10, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+        b.rotation.x = -Math.PI / 2 - 0.05; b.position.set(z * 1.6, 1.0, 6.0); rear.add(b);
+      }
+      o.userData.parts = { body, heads, tails, wheels, beams, cargo, rear, barLamps };
+      return o;
+    },
+    stash_crate(){ return crate(PAL.wood, PAL.woodDark); },
+    metal_crate(){ return crate(PAL.metal, PAL.metalDark); },
+    sawmill_machine(){
+      const o = new THREE.Group();
+      o.add(mesh(box(3.0, 0.9, 1.6), PAL.woodDark, [0, 0.45, 0]));
+      o.add(mesh(box(3.1, 0.12, 1.7), PAL.wood, [0, 0.95, 0]));
+      const saw = mesh(cyl(0.75, 0.75, 0.06, 24), PAL.chrome, [0.2, 1.05, 0], [Math.PI / 2, 0, 0]); o.add(saw);
+      o.add(mesh(box(0.8, 0.7, 0.7), 0x6e7d4f, [-1.0, 1.3, 0.3]));
+      o.add(mesh(box(0.3, 0.3, 1.7), PAL.metalDark, [0.2, 0.3, 0]));
+      const lid = pivot([0.2, 1.05, 0]); lid.add(mesh(box(1.8, 0.1, 0.9), PAL.jacketDark, [0, 0.8, 0])); o.add(lid);
+      o.userData.parts = { saw, lid }; return o;
+    },
+    lumber_stack(){ return mergedMesh('lumber', () => { const p = []; for (let i = 0; i < 6; i++) p.push({ g: box(1, 0.16, 1), c: i % 2 ? PAL.wood : PAL.woodLight, p: [0, 0.08 + i * 0.17, 0], s: [1, 1, 0.96 + (i % 2) * 0.04] }); return p; }); },
+    tram(){
+      const o = new THREE.Group();
+      o.add(mesh(box(1, 0.5, 1), 0x3b3f44, [0, 0.25, 0], null));
+      o.add(mesh(box(1, 1.3, 1), PAL.enamel, [0, 1.15, 0])); o.add(mesh(box(1.01, 0.5, 1.01), PAL.glass, [0, 2.0, 0])); o.add(mesh(box(1.02, 0.18, 1.02), PAL.enamelLight, [0, 2.32, 0]));
+      o.add(mesh(box(0.9, 0.18, 0.96), PAL.roof, [0, 2.5, 0]));
+      return o;
+    },
+    garden_bed(){
+      const o = new THREE.Group();
+      o.add(mesh(box(3, 0.2, 1.3), PAL.soil, [0, 0.12, 0]));
+      for (const z of [0.68, -0.68]) o.add(mesh(box(3.2, 0.3, 0.12), PAL.wood, [0, 0.15, z]));
+      for (const x of [1.56, -1.56]) o.add(mesh(box(0.12, 0.3, 1.48), PAL.woodDark, [x, 0.15, 0]));
+      return o;
+    },
+    workbench(){
+      const o = new THREE.Group();
+      o.add(mesh(box(2.2, 0.12, 0.9), PAL.wood, [0, 0.95, 0]));
+      for (const [x, z] of [[1, 0.38], [1, -0.38], [-1, 0.38], [-1, -0.38]]) o.add(mesh(box(0.1, 0.92, 0.1), PAL.woodDark, [x, 0.46, z]));
+      o.add(mesh(box(0.1, 1.5, 2.3), PAL.woodDark, [-0.5, 1.75, 0]));
+      return o;
+    },
+    item_disc(){
+      return mergedMesh('disc', () => { const p = [{ g: cyl(0.34, 0.34, 0.05, 24), c: PAL.chrome, p: [0, 0.03, 0] }, { g: cyl(0.1, 0.1, 0.07, 10), c: PAL.copper, p: [0, 0.03, 0] }];
+        for (let i = 0; i < 14; i++){ const a = i / 14 * Math.PI * 2; p.push({ g: box(0.1, 0.05, 0.07), c: PAL.metal, p: [Math.cos(a) * 0.38, 0.03, Math.sin(a) * 0.38], r: [0, -a + 0.5, 0] }); } return p; });
+    },
+    item_coil(){ return mergedMesh('coil', () => [{ g: cyl(0.12, 0.12, 0.32, 12), c: PAL.copper, p: [0, 0.2, 0] }, { g: cyl(0.22, 0.22, 0.05, 16), c: PAL.enamel, p: [0, 0.04, 0] }, { g: cyl(0.22, 0.22, 0.05, 16), c: PAL.enamel, p: [0, 0.38, 0] }]); },
+    item_nailgun(){ return mergedMesh('nailgun', () => [{ g: box(0.42, 0.16, 0.14), c: 0xe08a2a, p: [0, 0.22, 0] }, { g: box(0.12, 0.24, 0.12), c: 0x3a3a3a, p: [-0.1, 0.08, 0], r: [0, 0, 0.3] }, { g: box(0.08, 0.08, 0.08), c: PAL.chrome, p: [0.24, 0.22, 0] }]); },
+    item_spring(){ return mergedMesh('spring', () => [0, 1, 2, 3].map(i => ({ g: tor(0.1, 0.022), c: PAL.chrome, p: [0, 0.05 + i * 0.07, 0], r: [Math.PI / 2, 0, 0.15] }))); },
+    item_washer(){ return mergedMesh('washer', () => [{ g: tor(0.14, 0.055), c: 0x8d6bb0, p: [0, 0.06, 0], r: [Math.PI / 2, 0, 0] }]); },
+    item_lamp(){ return mergedMesh('lamp', () => [{ g: cyl(0.07, 0.07, 0.3, 10), c: 0x3d6a4a, p: [0, 0.07, 0], r: [0, 0, Math.PI / 2] }, { g: cyl(0.13, 0.08, 0.14, 12), c: 0x3d6a4a, p: [0.2, 0.09, 0], r: [0, 0, Math.PI / 2] }, { g: cyl(0.11, 0.11, 0.02, 12), c: 0xfff1a8, p: [0.28, 0.09, 0], r: [0, 0, Math.PI / 2] }]); },
+    item_alarm(){ return mergedMesh('alarm', () => [{ g: cyl(0.15, 0.15, 0.09, 16), c: 0xc43c32, p: [0, 0.2, 0], r: [Math.PI / 2, 0, 0] }, { g: cyl(0.12, 0.12, 0.095, 16), c: 0xf4ecd8, p: [0.005, 0.2, 0], r: [Math.PI / 2, 0, 0] }, { g: sph(0.06), c: 0xd8b84a, p: [-0.09, 0.36, 0] }, { g: sph(0.06), c: 0xd8b84a, p: [0.09, 0.36, 0] }]); },
+    res_wood(){ return mergedMesh('rwood', () => [0, 1, 2].map(i => ({ g: box(0.9, 0.09, 0.2), c: i === 1 ? PAL.woodLight : PAL.wood, p: [0, 0.05 + i * 0.095, (i - 1) * 0.05], r: [0, (i - 1) * 0.12, 0] }))); },
+    res_metal(){ return mergedMesh('rmetal', () => [{ g: box(0.3, 0.22, 0.26), c: PAL.metal, p: [-0.12, 0.11, 0.06], r: [0, 0.4, 0] }, { g: box(0.26, 0.2, 0.3), c: PAL.metalDark, p: [0.16, 0.1, -0.04], r: [0, -0.3, 0] }, { g: cyl(0.08, 0.08, 0.4, 8), c: PAL.chrome, p: [0, 0.3, 0], r: [0, 0, Math.PI / 2] }]); },
+    xp(){ return mergedMesh('xp', () => [{ g: new THREE.OctahedronGeometry(0.16), c: PAL.xp, p: [0, 0.35, 0], s: [1, 1.4, 1] }]); },
+    _unknown(){ return mesh(box(0.5, 0.5, 0.5), 0xd04cc0, [0, 0.25, 0]); },
+  };
+  function crate(c1, c2){
+    const o = new THREE.Group();
+    o.add(mesh(box(1.2, 0.62, 0.86), c1, [0, 0.31, 0]));
+    for (const x of [0.45, -0.45]) o.add(mesh(box(0.1, 0.64, 0.88), c2, [x, 0.31, 0]));
+    const lid = pivot([-0.6, 0.64, 0]); lid.add(mesh(box(1.24, 0.1, 0.9), c2, [0.62, 0.04, 0])); o.add(lid);
+    o.userData.parts = { lid }; return o;
+  }
+
+  // Модель по id: GLB из Assets (если есть), иначе заглушка того же габарита. v — вариант заглушки (одежда зомби).
+  // Оттенки одежды зомби для GLB — множитель цвета по варианту (орда не клоны)
+  // холодные серо-синие и темнее: горчичная куртка героя — единственное тёплое пятно в толпе
+  const ZTINT = [[0.66, 0.74, 0.9], [0.58, 0.66, 0.84], [0.72, 0.76, 0.86]];
+  function make(id, v){
+    let o = null;
+    try { if (window.Assets && Assets.has && Assets.has(id)){ o = Assets.spawn(id); o.userData.glb = true; o.traverse(m => { if (m.geometry) m.geometry.userData.shared = true; }); } } catch (e) { o = null; }
+    if (!o){ o = (STUBS[id] || STUBS._unknown)(v); o.userData.stub = true; }
+    o.userData.id = id;
+    const mats = [];
+    o.traverse(m => {
+      if (!m.isMesh) return;
+      if (o.userData.glb && m.material && !m.material.userData._own){
+        m.material = m.material.clone(); m.material.userData._own = true;
+        // матовая крашеная игрушка: без бликов «под лаком»
+        if ('roughness' in m.material){ m.material.roughness = 1; m.material.metalness = 0; m.material.envMapIntensity = 0; }
+        if (/^zombie_/.test(id) && m.material.color){ const t = ZTINT[(v || 0) % 3]; m.material.color.setRGB(m.material.color.r * t[0], m.material.color.g * t[1], m.material.color.b * t[2]); }
+      }
+      if (m.material && m.material.emissive) mats.push(m.material);
+    });
+    o.userData.mats = mats;
+    if (o.userData.glb){
+      // своя группа «тело» между корнем и узлом Assets: качания и тряску пишем в неё — разворот узла (yaw, у пикапа
+      // хранится как (−π, 0, −π)) не трогаем, иначе модель переворачивается
+      const pv = o.children[0], body = new THREE.Group(); o.remove(pv); body.add(pv); o.add(body);
+      o.userData.body = body; o.userData.pivot = pv;
+      if (id === 'hero') attachBat(o);
+      if (id === 'item_disc') o = layFlat(o);
+      if (id === 'truck') decorateTruck(o);
+    }
+    return o;
+  }
+  // Диск из Tripo стоит на ребре (плоскость XY): в полёте и на земле кладём плашмя, центр — в начало координат.
+  function layFlat(o){
+    const w = new THREE.Group(); w.add(o); o.rotation.x = -Math.PI / 2; w.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(w), c = bb.getCenter(new THREE.Vector3());
+    o.position.set(-c.x, -bb.min.y, -c.z); w.userData = o.userData; w.userData.flat = o; return w;
+  }
+  // GLB-пикап: фары, габариты, балка с лучами и кузов для груза — по габаритам модели (морда в +X).
+  function decorateTruck(o){
+    o.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new THREE.Vector3()), mx = bb.max.x, mn = bb.min.x, hz = sz.z / 2, H = sz.y;
+    const body = o.userData.body, heads = [], tails = [], barLamps = [];
+    for (const z of [hz * 0.62, -hz * 0.62]){
+      const h = mesh(box(0.08, 0.2, 0.32), PAL.headOn, [mx + 0.02, H * 0.42, z], null, { emissive: 0xffe08a, emissiveIntensity: 1 }); h.visible = false; o.add(h); heads.push(h);
+      const t = mesh(box(0.06, 0.18, 0.2), PAL.tail, [mn - 0.02, H * 0.45, z * 1.1], null, { emissive: 0xff2a10, emissiveIntensity: 0.9 }); t.visible = false; o.add(t); tails.push(t);
+    }
+    for (const z of [-0.45, 0, 0.45]){ const l = mesh(box(0.08, 0.1, 0.26), PAL.headOn, [mn + sz.x * 0.55, H + 0.04, z], null, { emissive: 0xffe08a, emissiveIntensity: 1.2 }); l.visible = false; o.add(l); barLamps.push(l); }
+    const mkCone = (r, l, op) => new THREE.Mesh(new THREE.ConeGeometry(r, l, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const beams = new THREE.Group(); beams.visible = false; o.add(beams);
+    for (const z of [hz * 0.62, -hz * 0.62]){ const c = mkCone(1.6, 9, 0.18); c.rotation.z = Math.PI / 2; c.position.set(mx + 4.5, H * 0.4, z); beams.add(c); }
+    const rear = new THREE.Group(); rear.visible = false; o.add(rear);
+    for (const z of [-0.5, 0.5]){ const c = mkCone(1.3, 10, 0.08); c.rotation.x = -Math.PI / 2 - 0.05; c.position.set(mn + sz.x * 0.55 + z * 1.6, H * 0.55, 6.0); rear.add(c); }
+    const cargo = new THREE.Group(); cargo.position.set(mn + sz.x * 0.28, H * 0.42, 0); o.add(cargo);
+    o.userData.parts = { body, heads, tails, wheels: [], beams, cargo, rear, barLamps, glbLights: true };
+  }
+  // GLB-герой: бита крепится к кости правой кисти (если модель привезла скелет без биты)
+  function attachBat(o){
+    let hand = null; o.traverse(b => { if (!hand && b.isBone && /right_?hand$/i.test(b.name.replace(/^mixamorig[:_]?/i, ''))) hand = b; });
+    if (!hand){
+      // модель без скелета: бита на своём узле у правого плеча, замах — поворот узла (см. swingPose)
+      const piv = pivot([0, 1.05, 0.28]); const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0.42, 0.1, 0], [0, 0, -Math.PI / 2 + 0.5]);
+      piv.add(bat); o.add(piv); o.userData.batPivot = piv; o.userData.bat = bat; return;
+    }
+    const ws = new THREE.Vector3(); hand.getWorldScale(ws); const k = 1 / (ws.x || 1);
+    const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0, 0.42 * k, 0]); bat.scale.setScalar(k); hand.add(bat); o.userData.bat = bat;
+  }
+  // Вспышка попадания: эмиссия цветом c с силой k (0 — выкл).
+  function flash(o, k, c){ for (const m of o.userData.mats || []){ m.emissive.setHex(c || 0xffffff); m.emissiveIntensity = k; } }
+  // Поза: для GLB с ригом — Assets.rig (idle(t) · walk(t, speed) · shamble(t, speed) · swing(k) · flinch(k)),
+  // для заглушек — повороты частей. ph — накопленная фаза шага (рад), k — скорость 0..1 (для swing/flinch — доля 0..1).
+  function pose(o, kind, ph, k){
+    const ud = o.userData;
+    if (ud.glb){
+      try {
+        if (ud.rig === undefined) ud.rig = (window.Assets && Assets.rig) ? Assets.rig(o) : null;
+        const r = ud.rig;
+        if (!r){
+          // GLB без рига (первая партия): шаг читается покачиванием всей фигуры, замах — узлом биты
+          const b = ud.body; if (!b) return;
+          if (kind === 'walk' || kind === 'shamble'){ b.position.y = Math.abs(Math.sin(ph)) * 0.07 * k; b.rotation.z = Math.sin(ph) * 0.07 * k; b.rotation.x = kind === 'shamble' ? 0.12 : 0; }
+          else if (kind === 'idle'){ b.position.y = 0; b.rotation.z = 0; b.rotation.x = 0; }
+          if (ud.batPivot){
+            if (kind === 'swing'){ const e = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3), u = k, back = u > 0.75 ? (u - 0.75) / 0.25 : 0; ud.batPivot.rotation.set(0, (1.3 - e((u - 0.05) / 0.55) * 2.8) * (1 - back) + 0.5 * back, 0); b.rotation.y = (0.5 - e(u / 0.5) * 1.0) * (1 - back); }
+            else { ud.batPivot.rotation.set(0, 0.5, 0.25); b.rotation.y = 0; }
+          }
+          return;
+        }
+        if (kind === 'swing' || kind === 'flinch') r[kind](k);
+        else if (kind === 'idle') r.idle(ph / 6);
+        else { const sp = Math.max(0.05, k); r[kind](ph / (6 * sp), sp); }
+      } catch (e) { ud.rig = null; }
+      return;
+    }
+    const P = ud.parts; if (!P || !P.legL) return;
+    const s = Math.sin(ph) * k;
+    P.legL.rotation.z = s * 0.7; P.legR.rotation.z = -s * 0.7;
+    P.body.position.y = Math.abs(Math.cos(ph)) * 0.05 * k;
+    if (kind !== 'swing'){ P.armL.rotation.set(0, 0, -s * 0.6); P.armR.rotation.set(0.15, -0.2, 0.4 + s * 0.3); P.torso.rotation.y = 0; }
+  }
+  // Риг assets.js нового образца (hero/zombie одним вызовом за кадр). false — у модели нет такого рига.
+  function rigOf(o){ const ud = o.userData; if (!ud.glb) return null; if (ud.rig === undefined) ud.rig = (window.Assets && Assets.rig) ? Assets.rig(o) : null; return ud.rig; }
+  function heroPose(o, st){ const r = rigOf(o); if (!r || !r.hero) return false; try { r.hero(st); } catch (e) { return false; } return true; }
+  function zombiePose(o, st){ const r = rigOf(o); if (!r || !r.zombie) return false; try { r.zombie(st); } catch (e) { return false; } return true; }
+  // Замах биты: u 0..1 по времени удара. Плечо (торс) опережает руку — DESIGN «Ощущение в руке».
+  function swingPose(o, u, heavy){
+    const P = o.userData.parts; if (!P || !P.torso) return;
+    const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
+    const tw = ease(u / 0.55), arm = ease((u - 0.12) / 0.55), back = u > 0.75 ? (u - 0.75) / 0.25 : 0;
+    const wind = heavy ? 1.15 : 0.9;
+    P.torso.rotation.y = (wind - tw * (wind + 0.8)) * (1 - back);
+    P.armR.rotation.set(0, (1.2 - arm * 2.6) * (1 - back) - 0.2 * back, 1.45 * (1 - back) + 0.4 * back);
+    P.armL.rotation.set(0, 0.4 - tw * 0.6, 1.0 * (1 - back));
+  }
+  return { make, flash, pose, swingPose, heroPose, zombiePose, rigOf, merge, box, cyl, sph, tor, mesh };
+})();
+
+const Render = (() => {
+  let renderer = null, scene, camera, raidG, farmG, mapG, poolG, container;
+  let W = 0, H = 0;
+  const cam = { x: 0, y: 0, ready: false, shakeX: 0, shakeY: 0, shakeAt: -1, shakeDur: 0, follow: null };
+  const V3 = new THREE.Vector3();
+  let reducedMotion = false;
+  const S = { R: null, hero: null, zmap: new Map(), pmap: new Map(), smap: new Map(), stashes: [], truck: null, zone: null, walls: [], frame: 0, heroYaw: Math.PI / 2, extract: null, death: null, swing: null };
+  const pools = {};
+  let shadows = null, shadowN = 0;
+  const MAXSH = 220;
+  const dummy = new THREE.Object3D();
+
+  function init(el){
+    container = el;
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, RCFG.DPR_MAX));
+    renderer.setClearColor(0x6f6a5c);
+    el.appendChild(renderer.domElement);
+    renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x6f6a5c, 60, 95);
+    camera = new THREE.PerspectiveCamera(RCFG.FOV, 0.46, 1, 200);
+    scene.add(new THREE.HemisphereLight(0xfff3dc, 0x5a4b3c, 1.9));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 1.9); sun.position.set(-8, 20, 10); scene.add(sun);
+    raidG = new THREE.Group(); farmG = new THREE.Group(); poolG = new THREE.Group(); scene.add(raidG, farmG, poolG);
+    // тени-кляксы одним InstancedMesh
+    const tex = blobTexture();
+    shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, color: 0x000000 }), MAXSH);
+    shadows.renderOrder = 1; shadows.frustumCulled = false; scene.add(shadows);
+    if (typeof FX !== 'undefined') FX.init(scene);
+    buildPools();
+    resize();
+  }
+  function blobTexture(){
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 4, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t;
+  }
+  function resize(){
+    if (!renderer) return;
+    const w = container.clientWidth || 390, h = container.clientHeight || 844;
+    if (w === W && h === H && renderer.domElement.width) return;
+    W = w; H = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  function setReducedMotion(on){ reducedMotion = !!on; }
+
+  // --- пулы ---
+  function buildPools(){
+    for (const id in RCFG.POOL){ pools[id] = []; for (let i = 0; i < RCFG.POOL[id]; i++){ const o = Models.make(id === 'xp' ? 'xp' : id, i); o.visible = false; poolG.add(o); pools[id].push(o); } }
+  }
+  function take(id, v){
+    const p = pools[id] || (pools[id] = []);
+    let o = p.pop(); if (!o){ o = Models.make(id, v); poolG.add(o); }
+    o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.position.set(0, 0, 0); Models.flash(o, 0);
+    return o;
+  }
+  function give(id, o){ o.visible = false; (pools[id] || (pools[id] = [])).push(o); }
+
+  // Прогрев: все пулы и эффекты один раз рисуются в масштабе 0.001 у камеры, чтобы первый показ не дёргал кадр.
+  function warmup(){
+    const keep = [];
+    poolG.traverse(o => { if (o.parent === poolG){ keep.push([o, o.visible, o.scale.x, o.position.clone()]); o.visible = true; o.scale.setScalar(0.001); o.position.set(cam.x, 0.5, -cam.y); } });
+    if (typeof FX !== 'undefined') FX.warm(true, cam.x, cam.y);
+    renderer.compile(scene, camera); renderer.render(scene, camera);
+    for (const [o, v, s, p] of keep){ o.visible = v; o.scale.setScalar(s); o.position.copy(p); }
+    if (typeof FX !== 'undefined') FX.warm(false);
+    if (typeof Game !== 'undefined') Game.log('fx.start', 'warmup', 'pools=' + keep.length), Game.log('fx.end', 'warmup', '');
+  }
+
+  // --- карта рейда ---
+  // Освободить объект: свои геометрии и материалы (общие из кэшей Models/FX остаются). Без этого каждый круг
+  // «ферма → рейд» копил геометрии (приёмка Codex: +11 за цикл).
+  function disposeObj(o){
+    o.traverse(m => {
+      if (!m.isMesh && !m.isLine) return;
+      if (m.geometry && !(m.geometry.userData && m.geometry.userData.shared)) m.geometry.dispose();
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mt of mats) if (mt && !(mt.userData && mt.userData.shared)) mt.dispose();
+    });
+  }
+  function removeAll(g, keep){ while (g.children.length > (keep || 0)){ const c = g.children[g.children.length - 1]; g.remove(c); disposeObj(c); } }
+  function clearGroup(g){ removeAll(g, 0); }
+  function plane(w, h, c, x, z, y){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.set(x, y || 0, z); m.userData.ownGeo = true; return m; }
+  function fitTo(o, w, d, h){
+    const b = new THREE.Box3().setFromObject(o), sz = b.getSize(V3);
+    o.scale.set(w / (sz.x || 1), h ? h / (sz.y || 1) : 1, d / (sz.z || 1));
+  }
+  // множитель цвета для всех материалов объекта (материалы у экземпляров свои — Models.make клонирует)
+  function tint(o, t){ o.traverse(m => { if (m.isMesh && m.material && m.material.color) m.material.color.setRGB(m.material.color.r * t[0], m.material.color.g * t[1], m.material.color.b * t[2]); }); }
+  // Перекраска текстуры: яркость пикселя × свой цвет (оттенок модели заменяется, детали текстуры остаются).
+  // Простой множитель на насыщенной оранжевой текстуре почти не меняет тон — поэтому через шейдер.
+  function recolor(o, hex, gain){
+    const c = new THREE.Color(hex);
+    o.traverse(m => {
+      if (!m.isMesh || !m.material) return; const mt = m.material;
+      mt.onBeforeCompile = sh => {
+        sh.uniforms.uRecolor = { value: c }; sh.uniforms.uGain = { value: gain || 1.6 };
+        sh.fragmentShader = 'uniform vec3 uRecolor; uniform float uGain;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+          '#include <map_fragment>\n diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))) * uRecolor * uGain;');
+      };
+      mt.customProgramCacheKey = () => 'recolor';
+      mt.needsUpdate = true;
+    });
+  }
+  const WALL_TINT = { lumber_stack: [0xa4743f, 1.7], tram: [0x5f86ad, 1.7] };   // штабели — медово-коричневые, спокойнее земли; вагоны — выцветшая синяя эмаль
+  // Стена из моделей: GLB-вагоны и штабели ставятся набором вдоль длинной стороны (не растягиваются), заглушка — одна по размеру.
+  function tileWall(id, w, h){
+    const probe = Models.make(id);
+    if (!probe.userData.glb){ fitTo(probe, w.w, w.h, h); return probe; }
+    probe.updateMatrixWorld(true); const sz = new THREE.Box3().setFromObject(probe).getSize(new THREE.Vector3());
+    const mLong = Math.max(sz.x, sz.z), mShort = Math.min(sz.x, sz.z), modelAlongX = sz.x >= sz.z;
+    const alongX = w.w >= w.h, L = alongX ? w.w : w.h, Sh = alongX ? w.h : w.w;
+    const nL = Math.max(1, Math.round(L / mLong)), nS = Math.max(1, Math.round(Sh / mShort));
+    const g = new THREE.Group(); let first = true;
+    for (let i = 0; i < nL; i++) for (let j = 0; j < nS; j++){
+      const o = first ? probe : Models.make(id); first = false; if (WALL_TINT[id]) recolor(o, WALL_TINT[id][0], WALL_TINT[id][1]);
+      o.rotation.y = (modelAlongX === alongX ? 0 : Math.PI / 2) + ((i + j) % 2 ? Math.PI : 0);   // соседние — развёрнуты, ряд не выглядит копией
+      o.scale.set(L / nL / mLong, 1, Sh / nS / mShort);
+      if (modelAlongX !== alongX) o.scale.set(Sh / nS / mShort, 1, L / nL / mLong);
+      const a = -L / 2 + (i + 0.5) * L / nL, b = -Sh / 2 + (j + 0.5) * Sh / nS;
+      o.position.set(alongX ? a : b, 0, alongX ? b : a); g.add(o);
+    }
+    return g;
+  }
+  // Знак героя: светлое кольцо с тёмным контуром под ногами и горчичный маркер над головой.
+  // Рисуются поверх толпы (depthTest выкл.) — героя находишь за полсекунды даже в 40 зомби вплотную.
+  function heroMarker(){
+    const g = new THREE.Group(), on = (m, o) => { m.material.depthTest = false; m.renderOrder = o; return m; };
+    const mk = (r0, r1, c, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
+    g.add(on(mk(0.78, 0.98, 0x2b2219, 0.55), 5), on(mk(0.82, 0.94, 0xfff2c8, 0.95), 6));
+    // маленький горчичный уголок-стрелка над головой с тонким тёмным контуром (кольцо под ногами — главный знак)
+    const chev = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 4), new THREE.MeshBasicMaterial({ color: 0xe9b23a, depthWrite: false }));
+    chev.rotation.x = Math.PI; on(chev, 7); g.add(chev);
+    const edge = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.26, 4), new THREE.MeshBasicMaterial({ color: 0x3a2c1e, depthWrite: false, side: THREE.BackSide })); on(edge, 6); chev.add(edge);
+    g.userData.chev = chev; return g;
+  }
+  function buildRaid(R){
+    S.R = R; clearGroup(raidG); S.walls.length = 0; S.stashes.length = 0;
+    releaseRaid();
+    S.extract = null; S.death = null; S.swing = null;
+    const map = MAPS[R.mapId], depot = R.mapId === 'depot', rnd = mulberry32(R.seed ^ 0x5eed);
+    const outside = depot ? 0x5e6670 : PAL.outside; scene.fog.color.setHex(outside); renderer.setClearColor(outside);
+    raidG.add(plane(map.w + 60, map.h + 60, outside, map.w / 2, -map.h / 2, -0.02));
+    raidG.add(plane(map.w, map.h, depot ? PAL.groundDepot : PAL.groundSaw, map.w / 2, -map.h / 2, 0));
+    for (let i = 0; i < 26; i++){ const w = 2 + rnd() * 5, h = 2 + rnd() * 6; raidG.add(plane(w, h, depot ? PAL.groundDepot2 : PAL.groundSaw2, w / 2 + rnd() * (map.w - w), -(h / 2 + rnd() * (map.h - h)), 0.005 + i * 0.0002)); }
+    if (depot){
+      // рельсы вдоль колонн вагонов, через всю карту; шпалы — светлее бетона
+      const cols = [...new Set(map.walls.filter(w => w.kind !== 'stack').map(w => +(w.x + w.w / 2).toFixed(1)))];
+      for (const cx of cols){
+        for (const dx of [-0.72, 0.72]) raidG.add(plane(0.16, map.h, PAL.rail, cx + dx, -map.h / 2, 0.014));
+        raidG.add(plane(2.2, map.h, 0x6f7883, cx, -map.h / 2, 0.011));
+      }
+    }
+    // въездная дорога за машиной — сторона выхода читается сразу
+    // дорога выезда: от пикапа на запад за край карты — туда он уезжает
+    const rx1 = map.truck.x + 3, rx0 = -16;
+    raidG.add(plane(rx1 - rx0, 3.8, depot ? 0x7d7f7c : 0x9b8562, (rx0 + rx1) / 2, -map.truck.y, 0.01));
+    // забор по краю с проёмами у точек входа зомби
+    const fenceM = new THREE.MeshLambertMaterial({ color: depot ? 0x6a7178 : 0x8b6b45 });
+    const gap = (x, y) => map.spawns.some(s => Math.hypot(s.x - x, s.y - y) < 2.6) || (x < 1 && Math.abs(y - map.truck.y) < 2.6);
+    const post = Models.box(0.25, 1.2, 0.25);
+    for (let x = 0.5; x < map.w; x += 1.5){ for (const y of [0, map.h]) if (!gap(x, y)){ const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.6, -y); raidG.add(m); } }
+    for (let y = 0.5; y < map.h; y += 1.5){ for (const x of [0, map.w]) if (!gap(x, y)){ const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.6, -y); raidG.add(m); } }
+    // проёмы входа: тёмные пятна
+    for (const s of map.spawns) raidG.add(plane(3.6, 3.6, 0x3f3a33, s.x, -s.y, 0.015));
+    // стены: штабели досок / вагоны
+    for (const w of map.walls){
+      const tram = w.kind === 'tram' || (depot && w.kind !== 'stack'), id = tram ? 'tram' : 'lumber_stack', h = tram ? 2.7 : 1.9;   // kind стены от ядра 3A, иначе по карте
+      const o = tileWall(id, w, h); o.position.set(w.x + w.w / 2, 0, -(w.y + w.h / 2));
+      // клон для гашения; onBeforeCompile (перекраска) clone() не переносит — копируем руками
+      const mats = []; o.traverse(m => { if (m.isMesh){ const src = m.material; m.material = src.clone(); m.material.onBeforeCompile = src.onBeforeCompile; m.material.customProgramCacheKey = src.customProgramCacheKey; m.material.transparent = true; mats.push(m.material); } });
+      raidG.add(o); S.walls.push({ w, h, mats, fade: 1 });
+    }
+    // спящие группы: тусклое кольцо радиуса пробуждения — видно, где обойти
+    S.camps = [];   // спящие группы помечает оболочка подписью «z z z» (app.js raidLabels) и позой
+    // тайники и мастерская
+    for (const s of R.stashes){
+      const ws = s.kind === 'workshop', o = Models.make(ws ? 'sawmill_machine' : (depot ? 'metal_crate' : 'stash_crate'));
+      o.position.set(s.x, 0, -s.y); o.rotation.y = ws ? 0 : (rnd() - 0.5) * 0.6; raidG.add(o);
+      const ring = FX.makeProgressRing(ws ? 2.2 : CFG.STASH_R, ws ? 0xffd36b : PAL.ring); ring.position.set(s.x, 0.03, -s.y); raidG.add(ring);
+      const glow = FX.makeGlowDisc(ws ? 2.6 : 1.6, ws ? 0xffc04a : 0xfff0c8); glow.position.set(s.x, 0.02, -s.y); raidG.add(glow);
+      S.stashes.push({ s, o, ring, glow, half: false, openAt: -1 });
+    }
+    // пикап и зона погрузки
+    // Модель стоит у южного края зоны погрузки: свободная полоса зоны — у борта кузова, герой не «внутри» машины.
+    // Пикап по R.truck.body ядра (кузов — препятствие, зона погрузки вокруг бортов). Мордой на запад, к дороге выезда;
+    // балка на крыше светит на север, в толпу. Нет body (старое ядро) — у южного края зоны.
+    const T = R.truck, B = T.body, truck = Models.make('truck');
+    S.truckX = B ? B.x + B.w / 2 : T.x; S.truckY = B ? B.y + B.h / 2 : T.y - T.h / 2 - 0.7; S.truckAlongY = B ? B.h > B.w : false;
+    truck.position.set(S.truckX, 0, -S.truckY); truck.rotation.y = S.truckAlongY ? -Math.PI / 2 : Math.PI; raidG.add(truck);
+    S.truck = truck; S.zone = FX.makeZone(T.w, T.h); S.zone.position.set(T.x, 0.025, -T.y); raidG.add(S.zone);
+    // герой
+    if (!S.hero){ S.hero = Models.make('hero'); poolG.add(S.hero); }
+    if (FS.hero) FS.hero.visible = false;
+    S.hero.visible = true; S.hero.rotation.set(0, Math.PI / 2, 0); S.hero.scale.setScalar(RCFG.CHAR_SCALE);
+    // тёплое пятно под героем: в толпе за секунду видно, где ты
+    S.heroMark = heroMarker(); raidG.add(S.heroMark);
+    setRack(!!(R.bag && R.bag.rows > CFG.BAG_ROWS));
+    cam.x = R.hero.x; cam.y = R.hero.y + RCFG.AHEAD; cam.ready = true; cam.follow = null;
+    raidG.visible = true; farmG.visible = false;
+  }
+  // Пришли GLB: вернуть всё в пулы, выбросить пулы заглушек и собрать заново через Models.make.
+  function reloadModels(){
+    if (typeof FX !== 'undefined') FX.clear();
+    for (const [, o] of S.pmap) releasePickup(o); S.pmap.clear();
+    for (const [, o] of S.smap){ if (o.userData.trail) FX.trailFree(o.userData.trail); } S.smap.clear();
+    S.zmap.clear();
+    while (poolG.children.length) poolG.remove(poolG.children[0]);
+    for (const k in pools) delete pools[k];
+    S.hero = null; FS.hero = null;
+    buildPools();
+  }
+  // вернуть все сущности рейда в пулы (выход на ферму, новый рейд)
+  function releaseRaid(){
+    for (const [, o] of S.zmap){ o.userData.deadAt = undefined; o.userData.killed = false; give(o.userData.poolId, o); } S.zmap.clear();
+    for (const [, o] of S.pmap){ o.userData.goneAt = undefined; releasePickup(o); } S.pmap.clear();
+    for (const [, o] of S.smap){ if (o.userData.trail){ FX.trailFree(o.userData.trail); o.userData.trail = null; } if (o.userData.path){ FX.pathFree(o.userData.path); o.userData.path = null; } give(o.userData.poolId, o); } S.smap.clear();
+    if (S.hero) S.hero.visible = false;
+    shadowN = 0; if (shadows) flushShadows();
+  }
+  function setRack(on){ const P = S.hero && S.hero.userData.parts; if (P && P.rack) P.rack.visible = on; }
+
+  // --- синхронизация рейда с ядром (alpha — доля до следующего тика) ---
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ix = (e, a) => e._px === undefined ? e.x : lerp(e._px, e.x, a);
+  const iy = (e, a) => e._py === undefined ? e.y : lerp(e._py, e.y, a);
+  function angLerp(a, b, t){ let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * t; }
+  const ZPOOL = { walker: 'zombie_walker', runner: 'zombie_runner', loader: 'zombie_loader' };
+  const ZH = { walker: 1.0, runner: 0.95, loader: 1.0 };
+
+  function syncRaid(R, alpha, vt, dt){
+    S.frame++; shadowN = 0;
+    const Hh = R.hero, hx = ix(Hh, alpha), hy = iy(Hh, alpha), hero = S.hero;
+    // герой
+    if (!S.extract){
+      hero.visible = true; hero.position.set(hx, 0, -hy);
+      const sw = R.t - Hh.swingAt, swinging = sw >= 0 && sw < RCFG.SWING_S;
+      const target = swinging ? Hh.aim : Hh.face;
+      S.heroYaw = angLerp(S.heroYaw, target, swinging ? 1 : 1 - Math.exp(-dt * 16));
+      hero.rotation.y = S.heroYaw;
+      const v = Math.hypot(Hh.vx, Hh.vy), sp = v / CFG.HERO_SPEED;
+      S.walkPh = (S.walkPh || 0) + dt * v * RCFG.STEP_RAD;              // шаг от пройденного пути: частота — от скорости ядра
+      // риг: ноги идут и во время удара, замах — синхронно со swingAt ядра в сторону aim
+      if (!Models.heroPose(hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: swinging ? sw / RCFG.SWING_S : null, heavy: S.swingHeavy, t: vt })){
+        if (!swinging) Models.pose(hero, sp > 0.05 ? 'walk' : 'idle', S.walkPh, Math.min(1, sp));
+        if (swinging){ if (hero.userData.glb) Models.pose(hero, 'swing', 0, sw / RCFG.SWING_S); else Models.swingPose(hero, sw / RCFG.SWING_S, S.swingHeavy); }
+      }
+      if (hero.userData.rig && hero.userData.rig.carry){ const c = R.bag.items.some(it => it.from === 'raid' && ITEMS[it.id] && ITEMS[it.id].uniq); if (c !== hero.userData.carrying){ hero.userData.carrying = c; hero.userData.rig.carry(c); } }
+      const hurt = R.t - Hh.hurtAt; Models.flash(hero, hurt >= 0 && hurt < 0.12 ? 0.7 : 0, 0xff3020);
+      if (R.phase === 'dead'){ const u = Math.min(1, (vt - (S.death || vt)) / 0.5); hero.rotation.z = -u * 1.45; hero.position.y = u * 0.15; } else hero.rotation.z = 0;
+      addShadow(hx, hy, 0.95);
+      if (S.heroMark){ S.heroMark.position.set(hx, 0.03, -hy); S.heroMark.visible = R.phase !== 'dead' && !S.extract; const ch = S.heroMark.userData.chev; ch.position.y = 2.55 + Math.sin(vt * 4) * 0.06; ch.rotation.y = vt * 1.5; }
+      FX.lamp(R.phase === 'play' ? R.lamp : null);   // сектор луча фонаря из R.lamp ядра 3A
+    }
+    // зомби
+    const fr = S.frame;
+    for (const z of R.zombies){
+      let o = S.zmap.get(z.id);
+      if (!o){ const pid = ZPOOL[z.type] || 'zombie_walker'; o = take(pid, z.id); o.userData.poolId = pid; o.userData.ph = (z.id * 1.7) % 6.28; o.userData.seed = z.id; o.userData.gait = 0; o.userData.baseS = 0; o.scale.setScalar(RCFG.CHAR_SCALE * (0.92 + ((z.id * 37) % 17) / 100)); S.zmap.set(z.id, o); }
+      o.userData.seen = fr; o.userData.z = z;
+      const x = ix(z, alpha), y = iy(z, alpha); o.position.set(x, 0, -y);
+      o.rotation.y = angLerp(o.rotation.y, z.face, 1 - Math.exp(-dt * 10));
+      const E = ENEMIES[z.type] || ENEMIES.walker, hitT = R.t - z.hitAt;
+      const gait = o.userData.gait || (o.userData.gait = 0.8 + ((z.id * 53) % 41) / 100);   // своя походка по сиду
+      const rigged = !!(o.userData.glb && Models.rigOf(o) && Models.rigOf(o).zombie);
+      o.userData.ph += dt * (rigged ? E.speed * RCFG.ZSTEP_RAD : E.speed * 3.2 + 2) * gait;
+      const sv = o.userData.shoveAt !== undefined ? vt - o.userData.shoveAt : -1;   // толкнули соседом — качнулся
+      const bend = (hitT >= 0 && hitT < 0.22 ? Math.sin(hitT / 0.22 * Math.PI) * 0.55 : 0) + (sv >= 0 && sv < 0.25 ? Math.sin(sv / 0.25 * Math.PI) * 0.3 : 0);
+      const wt = z.windAt !== undefined ? R.t - z.windAt : -1, lunge = wt >= 0 && wt < 0.3 ? -Math.sin(wt / 0.3 * Math.PI) * 0.35 : 0;
+      if (rigged){ o.rotation.x = 0; o.rotation.z = 0; o.position.y = 0; }   // наклоны, выпад и отдачу делает риг
+      else if (z.idle){ o.userData.ph -= dt * (E.speed * 3.2 + 2) * gait; o.rotation.z = -0.42 + Math.sin(vt * 0.9 + z.id) * 0.06 + bend; o.rotation.x = Math.sin(vt * 0.6 + z.id * 2) * 0.08; o.position.y = -0.08; }
+      else { o.rotation.x = 0; o.rotation.z = Math.sin(o.userData.ph) * (0.05 + (z.id % 5) * 0.015) + bend + lunge; o.position.y = Math.abs(Math.sin(o.userData.ph)) * 0.06; }
+      if (S.extract && !z.idle){
+        // ядро стоит, а орда ещё тянется к пикапу — картинка, не геймплей
+        if (o.userData.exX === undefined){ o.userData.exX = x; o.userData.exY = y; }
+        const tx = S.truckX - o.userData.exX, ty = S.truckY + 2.5 - o.userData.exY, d = Math.hypot(tx, ty);
+        if (d > 1.5){ o.userData.exX += tx / d * E.speed * 0.9 * dt; o.userData.exY += ty / d * E.speed * 0.9 * dt; }
+        o.position.x = o.userData.exX; o.position.z = -o.userData.exY; o.rotation.y = Math.atan2(ty, tx);
+      } else o.userData.exX = undefined;
+      { const sq = hitT >= 0 && hitT < 0.1 ? 1 - 0.14 * Math.sin(hitT / 0.1 * Math.PI) : 1, base = o.userData.baseS || (o.userData.baseS = o.scale.x); o.scale.set(base / Math.sqrt(sq), base * sq, base / Math.sqrt(sq)); }
+      if (z.slow > 0) o.position.y *= 0.5;
+      Models.flash(o, hitT >= 0 && hitT < 0.1 ? 1.1 - hitT * 6 : 0);
+      if (rigged){
+        const rt = hitT >= 0 && hitT < RCFG.RECOIL_S ? hitT / RCFG.RECOIL_S : (sv >= 0 && sv < 0.25 ? sv / 0.25 * 0.6 : null);
+        Models.zombiePose(o, { kind: z.type, ph: o.userData.ph, amp: z.idle ? 0 : 1, idle: !!z.idle, t: vt,
+          lunge: wt >= 0 && wt < RCFG.LUNGE_S ? wt / RCFG.LUNGE_S : null, recoil: rt, heavy: !!o.userData.hitHeavy && hitT < RCFG.RECOIL_S });
+      } else if (o.userData.glb){ if (bend) Models.pose(o, 'flinch', 0, hitT / 0.22); else Models.pose(o, 'shamble', o.userData.ph, Math.min(1, E.speed / 2)); }
+      addShadow(x, y, (E.r || 0.45) * 2.1);
+    }
+    for (const [id, o] of S.zmap){
+      if (o.userData.seen === fr) continue;
+      if (o.userData.deadAt === undefined) o.userData.deadAt = vt;
+      const u = (vt - o.userData.deadAt) / RCFG.CORPSE_S;
+      if (u >= 1 || !o.userData.killed){ o.userData.deadAt = undefined; o.userData.killed = false; S.zmap.delete(id); give(o.userData.poolId, o); continue; }
+      o.rotation.z = -Math.min(1, u * 3) * 1.4; o.position.y = -u * 0.5; Models.flash(o, 0);
+    }
+    // подборы; притягиваемое катушкой (p.pull) — нить от героя
+    FX.threadsBegin();
+    for (const p of R.pickups){
+      if (p.pull && R.phase === 'play') FX.thread(hx, hy, p.x, p.y);
+      let o = S.pmap.get(p.id);
+      if (!o){ o = takePickup(p, R); S.pmap.set(p.id, o); }
+      o.userData.seen = fr; o.userData.p = p;
+      placePickup(o, p, R, vt);
+    }
+    FX.threadsEnd();
+    for (const [id, o] of S.pmap){
+      if (o.userData.seen === fr) continue;
+      if (o.userData.goneAt === undefined) o.userData.goneAt = vt;
+      const u = (vt - o.userData.goneAt) / RCFG.PICK_FLY_S;
+      const near = Math.hypot(o.position.x - hx, -o.position.z - hy) < CFG.PICK_R * 2.5;
+      if (u >= 1 || !near || R.phase === 'dead'){ o.userData.goneAt = undefined; S.pmap.delete(id); releasePickup(o); continue; }
+      o.position.x = lerp(o.position.x, hx, u); o.position.z = lerp(o.position.z, -hy, u); o.position.y = lerp(o.position.y, 1.2, u);
+      o.scale.setScalar((o.userData.baseScale || 1) * (1 - u * 0.6));
+    }
+    // снаряды
+    for (const sh of R.shots){
+      let o = S.smap.get(sh.id);
+      if (!o){ o = takeShot(sh); S.smap.set(sh.id, o); }
+      o.userData.seen = fr;
+      const x = ix(sh, alpha), y = iy(sh, alpha); o.position.set(x, sh.z !== undefined ? 0.05 + sh.z : (o.userData.h || 0.9), -y);
+      if (sh.type === 'alarm'){
+        // будильник: дуга полёта по z, после падения — круг звона радиуса r, пульсирует
+        if (sh.phase === 'ring' && sh.r){
+          if (!o.userData.ringM || o.userData.ringR !== sh.r){ if (o.userData.ringM) o.remove(o.userData.ringM); const rm = new THREE.Mesh(new THREE.RingGeometry(sh.r - 0.15, sh.r, 48), new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); rm.rotation.x = -Math.PI / 2; o.add(rm); o.userData.ringM = rm; o.userData.ringR = sh.r; }
+          const rm = o.userData.ringM, sc = 1 / (o.scale.x || 1); rm.visible = true; rm.scale.setScalar(sc * (0.96 + 0.04 * Math.sin(vt * 10))); rm.position.y = 0.02 * sc; rm.material.opacity = 0.35 + 0.25 * Math.sin(vt * 10);
+          o.rotation.set(0, 0, Math.sin(vt * 40) * 0.15);
+        } else { if (o.userData.ringM) o.userData.ringM.visible = false; o.rotation.set(vt * 8, vt * 5, 0); }
+      }
+      if (sh.type === 'spark' && sh.chain && sh.chain.length){ if (!o.userData.path){ o.userData.path = FX.pathTake(); o.userData.path.m.material.color.setHex(0x9fe8ff); o.userData.path.m.material.opacity = 0.9; } FX.pathSet(o.userData.path, sh.chain, x, y, 1.0, 0.06); }
+      if (sh.type === 'disc'){ o.rotation.y += dt * 22; FX.trailPush(o.userData.trail, x, 0.9, -y); FX.pathSet(o.userData.path, sh.path, x, y); }
+      else if (sh.type !== 'alarm' && sh.vx !== undefined) o.rotation.y = Math.atan2(sh.vy, sh.vx);
+      if (o.userData.h > 0.3) addShadow(x, y, 0.5);
+    }
+    for (const [id, o] of S.smap){ if (o.userData.seen === fr) continue; S.smap.delete(id); if (o.userData.trail) FX.trailFree(o.userData.trail), o.userData.trail = null; if (o.userData.path) FX.pathFree(o.userData.path), o.userData.path = null; give(o.userData.poolId, o); }
+    // спящие группы: кольцо видно, пока в группе кто-то спит; центр — по спящим
+    // тени подхода: у точки входа растут тёмные пятна, пока пачка не вошла (R.incoming ядра)
+    for (const P of R.incoming || []){
+      const k = Math.max(0, Math.min(1, 1 - (P.at - R.t) / 3));
+      for (let i = 0; i < Math.min(P.n || 3, 8); i++){ const a = i * 2.4 + R.t * 0.6; addShadow(P.x + Math.cos(a) * (1 + k), P.y + Math.sin(a) * (1 + k), 0.4 + 0.9 * k); }
+    }
+    // тайники
+    for (const st of S.stashes){
+      const s = st.s, P = st.o.userData.parts;
+      FX.setProgressRing(st.ring, s.opened ? 0 : s.progress);
+      st.ring.visible = !s.opened; st.glow.visible = !s.opened;
+      st.glow.material.opacity = 0.18 + 0.1 * Math.sin(vt * 3 + s.id);
+      if (!P || !P.lid){
+        // GLB-тайник без отдельной крышки: качается целиком — рывок на середине обыска и второй при открытии
+        let a = 0;
+        if (s.opened){ const u = vt - st.openAt; a = st.openAt < 0 ? 0 : u < 0.09 ? 0.14 : u < 0.3 ? 0.14 * (1 - (u - 0.09) / 0.21) - Math.sin((u - 0.09) / 0.21 * Math.PI) * 0.18 : 0; }
+        else if (s.progress >= 0.5) a = 0.07 + Math.sin(vt * 40) * 0.02;
+        st.o.rotation.z = a;
+      }
+      if (P && P.lid){
+        let a = 0;
+        if (s.opened){ const u = vt - st.openAt; a = st.openAt < 0 ? 1.9 : u < 0.09 ? 0.45 : Math.min(1.9, 0.45 + (u - 0.09) / 0.12 * 1.45); }
+        else if (s.progress >= 0.5){ a = 0.32 + Math.sin(vt * 40) * 0.03; }
+        P.lid.rotation.z = a;
+      }
+      if (P && P.saw) P.saw.rotation.y += dt * (s.opened ? 0 : 2 + s.progress * 30);
+      if (!s.opened && s.progress > 0 && !reducedMotion){ st.o.position.x = s.x + Math.sin(vt * 55) * 0.02 * s.progress; } else st.o.position.x = s.x;
+    }
+    // пикап
+    syncTruck(R, vt, dt);
+    flushShadows();
+    // камера
+    if (!S.extract) follow(hx, hy, Hh.vx, Hh.vy, dt, MAPS[R.mapId], RCFG.VIEW_W);
+    else follow(S.truck.position.x * 0.7 + hx * 0.3, -S.truck.position.z + 3, 0, 0, dt, null, reducedMotion ? RCFG.VIEW_W : RCFG.VIEW_W_EXTRACT);
+    applyCamera(vt);
+    fadeWalls(hx, hy);
+    if (typeof Juice !== 'undefined') Juice.afterSync(R, vt, dt);   // сочность поверх поз: смерть зомби, прыжок опыта
+  }
+  // Пикап: заводится — габариты и балка загораются, мотор качает кузов, лучи режут толпу; уехал — вниз по дороге.
+  function syncTruck(R, vt, dt){
+    const T = R.truck, tr = S.truck, P = tr.userData.parts, ex = S.extract;
+    FX.setZone(S.zone, T.progress, T.inZone, vt);
+    S.zone.visible = !ex;
+    const on = T.inZone || !!ex, k = ex ? 1 : T.inZone ? Math.min(1, T.progress) : 0;
+    if (P){
+      for (const h of P.heads){ if (P.glbLights){ h.visible = on; continue; } h.material.color.setHex(on ? PAL.headOn : PAL.headOff); h.material.emissive.setHex(on ? 0xffe08a : 0); h.material.emissiveIntensity = on ? 1 : 0; }
+      for (const t of P.tails){ if (P.glbLights){ t.visible = on; continue; } t.material.emissive.setHex(on ? 0xff2a10 : 0); t.material.emissiveIntensity = on ? 0.9 : 0; }
+      const bar = k > 0.25; for (const l of P.barLamps || []){ if (P.glbLights){ l.visible = bar; continue; } l.material.color.setHex(bar ? PAL.headOn : PAL.headOff); l.material.emissive.setHex(bar ? 0xffe08a : 0); l.material.emissiveIntensity = bar ? 1.2 : 0; }
+      if (P.rear){ P.rear.visible = bar && !ex; for (const b of P.rear.children) b.material.opacity = 0.05 + 0.07 * Math.min(1, (k - 0.25) / 0.4); }
+      P.beams.visible = !!ex;
+      const rumble = reducedMotion ? 0 : (ex ? 0.015 : T.inZone ? 0.012 + k * 0.035 : 0);
+      P.body.position.y = rumble ? Math.abs(Math.sin(vt * 23)) * rumble : 0; P.body.rotation.x = rumble ? Math.sin(vt * 17) * rumble * 1.2 : 0;
+    }
+    if (ex){
+      const u = vt - ex.at - 0.3;                                   // хлопок двери → пауза → разгон вниз по дороге
+      const d = u > 0 ? 0.5 * 7 * u * u : 0, ax = S.truckAlongY ? 0 : -d, ay = S.truckAlongY ? -d : 0;
+      tr.position.set(S.truckX + ax, 0, -(S.truckY + ay));
+      if (u > 0 && !reducedMotion && S.frame % 2 === 0) FX.burst(S.truckX + ax + (S.truckAlongY ? 0 : 2.7), 0.2, S.truckY + ay + (S.truckAlongY ? 2.7 : (S.frame % 4 - 1.5) * 0.4), 0xc9ad80, 1, 1.2);
+      addShadow(S.truckX + ax, S.truckY + ay, S.truckAlongY ? 2.6 : 5.4, S.truckAlongY ? 5.4 : 2.6);
+    } else { tr.position.set(S.truckX, 0, -S.truckY); addShadow(S.truckX, S.truckY, S.truckAlongY ? 2.6 : 5.4, S.truckAlongY ? 5.4 : 2.6); }
+    if (P) fillCargo(P.cargo, R);
+  }
+  function fillCargo(g, R){
+    let wood = 0, metal = 0, item = null;
+    for (const it of R.bag.items){ if (it.id === 'wood') wood += it.n; else if (it.id === 'metal') metal += it.n; else if (ITEMS[it.id] && ITEMS[it.id].uniq) item = it.id; }
+    const key = wood + ',' + metal + ',' + item; if (g.userData.key === key) return; g.userData.key = key;
+    removeAll(g, 0);
+    if (!S.extract) return;  // в кузове груз появляется в момент погрузки
+    for (let i = 0; i < Math.min(8, Math.ceil(wood / 2)); i++){ const m = Models.make('res_wood'); m.position.set(-0.4 + (i % 2) * 0.8, Math.floor(i / 2) * 0.12, 0.3); g.add(m); }
+    for (let i = 0; i < Math.min(4, Math.ceil(metal / 2)); i++){ const m = Models.make('res_metal'); m.position.set(-0.5 + i * 0.35, 0, -0.45); g.add(m); }
+    if (item){ const m = Models.make('item_' + item); m.position.set(0.3, 0.3, -0.3); g.add(m); }
+  }
+
+  const PICK_MODEL = { wood: 'res_wood', metal: 'res_metal' };
+  function takePickup(p, R){
+    let id, o;
+    if (p.kind === 'xp'){ id = 'xp'; o = take('xp'); o.userData.baseScale = 1; }
+    else if (p.kind === 'res'){ id = PICK_MODEL[p.res] || 'res_wood'; o = take(id); o.userData.baseScale = p.loose ? 1.6 : 1.25; o.userData.glow = FX.glowTake(p.loose ? 2.2 : 1.4, 0xfff0b8); }
+    else { id = 'item_' + p.item; o = take(id); o.userData.baseScale = 1.6; o.userData.trueScale = p.item === 'disc' ? 1.5 : 1.2; o.userData.glow = FX.glowTake(1.9, 0xffd36b); o.userData.beam = FX.beamTake(); }
+    o.userData.poolId = id; o.userData.kind = p.kind;
+    // откуда выскочил: ближайший тайник
+    let src = null, best = 3.2;
+    for (const st of S.stashes){ const d = Math.hypot(st.s.x - p.x, st.s.y - p.y); if (d < best){ best = d; src = st.s; } }
+    o.userData.src = (src && R.t - p.bornAt < 0.6 + (p.hoverUntil ? p.hoverUntil - p.bornAt : 0)) ? { x: src.x, y: src.y, ws: src.kind === 'workshop' } : null;
+    o.userData.spin = (p.id * 0.77) % 6.28;
+    return o;
+  }
+  function releasePickup(o){
+    if (o.userData.glow) FX.glowFree(o.userData.glow), o.userData.glow = null;
+    if (o.userData.beam) FX.beamFree(o.userData.beam), o.userData.beam = null;
+    give(o.userData.poolId, o);
+  }
+  // Подбор: выскакивает из тайника (доски — плоской стопкой по дуге, металл — тяжело, низко, с отскоком);
+  // редкий дроп (p.hoverUntil ядра) подлетает над мастерской и висит в настоящем игровом размере, потом падает.
+  function placePickup(o, p, R, vt){
+    const age = R.t - p.bornAt, src = o.userData.src, bs = o.userData.baseScale || 1;
+    let x = p.x, y = p.y, h = 0, sc = bs;
+    if (p.hoverUntil && R.t < p.hoverUntil + 0.25){
+      const up = 0.2, sx = src ? src.x : p.x, sy = src ? src.y : p.y;
+      if (age < up){ const u = age / up; h = 2.3 * (1 - (1 - u) * (1 - u)); x = lerp(sx, p.x, u * 0.3); y = lerp(sy, p.y, u * 0.3); }
+      else if (R.t < p.hoverUntil){ h = 2.3 + Math.sin(vt * 6) * 0.06; x = lerp(sx, p.x, 0.3); y = lerp(sy, p.y, 0.3); }
+      else { const u = (R.t - p.hoverUntil) / 0.25; h = 2.3 * (1 - u * u); x = lerp(sx, p.x, 0.3 + 0.7 * u); y = lerp(sy, p.y, 0.3 + 0.7 * u); }
+      sc = o.userData.trueScale || bs; o.rotation.set(R.t < p.hoverUntil ? 0.35 : 0, vt * 2.2, 0);
+    } else if (src && age < RCFG.POP_S){
+      const u = age / RCFG.POP_S, heavy = p.res === 'metal';
+      x = lerp(src.x, p.x, u); y = lerp(src.y, p.y, u);
+      h = heavy ? (u < 0.7 ? Math.sin(u / 0.7 * Math.PI) * 0.8 : Math.sin((u - 0.7) / 0.3 * Math.PI) * 0.18) : Math.sin(u * Math.PI) * 1.5;
+    }
+    if (p.kind === 'xp'){ h += 0.08 * Math.sin(vt * 4 + o.userData.spin); o.rotation.y = vt * 2 + o.userData.spin; }
+    else if (!p.hoverUntil || R.t >= p.hoverUntil + 0.25){ h += 0.1 + 0.05 * Math.sin(vt * 3 + o.userData.spin); o.rotation.set(0, o.userData.spin + (p.kind === 'item' ? vt * 1.3 : 0), 0); }
+    o.position.set(x, h, -y); o.scale.setScalar(sc);
+    if (o.userData.glow){ o.userData.glow.position.set(x, 0.02, -y); o.userData.glow.material.opacity = 0.35 + 0.15 * Math.sin(vt * 4 + o.userData.spin); }
+    if (o.userData.beam){ o.userData.beam.position.set(x, 1.6, -y); o.userData.beam.material.opacity = 0.22 + 0.08 * Math.sin(vt * 5); }
+    if (p.kind !== 'xp') addShadow(x, y, 0.9 - Math.min(0.5, h * 0.15));
+  }
+  const SHOT_MODEL = { disc: 'item_disc', alarm: 'item_alarm' };
+  function takeShot(sh){
+    const id = SHOT_MODEL[sh.type] || (sh.type === 'nail' ? 'fx_nail' : sh.type === 'spark' ? 'fx_spark' : 'fx_shot');
+    let o;
+    if (id.startsWith('fx_')){ const p = pools[id] || (pools[id] = []); o = p.pop() || FX.shotMesh(sh.type); if (!o.parent) poolG.add(o); o.visible = true; }
+    else o = take(id);
+    o.userData.poolId = id; o.userData.h = sh.type === 'alarm' ? 0.05 : sh.type === 'disc' ? 0.9 : 1.0;
+    if (sh.type === 'alarm') o.scale.setScalar(1.6);
+    if (typeof Game !== 'undefined' && Game.shot) Game.shot(sh.type);   // звук появления снаряда (гвоздь, искра, будильник; диск — по событию)
+    if (sh.type === 'disc'){ o.scale.setScalar(1.5); o.userData.trail = FX.trailTake(0xfff6d8); o.userData.path = FX.pathTake(); }
+    return o;
+  }
+
+  // --- тени-кляксы ---
+  function addShadow(x, y, d, d2){
+    if (shadowN >= MAXSH) return;
+    dummy.position.set(x, 0.03, -y); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(d2 ? d : d, d2 || d, 1); dummy.updateMatrix();
+    shadows.setMatrixAt(shadowN++, dummy.matrix);
+  }
+  function flushShadows(){ shadows.count = shadowN; shadows.instanceMatrix.needsUpdate = true; }
+
+  // --- камера ---
+  // Камера: цель — герой с упреждением по скорости и сдвигом вглубь; vw — ширина обзора в метрах (рейд/ферма/отъезд).
+  // При cam.ready = false (новая сцена, ручной прогон drive) камера встаёт на цель сразу, без догоняния.
+  function follow(hx, hy, vx, vy, dt, map, vw){
+    vw = vw || RCFG.VIEW_W;
+    let gx = hx + vx * RCFG.LEAD, gy = hy + vy * RCFG.LEAD + RCFG.AHEAD;
+    if (map){ const m = Math.min(map.w / 2, vw / 2 - RCFG.EDGE_SLACK); gx = Math.max(m, Math.min(map.w - m, gx)); }
+    if (!cam.ready){ cam.x = gx; cam.y = gy; cam.vw = vw; cam.ready = true; }
+    const k = 1 - Math.exp(-dt * RCFG.FOLLOW); cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
+    cam.vw = (cam.vw || vw) + (vw - (cam.vw || vw)) * (1 - Math.exp(-dt * 2.5));
+  }
+  function snapCamera(){ cam.ready = false; }
+  function shake(dx, dy){
+    if (reducedMotion) return;
+    cam.shakeX = dx; cam.shakeY = dy; cam.shakeAt = performance.now(); cam.shakeDur = RCFG.SHAKE_MS;
+  }
+  function applyCamera(){
+    const pitch = RCFG.PITCH * Math.PI / 180, vf = RCFG.FOV * Math.PI / 180;
+    const hf = Math.atan(Math.tan(vf / 2) * camera.aspect);
+    const dist = ((cam.vw || RCFG.VIEW_W) / 2) / Math.tan(hf);
+    let sx = 0, sy = 0;
+    if (cam.shakeAt > 0){ const u = (performance.now() - cam.shakeAt) / cam.shakeDur; if (u < 1){ const a = Math.sin(u * Math.PI * 3) * (1 - u) * RCFG.SHAKE; sx = cam.shakeX * a; sy = cam.shakeY * a; } else cam.shakeAt = -1; }
+    // герой не в центре, а ниже: сдвигаем точку взгляда вглубь на долю видимой высоты
+    const off = (RCFG.HERO_SCREEN - 0.5) * 2 * Math.tan(vf / 2) * dist / Math.sin(pitch);
+    const tx = cam.x + sx, ty = cam.y + sy + off;
+    camera.position.set(tx, Math.sin(pitch) * dist, -ty + Math.cos(pitch) * dist);
+    camera.lookAt(tx, 0, -ty);
+    camera.far = dist + 80; camera.near = Math.max(1, dist - 40); camera.updateProjectionMatrix();
+  }
+  // Гашение препятствия между камерой и героем: стена ближе к камере по y и перекрывает героя по x.
+  function fadeWalls(hx, hy){
+    const pitch = RCFG.PITCH * Math.PI / 180;
+    for (const W of S.walls){
+      const w = W.w, reach = W.h / Math.tan(pitch) + 0.9;
+      const hide = hx > w.x - 1.0 && hx < w.x + w.w + 1.0 && hy > w.y && hy - (w.y + w.h) < reach && hy - w.y > 0.3 && !(hy < w.y + w.h && (hx < w.x || hx > w.x + w.w));
+      const goal = hide ? RCFG.FADE_OPACITY : 1;
+      W.fade += (goal - W.fade) * 0.25;
+      for (const m of W.mats){ m.opacity = W.fade; m.depthWrite = W.fade > 0.95; }
+    }
+  }
+
+  // --- события ядра → картинка ---
+  function onRaidEvent(e, R, vt){
+    const H = R.hero;
+    switch (e.type){
+      case 'hit': {
+        const o = S.zmap.get(e.id); if (o && e.kill) o.userData.killed = true; if (o) o.userData.hitHeavy = !!e.heavy;
+        FX.spark(e.x, 1.1, e.y, e.heavy);
+        FX.burst(e.x, 1.0, e.y, e.kill ? 0x6f8a5a : 0x9fb08a, e.kill ? 10 : 4, e.heavy ? 5 : 3.2);
+        if (e.kill) FX.burst(e.x, 0.3, e.y, 0xc9ad80, 6, 2);
+        break;
+      }
+      case 'swing': S.swingHeavy = !!e.heavy; FX.swingArc(H.x, H.y, e.aim, e.heavy, e.hits > 0); if (e.heavy && e.hits > 0) shake(Math.cos(e.aim), -Math.sin(e.aim)); break;
+      case 'heroHurt': FX.burst(H.x, 1.1, H.y, 0xe0533d, 5, 3); break;
+      case 'pickup': if (e.kind !== 'xp') FX.ring(H.x, H.y, e.kind === 'item' ? 0xffd36b : 0xfff0c8, 0.6, 2.2, 0.35); break;
+      case 'levelup': FX.ring(H.x, H.y, PAL.xp, 0.5, 4, 0.6); break;
+      case 'stashOpen': {
+        const st = S.stashes.find(q => q.s.id === e.id); if (st) st.openAt = vt;
+        const s = st ? st.s : { x: H.x, y: H.y };
+        FX.burst(s.x, 0.8, s.y, e.res === 'metal' ? 0xb8c0c8 : PAL.woodLight, 14, 4);
+        FX.ring(s.x, s.y, e.uniq ? 0xffd36b : PAL.ring, 0.8, e.uniq ? 5 : 3, 0.5);
+        break;
+      }
+      case 'stashStart': break;
+      case 'ration': FX.ring(H.x, H.y, 0x7fd36b, 0.5, 2.5, 0.5); break;
+      case 'spawn': FX.burst(e.x, 0.3, e.y, 0x6b5a46, e.kind === 'loader' ? 14 : 5, 1.6); break;
+      case 'extract': S.extract = { at: vt }; S.hero.visible = false; S.truck.userData.parts && (S.truck.userData.parts.cargo.userData.key = null); break;
+      case 'death': S.death = vt; FX.burst(H.x, 0.8, H.y, 0xe0533d, 16, 4); break;
+      case 'shove': { FX.burst(e.x, 0.3, e.y, 0xc9ad80, 5, 1.8); const o = S.zmap.get(e.id); if (o) o.userData.shoveAt = vt; break; }
+      case 'warn': FX.ring(e.x, e.y, PAL.threat, 1, 4, 0.9); break;
+      case 'discCatch': FX.ring(H.x, H.y, 0xfff6d8, 0.4, 1.4, 0.25); break;
+      case 'discReturn': FX.burst(e.x, 0.9, e.y, 0xffffff, 4, 2.5); break;
+      case 'drop': FX.burst(e.x, 0.3, e.y, 0xc9ad80, 5, 1.5); break;
+      case 'bounce': FX.spark(e.x, 0.9, e.y, false); break;
+      case 'spark': FX.zap([[e.x, e.y], [e.tx, e.ty]], 0.18); break;
+      case 'alarmRing': FX.ring(e.x, e.y, 0xff9a3c, 0.5, e.r || 6, 0.6); break;
+      case 'loot': FX.ring(e.x, e.y, e.item ? 0xffd36b : PAL.ring, 0.6, 3, 0.5); break;
+      default: break;
+    }
+  }
+  function stashHalf(id){ const st = S.stashes.find(q => q.s.id === id); return st; }
+
+  // --- проекция для HUD: мировая точка → пиксели кадра ---
+  function project(x, y, h){
+    V3.set(x, h || 0, -y).project(camera);
+    return { sx: (V3.x + 1) / 2 * W, sy: (1 - V3.y) / 2 * H, on: Math.abs(V3.x) <= 1 && Math.abs(V3.y) <= 1 && V3.z < 1, nx: V3.x, ny: V3.y, z: V3.z };
+  }
+  function render(){ renderer.render(scene, camera); }
+  function size(){ return { w: W, h: H }; }
+
+  // --- ферма: двор по эталонному кадру art/key_farm_390.jpg ---
+  // Забор, ворота сверху и дорога за ними; сарай слева вверху; верстак в центре; грядка и рамка второго ряда слева;
+  // пикап справа; склад — штабель досок (высота = число досок) и ящик металла.
+  const FS = { sites: {}, piles: {}, beds: [], bench: null, hung: {}, truck: null, gate: null, hero: null, fades: [] };
+  function wood(w, h, d, c, p, r){ return Models.mesh(Models.box(w, h, d), c || PAL.wood, p, r); }
+  function tree(x, y, s){
+    const g = new THREE.Group(); g.add(Models.mesh(Models.cyl(0.22, 0.3, 1.6, 8), 0x7a5232, [0, 0.8, 0]));
+    g.add(Models.mesh(Models.sph(1.2, 9), 0x7fa040, [0, 2.2, 0])); g.add(Models.mesh(Models.sph(0.9, 9), 0x93b24c, [0.5, 2.8, 0.3]));
+    g.position.set(x, 0, -y); g.scale.setScalar(s || 1); return g;
+  }
+  // грядка / рамка: бортик из досок w×h (м); soil — есть ли земля внутри
+  function bedFrame(w, h, soil, c){
+    const g = new THREE.Group();
+    if (soil) g.add(Models.mesh(Models.box(w - 0.1, 0.22, h - 0.1), PAL.soil, [0, 0.11, 0]));
+    for (const z of [h / 2, -h / 2]) g.add(wood(w + 0.12, 0.3, 0.12, c, [0, 0.15, z]));
+    for (const x of [w / 2, -w / 2]) g.add(wood(0.12, 0.3, h, c, [x, 0.15, 0]));
+    return g;
+  }
+  function buildFarm(F, M){
+    releaseRaid(); clearGroup(farmG); FS.sites = {}; FS.beds = []; FS.hung = {}; FS.fades = [];
+    raidG.visible = false; farmG.visible = true;
+    scene.fog.color.setHex(0x8aa35a); renderer.setClearColor(0x8aa35a);
+    const L = F.layout, rnd = mulberry32(7);
+    farmG.add(plane(L.w + 80, L.h + 80, 0x8fae55, L.w / 2, -L.h / 2, -0.02));
+    for (let i = 0; i < 26; i++){ const w = 2 + rnd() * 4, h = 2 + rnd() * 4, x = -14 + rnd() * (L.w + 28), y = -10 + rnd() * (L.h + 24); if (x > -1 && x < L.w + 1 && y > -1 && y < L.h + 1) continue; farmG.add(plane(w, h, 0x9cba5e, x, -y, -0.01)); }
+    farmG.add(plane(L.w, L.h, 0xc69c6c, L.w / 2, -L.h / 2, 0));                                     // утоптанный двор
+    for (let i = 0; i < 14; i++){ const w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5; farmG.add(plane(w, h, rnd() < 0.5 ? 0xb98f60 : 0xa8ad62, w / 2 + rnd() * (L.w - w), -(h / 2 + rnd() * (L.h - h)), 0.004 + i * 0.0002)); }
+    farmG.add(plane(3.4, 16, 0xb38a5e, L.gate.x, -(L.h + 8), 0.006));                                  // дорога за воротами
+    // забор
+    const fenceM = new THREE.MeshLambertMaterial({ color: 0xc08a52 }), post = Models.box(0.22, 1.15, 0.22), railX = Models.box(1.5, 0.12, 0.08), railZ = Models.box(0.08, 0.12, 1.5);
+    for (let x = 0; x <= L.w + 0.01; x += 1.5){ for (const y of [0, L.h]){ if (y === L.h && Math.abs(x - L.gate.x) < 2) continue; const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.57, -y); farmG.add(m);
+      if (x + 1.5 <= L.w + 0.01 && !(y === L.h && Math.abs(x + 0.75 - L.gate.x) < 2.2)) for (const hh of [0.45, 0.85]){ const r = new THREE.Mesh(railX, fenceM); r.position.set(x + 0.75, hh, -y); farmG.add(r); } } }
+    for (let y = 0; y <= L.h + 0.01; y += 1.5){ for (const x of [0, L.w]){ const m = new THREE.Mesh(post, fenceM); m.position.set(x, 0.57, -y); farmG.add(m);
+      if (y + 1.5 <= L.h + 0.01) for (const hh of [0.45, 0.85]){ const r = new THREE.Mesh(railZ, fenceM); r.position.set(x, hh, -(y + 0.75)); farmG.add(r); } } }
+    // деревья за забором
+    for (const [x, y, s] of [[-2.2, 20, 1.2], [L.w + 2.4, 18, 1.1], [-2.5, 9, 1], [L.w + 2.2, 6, 1.15], [L.w + 1.5, L.h + 4, 1.3], [-1.5, L.h + 5, 1.2], [3, L.h + 9, 1]]) farmG.add(tree(x, y, s));
+    // сарай
+    const sh = L.shed, shed = new THREE.Group();
+    shed.add(Models.mesh(Models.box(sh.w, 2.2, sh.h), 0xb2452f, [0, 1.1, 0]));
+    const r1 = wood(sh.w + 0.4, 0.14, sh.h * 0.62, 0x6c6158, [0, 2.6, sh.h * 0.24], [0.62, 0, 0]), r2 = wood(sh.w + 0.4, 0.14, sh.h * 0.62, 0x6c6158, [0, 2.6, -sh.h * 0.24], [-0.62, 0, 0]); shed.add(r1, r2);
+    shed.add(wood(1.1, 1.6, 0.06, 0x8a5a32, [0.5, 0.8, sh.h / 2 + 0.03]));
+    for (let i = 0; i < 5; i++) shed.add(Models.mesh(Models.cyl(0.13, 0.13, 0.7, 8), 0x9c6a3a, [sh.w / 2 + 0.35, 0.15 + (i % 3) * 0.26, -0.6 + Math.floor(i / 3) * 0.28 + (i % 3) * 0.05], [Math.PI / 2, 0, 0]));
+    shed.add(Models.mesh(Models.cyl(0.32, 0.32, 0.7, 12), 0x8a5a32, [sh.w / 2 + 0.4, 0.35, 0.9]));
+    shed.position.set(sh.x + sh.w / 2, 0, -(sh.y + sh.h / 2)); farmG.add(shed); fadeable(shed, sh, 3);
+    // водонапорный бак
+    const tw = L.tower, tower = new THREE.Group();
+    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) tower.add(wood(0.14, 1.6, 0.14, 0x9c6a3a, [dx, 0.8, dz]));
+    tower.add(wood(1.5, 0.12, 1.5, 0x9c6a3a, [0, 1.6, 0])); tower.add(Models.mesh(Models.cyl(0.75, 0.75, 1.1, 14), 0x7d9a86, [0, 2.2, 0])); tower.add(Models.mesh(new THREE.ConeGeometry(0.82, 0.4, 14), 0x6a8572, [0, 2.95, 0]));
+    tower.position.set(tw.x, 0, -tw.y); farmG.add(tower); fadeable(tower, { x: tw.x - 0.8, y: tw.y - 0.8, w: 1.6, h: 1.6 }, 3.2);
+    // ворота
+    const gate = new THREE.Group();
+    for (const dx of [-1.9, 1.9]) gate.add(wood(0.32, 1.9, 0.32, PAL.woodDark, [dx, 0.95, 0]));
+    const leaf = new THREE.Group(), leaf2 = new THREE.Group();
+    for (const [lf, s] of [[leaf, 1], [leaf2, -1]]){ for (const hh of [0.35, 0.75, 1.15]) lf.add(wood(1.75, 0.16, 0.1, PAL.wood, [s * 0.88, hh, 0])); lf.add(wood(1.8, 0.12, 0.1, PAL.woodDark, [s * 0.88, 0.75, 0.02], [0, 0, s * 0.42])); }
+    leaf.position.set(-1.78, 0, 0); leaf2.position.set(1.78, 0, 0); gate.add(leaf, leaf2);
+    const gGlb = Models.make('gate');
+    if (gGlb.userData.glb){ gate.clear(); fitWidth(gGlb, 4.2, true); gGlb.rotation.y = 0; gate.add(gGlb); }   // GLB-ворота стоят, створки не машут
+    gate.position.set(L.gate.x, 0, -L.gate.y); farmG.add(gate); FS.gate = { o: gate, leaf, leaf2, open: 0 };
+    farmG.add(FX.makeGlowDisc(2.4, 0xfff0c8).translateX(L.gateZone.x).translateZ(-L.gateZone.y));
+    // пикап: смотрит к камере, кузов к верстаку
+    const tr = Models.make('truck'); tr.position.set(L.truck.x, 0, -L.truck.y); tr.rotation.y = -Math.PI / 2; farmG.add(tr); FS.truck = tr;
+    // склад
+    FS.piles.wood = new THREE.Group(); FS.piles.wood.position.set(L.wood.x, 0, -L.wood.y); farmG.add(FS.piles.wood);
+    FS.piles.wood.add(wood(1.5, 0.1, 0.9, PAL.woodDark, [0, 0.05, 0])); for (const z of [-0.32, 0.32]) FS.piles.wood.add(wood(1.5, 0.12, 0.12, 0x6b4a2a, [0, 0.12, z]));
+    const ls = Models.make('lumber_stack'); FS.piles.woodGlb = ls.userData.glb ? ls : null;
+    if (FS.piles.woodGlb){ ls.scale.set(0.58, 1, 0.58); ls.position.y = 0.1; FS.piles.wood.add(ls); }   // GLB-штабель: высота по числу досок на складе
+    FS.piles.metal = new THREE.Group(); FS.piles.metal.position.set(L.metal.x, 0, -L.metal.y); farmG.add(FS.piles.metal);
+    const mc = new THREE.Group(); mc.add(Models.mesh(Models.box(1.3, 0.1, 1.0), PAL.woodDark, [0, 0.05, 0]));
+    for (const z of [0.48, -0.48]) mc.add(wood(1.3, 0.55, 0.08, PAL.wood, [0, 0.32, z])); for (const x of [0.62, -0.62]) mc.add(wood(0.08, 0.55, 1.0, PAL.woodDark, [x, 0.32, 0]));
+    const mg = Models.make('metal_crate'); FS.piles.metalTop = 0.12;
+    if (mg.userData.glb){ FS.piles.metal.add(mg); FS.piles.metalTop = 0.62; } else FS.piles.metal.add(mc);
+    FS.piles.n = { wood: -1, metal: -1 };
+    // верстак с доской для инструмента, лампа над ним
+    const bench = Models.make('workbench'); bench.position.set(L.bench.x, 0, -L.bench.y); bench.rotation.y = -Math.PI / 2; farmG.add(bench); FS.bench = bench;
+    if (bench.userData.stub){
+      bench.add(wood(0.1, 0.5, 0.12, 0x8a8f94, [-0.4, 1.95, -0.8])); bench.add(wood(0.08, 0.12, 0.34, 0x7a5232, [-0.4, 2.15, -0.8]));   // молоток
+      bench.add(Models.mesh(Models.tor(0.16, 0.04), 0xc47a3a, [-0.4, 1.55, -0.3], [0, Math.PI / 2, 0]));                              // моток верёвки
+      bench.add(wood(0.4, 0.3, 0.35, 0xa8452f, [0.2, 1.16, 0.7]));                                                                     // ящик с инструментом
+    }
+    const lampArm = wood(0.08, 0.08, 0.6, 0x3a3a3a, [-0.3, 2.75, 0]); bench.add(lampArm);
+    FS.benchLamp = Models.mesh(Models.sph(0.14, 10), 0x6a6a6a, [0, 2.65, 0], null, { emissive: 0x000000 }); bench.add(FS.benchLamp);
+    farmG.add(FX.makeGlowDisc(2.2, 0xfff0c8).translateX(L.benchZone.x).translateZ(-L.benchZone.y));
+    // стройки
+    for (const id in L.sites){
+      const s = L.sites[id], g = new THREE.Group(); g.position.set(s.x, 0, -s.y); farmG.add(g);
+      const frame = bedFrame(s.w, s.h, false, 0xe2c08a); frame.traverse(m => { if (m.isMesh){ m.material.transparent = true; m.material.opacity = 0.55; } });
+      const zone = FX.makeZone(s.w + 0.5, s.h + 0.5); zone.position.y = 0.02; g.add(frame, zone);
+      const lay = new THREE.Group(); g.add(lay);
+      FS.sites[id] = { g, frame, zone, lay, model: null, key: '' };
+    }
+    if (!FS.hero){ FS.hero = Models.make('hero'); poolG.add(FS.hero); }
+    if (S.hero) S.hero.visible = false;
+    FS.hero.visible = true; FS.hero.scale.setScalar(RCFG.CHAR_SCALE);
+    cam.ready = false; cam.follow = null;
+    syncFarmStatic(F, M, 0, true);
+  }
+  // вписать GLB в прямоугольник w×h (длинной стороной к длинной), высоту оставить родной
+  function fitRect(o, w, h){
+    o.updateMatrixWorld(true); const sz = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+    const turn = (sz.x >= sz.z) !== (w >= h);
+    if (turn){ o.rotation.y = Math.PI / 2; o.scale.set(h / sz.x, 1, w / sz.z); } else o.scale.set(w / sz.x, 1, h / sz.z);   // после поворота локальный x идёт вдоль мирового z
+  }
+  function fitWidth(o, w, uniform){ o.updateMatrixWorld(true); const sz = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); const k = w / Math.max(sz.x, sz.z); o.scale.setScalar(uniform ? k : 1); }
+  function fadeable(o, rect, h){ const mats = []; o.traverse(m => { if (m.isMesh){ m.material = m.material.clone(); m.material.transparent = true; mats.push(m.material); } }); FS.fades.push({ w: rect, h, mats, fade: 1 }); }
+  // склад, постройки, верстак — по мете (дешёвая проверка ключа; летящие материалы ещё не легли)
+  function syncFarmStatic(F, M, vt, force){
+    const L = F.layout;
+    const shownW = Math.max(0, M.store.wood - (F.incoming.wood || 0)), shownM = Math.max(0, M.store.metal - (F.incoming.metal || 0));
+    if (force || FS.piles.n.wood !== shownW){
+      // штабель: каждая доска на складе — одна доска в штабеле, по четыре в слое (до 96)
+      FS.piles.n.wood = shownW; const g = FS.piles.wood; removeAll(g, FS.piles.woodGlb ? 4 : 3);
+      if (FS.piles.woodGlb){ FS.piles.woodGlb.visible = shownW > 0; FS.piles.woodGlb.scale.y = Math.max(0.08, Math.min(1.6, shownW / 40)); }
+      else for (let i = 0; i < Math.min(shownW, 96); i++){ const layer = Math.floor(i / 4), side = i % 4; const m = wood(1.4, 0.1, 0.19, layer % 2 ? PAL.woodLight : PAL.wood, [0, 0.24 + layer * 0.105, -0.3 + side * 0.2], [0, (layer % 3 - 1) * 0.03, 0]); g.add(m); }
+    }
+    if (force || FS.piles.n.metal !== shownM){
+      FS.piles.n.metal = shownM; const g = FS.piles.metal; removeAll(g, 1);
+      for (let i = 0; i < Math.min(shownM, 42); i++){ const m = Models.make('res_metal'); m.scale.setScalar(0.75); m.position.set(((i % 3) - 1) * 0.36, FS.piles.metalTop + Math.floor(i / 6) * 0.16, ((Math.floor(i / 3) % 2) - 0.5) * 0.4); m.rotation.y = i * 1.3; g.add(m); }
+    }
+    for (const id in FS.sites){
+      const st = FS.sites[id], B = BUILDS[id], s = L.sites[id], built = M.built[id] && !(F.pending && F.pending[id]);
+      const paid = M.paid[id] || {}, locked = B.needs && !M.built[B.needs];
+      const key = (built ? 'B' : 'S') + JSON.stringify(paid) + (locked ? 'L' : '') + JSON.stringify(F.incomingSite[id] || {});
+      if (!force && st.key === key) continue; st.key = key;
+      removeAll(st.lay, 0);
+      st.frame.visible = !built; st.zone.visible = !built && !locked;
+      if (built){
+        if (!st.model){
+          if (id === 'rack'){ st.model = new THREE.Group(); st.model.add(wood(0.08, 1.3, 0.08, PAL.rack, [-0.35, 0.65, 0])); st.model.add(wood(0.08, 1.3, 0.08, PAL.rack, [0.35, 0.65, 0])); st.model.add(wood(0.8, 0.08, 0.08, PAL.rack, [0, 1.25, 0])); st.model.add(wood(0.8, 0.08, 0.5, PAL.woodDark, [0, 0.3, 0])); }
+          else {
+            const gb = Models.make('garden_bed');
+            if (gb.userData.glb){ st.model = new THREE.Group(); fitRect(gb, s.w, s.h); st.model.add(gb); } else st.model = bedFrame(s.w, s.h, true, PAL.wood);
+            FS.beds.push({ id, crops: makeCrops(st.model, s.w, s.h, gb.userData.glb ? 0.42 : 0.22) });
+          }
+          st.g.add(st.model); st.popAt = force ? -9 : vt; if (!force && typeof Game !== 'undefined') Game.fx('buildPop', 0.45, id);
+        }
+      } else {
+        const inc = F.incomingSite[id] || {};
+        const nW = Math.max(0, (paid.wood || 0) - (inc.wood || 0)), nM = Math.max(0, (paid.metal || 0) - (inc.metal || 0));
+        // внесённые доски лежат вдоль бортика будущей постройки
+        for (let i = 0; i < nW; i++){ const m = wood(Math.min(1.2, s.w * 0.8), 0.09, 0.2, PAL.wood, [0, 0.06 + Math.floor(i / 4) * 0.1, -s.h / 2 + 0.35 + (i % 4) * 0.28]); st.lay.add(m); }
+        for (let i = 0; i < nM; i++){ const m = Models.make('res_metal'); m.scale.setScalar(0.7); m.position.set(-s.w / 4 + (i % 2) * s.w / 2, 0.02, s.h / 2 - 0.4 - Math.floor(i / 2) * 0.4); st.lay.add(m); }
+      }
+    }
+    const hungKey = JSON.stringify(M.kits);
+    if (force || FS.hungKey !== hungKey){
+      FS.hungKey = hungKey; for (const k in FS.hung){ FS.bench.remove(FS.hung[k]); disposeObj(FS.hung[k]); } FS.hung = {};
+      if (M.kits.sawyer){ const d = Models.make('item_disc'); d.scale.setScalar(1.5); d.rotation.z = Math.PI / 2; d.position.set(-0.4, 1.9, 0.45); FS.bench.add(d); FS.hung.disc = d; }
+      if (M.kits.collector){ const c = Models.make('item_coil'); c.position.set(-0.36, 1.45, -0.35); c.rotation.z = Math.PI / 2; FS.bench.add(c); FS.hung.coil = c; }
+      FS.benchLamp.material.color.setHex(M.kits.collector ? 0xfff1a8 : 0x6a6a6a); FS.benchLamp.material.emissive.setHex(M.kits.collector ? 0xffd36b : 0); FS.benchLamp.material.emissiveIntensity = M.kits.collector ? 1.3 : 0;
+    }
+    FS.hero.userData.parts && (FS.hero.userData.parts.rack.visible = !!M.built.rack);
+  }
+  // ростки рядами вдоль грядки; растут к созреванию, спелые желтеют
+  function makeCrops(g, w, h, top){
+    const crops = [];
+    for (let r = 0; r < 2; r++) for (let i = 0; i < Math.max(3, Math.floor(h / 0.7)); i++){
+      const c = new THREE.Group(); c.add(Models.mesh(Models.sph(0.2, 7), PAL.crop, [0, 0.12, 0], null)); c.add(Models.mesh(Models.sph(0.14, 7), PAL.crop, [0.12, 0.2, 0.06]));
+      c.position.set((r - 0.5) * w * 0.45, top || 0.22, -h / 2 + 0.45 + i * 0.7); c.scale.setScalar(0.3); g.add(c); crops.push(c);
+    }
+    return crops;
+  }
+  function syncFarm(F, M, vt, dt, now){
+    syncFarmStatic(F, M, vt, false);
+    const h = F.hero; shadowN = 0;
+    FS.hero.position.set(h.x, 0, -h.y);
+    S.heroYaw = angLerp(S.heroYaw, h.face, 1 - Math.exp(-dt * 16)); FS.hero.rotation.y = S.heroYaw;
+    const v = Math.hypot(h.vx, h.vy), sp = v / (F.speed || CFG.HERO_SPEED); S.walkPh = (S.walkPh || 0) + dt * v * RCFG.STEP_RAD;
+    if (!Models.heroPose(FS.hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: null, t: vt })) Models.pose(FS.hero, sp > 0.05 ? 'walk' : 'idle', S.walkPh, Math.min(1, sp));
+    addShadow(h.x, h.y, 0.95);
+    const order = ['bed1', 'bed2'];
+    for (const b of FS.beds){
+      const c = M.crops[order.indexOf(b.id)], k = c ? Math.max(0, Math.min(1, 1 - (c.readyAt - now) / CFG.CROP_MS)) : 0, full = k >= 1;
+      for (const cr of b.crops){ cr.scale.setScalar(0.3 + 0.75 * k + (full ? Math.sin(vt * 4 + cr.position.z) * 0.05 : 0)); for (const m of cr.children) m.material.color.setHex(full ? PAL.cropRipe : PAL.crop); }
+    }
+    for (const id in FS.sites){ const st = FS.sites[id]; if (st.model){ const u = (vt - st.popAt) / 0.45; st.model.scale.setScalar(u >= 1 ? 1 : Math.max(0.01, easeBack(Math.max(0, u)))); } }
+    const gd = Math.hypot(h.x - F.layout.gate.x, h.y - F.layout.gate.y), go = gd < 4.5 ? 1 : 0;
+    FS.gate.open += (go - FS.gate.open) * 0.12; FS.gate.leaf.rotation.y = FS.gate.open * 1.3; FS.gate.leaf2.rotation.y = -FS.gate.open * 1.3;
+    addShadow(F.layout.truck.x, F.layout.truck.y, 2.6, 4.2);
+    flushShadows();
+    follow(h.x, h.y, h.vx, h.vy, dt, F.layout, RCFG.VIEW_W_FARM);
+    applyCamera(vt);
+    const pitch = RCFG.PITCH * Math.PI / 180;
+    for (const W of FS.fades){
+      const w = W.w, hide = h.x > w.x - 1 && h.x < w.x + w.w + 1 && h.y > w.y + w.h * 0.3 && h.y - (w.y + w.h) < W.h / Math.tan(pitch) + 1;
+      W.fade += ((hide ? RCFG.FADE_OPACITY : 1) - W.fade) * 0.25; for (const m of W.mats){ m.opacity = W.fade; m.depthWrite = W.fade > 0.95; }
+    }
+  }
+  function easeBack(u){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); }
+  function farmPoint(name){ return FS[name]; }
+
+  return { init, resize, warmup, reloadModels, snapCamera, buildRaid, syncRaid, onRaidEvent, buildFarm, syncFarm, project, render, size, shake, setReducedMotion, setRack,
+    get camera(){ return camera; }, get scene(){ return scene; }, get renderer(){ return renderer; }, S, FS, take, give };
+})();
