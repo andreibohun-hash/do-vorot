@@ -212,9 +212,14 @@ h2+p{margin-top:5px}
 .cost span{display:inline-flex;align-items:center;gap:6px;background:#0b1c21a6;padding:6px 7px;border-radius:9px;font-size:12px;line-height:1.16;font-variant-numeric:tabular-nums}
 .cost span:not(.red){color:var(--ice)}
 .health,.record{display:grid;grid-template-columns:repeat(4,1fr);background:#0b2025a8;border:1px solid var(--line);border-radius:15px;padding:13px 2px}
-.health>div,.record>div{text-align:center;border-right:1px solid var(--line);line-height:1.15}
-.health>div:last-child,.record>div:last-child{border:0}
-.health small,.record small{display:block;color:#b9cbbf;font-size:11px;margin-top:4px}
+.health>div{text-align:center;border-right:1px solid var(--line);line-height:1.15}
+.health>div:last-child{border:0}
+.health small{display:block;color:#b9cbbf;font-size:11px;margin-top:4px}
+.record{grid-template-columns:1fr 1fr;padding:0}
+.record>div{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:7px 10px}
+.record>div:nth-child(odd){border-right:1px solid var(--line)}
+.record>div:nth-child(-n+2){border-bottom:1px solid var(--line);color:var(--ice)}
+.record small{font-size:12px;line-height:1.15;text-wrap:balance;color:#c7dad2}
 .health b,.record strong{font-weight:1000;font-size:17px;vertical-align:middle}
 .health .icon{margin-right:4px}
 .health .hp{--bar:var(--warn)}.health .energy{--bar:var(--ice)}
@@ -265,7 +270,8 @@ blockquote strong{display:block;font-weight:1000;letter-spacing:.3px;font-size:1
   .btn.short{padding:7px 5px}.btn.short .icon{width:15px}
   .unit{padding:11px;gap:8px}.tile{width:32px;height:32px}.tile .icon{width:20px}
   .unit .topline{gap:8px}h2{font-size:15px}p,.setting p{font-size:13px}
-  .health small,.record small{font-size:10px}.health b{font-size:15px}
+  .health small{font-size:10px}.health b{font-size:15px}
+  .record>div{padding-inline:7px}.record small{font-size:11px}
   .health .icon{margin-right:3px}
   .tiles .btn{font-size:14px}
   .legend{font-size:11px}.map .content>p{font-size:12px}

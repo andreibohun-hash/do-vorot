@@ -178,11 +178,14 @@ function loot(r){
   const arms=(a.weapons||[]).map(o=>weaponCard(r,o,'loot')).join('');
   const canTake=main.some(([id])=>id==='ammo'?r.ammo<CFG.melee.maxAmmo:n<max);
   const spare=arms&&!r.arms[1];
-  const title=arms&&!spare||main.length&&n>=max?'Взять что влезет':'Взять всё';
+  const space=main.reduce((sum,[id,q])=>sum+(id==='ammo'?0:q),0);
+  const fits=n+space<=max&&r.ammo+(a.goods.ammo||0)<=CFG.melee.maxAmmo&&
+    (a.weapons?.length||0)<=r.arms.filter(arm=>!arm).length;
   const quiet=a.quiet&&a.extra&&a.goods[a.extra]?'<div class="quiet">'+I('eyeOff',18)+'За тишину · '+item[a.extra].name.toLowerCase()+' +1</div>':'';
   return body('loot','Обыск · время остановлено',a.name,taken+quiet+(n===max&&main.some(([k])=>k!=='ammo')?row('bag','Освободить место','pack'):'')+
     (arms||items?arms+items:para('Здесь больше ничего нет.'))+story,
-    button('bag',n+'/'+max,'pack','mini')+(canTake||spare?action('take',title,'plus'):action('close','Дальше','next')),'close');
+    button('bag',n+'/'+max,'pack','mini')+(canTake||spare?
+      fits?action('takeGo','Взять и идти','next'):action('take','Взять что влезет','plus'):action('close','Дальше','next')),'close');
 }
 function home(r){
   const log=r.returned,doc=r.flags.doctor;
@@ -233,7 +236,17 @@ function supplies(r,G){
 const feature=(key,on,label,t)=>'<button data-do="'+(key==='new'?'chooseHard':'toggle')+'" class="setting" data-id="'+key+'" role="switch" aria-checked="'+!!on+'"><div><h2>'+label+'</h2><p>'+t+'</p></div><i class="switch"></i></button>';
 function record(r){
   const n=r.stats;
-  return '<div class="record">'+[[n.quiet,'Тихо'],[n.kills,'Побед'],[n.search,'Обысков'],[n.pairs,'Пар подряд']].map(([value,label])=>'<div><strong>'+value+'</strong><small>'+label+'</small></div>').join('')+'</div>';
+  const rows=[[n.evaded,'Ушёл от погони'],[n.finds,'Находки за тишину'],[n.search,'Обыски'],[n.kills,'Победы в бою']];
+  return '<div class="record">'+rows.map(([value,label])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>';
+}
+function escapeResult(r,title){
+  const via=r.tram?.via,won=r.phase==='won';
+  const result=won?(via==='booth'?unit('radio','Гудок по рации','Стая пошла к дальнему концу путей. Попробуй вызвать вагон прямо у перрона.'):
+    unit('tram','Гудок у перрона','Теперь попробуй вызвать вагон по рации. Её можно найти в кассе.')):
+    unit('eyeOff','Ещё один путь',via==='booth'?'Пережди гудок за кассой. К вагону можно идти, когда путь свободен.':
+      'Остановись за кассой в режиме «Тихо». Обыщи её без спешки и снова затаись.');
+  return body(r.phase,'Конечная · Пробная смена',title,result+record(r),
+    row('escapeDrill','Ещё раз','play')+action('rejoin','К моей смене','home'),'');
 }
 function details(r,G,k){
   const s=r.settings,g=C.goal(r),d=C.day(r),clock='День '+d+' · '+time(r.clock),h=r.hero;
@@ -250,7 +263,7 @@ function details(r,G,k){
       (r.flags.radio&&r.survivors.teacher.state==='wait'&&!r.tram?unit('person','Человек в школе','За банку консервов Лев отключит сирену у путей. Придёт вдвое меньше ходоков.',row('mark','Отметить школу','pin','teacher')):'')+
       (r.journal.length?subtitle('Записи')+r.journal.map(m=>message(time(m.time)+' · '+m.title,m.body)).join(''):para('Записки из домов и разговоры по рации появятся здесь.'))+
       subtitle('За смену')+record(r)+
-      para('Стаи на шум · '+r.stats.swarms+'. Ушёл от погони · '+r.stats.evaded+'. Найдено за тишину · '+r.stats.finds+'.')+
+      para('Стаи на шум · '+r.stats.swarms+'. Тихие добивания · '+r.stats.quiet+'. Двойные добивания · '+r.stats.pairs+'.')+
       para('Пройдено '+Math.round(r.stats.meters)+' м · Осмотрено зданий '+Object.keys(r.visited).length+' из 9.')+
       para('Возвращений без тревоги '+(r.stats.undetected||0)+'. Если тебя не заметят за всю вылазку к новой находке, дома получишь банку.'),row('back','Назад','back'));
     case 'hush':return body(k,'Конечная · Пробная смена','За кассой',
@@ -320,6 +333,7 @@ function details(r,G,k){
       feature('new',G.newHard,'Одна жизнь','После гибели нельзя будет вернуться за сумкой.'),row('back','Отмена','back')+action('start','Начать','next'));
     case 'dead':{
       const why={claw:'Стая настигла Фила',miss:'Не удалось вырваться',bleed:'Фил потерял много крови',hunger:'Закончились силы'};
+      if(G.escapeDrill)return escapeResult(r,why[r.why]||'Фил упал');
       const lost=r.loot.find(a=>a.id===r.lastBag);
       return body(k,clock,why[r.why]||'Фил упал',record(r)+
         (s.hard?unit('time','Одна жизнь','Смена окончена. Попробуй другой путь.'):unit('home','Ворота рядом','Ты очнёшься у ворот. В домах всё останется как было.'))+
@@ -327,6 +341,7 @@ function details(r,G,k){
         s.hard?action('new','Ещё смена','play'):action('retry','Очнуться у ворот','home'),'');
     }
     case 'won':{
+      if(G.escapeDrill)return escapeResult(r,'Вагон тронулся');
       const rescued=['Фил',...(r.flags.doctor?['Марта']:[]),...(r.flags.teacher?['Лев']:[])];
       return body(k,'Северная линия · '+time(r.clock),'Вагон тронулся',unit('tram','Следующая — за городом',r.flags.teacher?'По рации слышен Лев. «На этот раз все успели».':'Огни домов остаются за спиной. Где-то у школы ещё горит свет.','','mission')+
         subtitle('Спаслись')+para(rescued.join(' · '))+record(r)+para('Дней в районе '+d+' · Записок найдено '+r.notes.length+' из 6.')+

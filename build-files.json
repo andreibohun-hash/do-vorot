@@ -534,8 +534,8 @@
     },
     {
       "file": "index.html",
-      "bytes": 2810,
-      "sha256": "bb2b4555a8d76d4cad2656410fc27aa197a0e184ebd30dce782b575eaf4f01d6"
+      "bytes": 2813,
+      "sha256": "deab541860fa508eb029a13adb1eea84611a6d49f439ec370e145dbc9801a34b"
     },
     {
       "file": "src/app.js",
@@ -694,8 +694,8 @@
     },
     {
       "file": "src/shift/main.js",
-      "bytes": 30385,
-      "sha256": "e52c036a73ed1339ed8d59d9382774b1b9cb69e4e811bced0a7f348aceb2b57d"
+      "bytes": 30790,
+      "sha256": "c8b9c262a0fa0377eb8c36615d431d53563e8a4c3826d1e31b0f99eefd83c040"
     },
     {
       "file": "src/shift/people.js",
@@ -709,13 +709,13 @@
     },
     {
       "file": "src/shift/sheets.js",
-      "bytes": 36673,
-      "sha256": "2a5d87ccb17e2dc65d9b38425f1dc4c3389362a8bd1adb7f265cab4871f366ad"
+      "bytes": 38060,
+      "sha256": "4e0e4afefdc11d9cb74becb3406108c5866702b9906c0727d01a67e108820374"
     },
     {
       "file": "src/shift/shift.css",
-      "bytes": 32409,
-      "sha256": "960d3cd304365380c4e4bcdc6cbac6c7ba0f3029a1e5e0c1a675fe5b61abd3ec"
+      "bytes": 32798,
+      "sha256": "233210fa24fc0702107fa2f4c338b6fa5fbefec2a3ed88bb4503a8a50fbbc2eb"
     },
     {
       "file": "src/shift/stage.js",

@@ -4,7 +4,7 @@
 const C=Shift,{CFG,clamp,dist}=C,$=id=>document.getElementById(id);
 const slot='do-vorot.v6',practiceSlot=slot+'.practice',frame=$('frame'),params=new URLSearchParams(location.search);
 const G={panel:'',revision:0,back:[],arm:false,joy:null,bot:null,speed:1,invincible:false,debug:false,
-  ready:false,preview:false,waiting:false,practice:false,log:[],outro:0};
+  ready:false,preview:false,waiting:false,practice:false,escapeDrill:false,log:[],outro:0};
 let r=C.create(),scene,ui,seen=0,saveAt=0,last=0,carry=0,sndAt=0,blocked=false;
 let latest=0;
 const keys=new Set();
@@ -57,7 +57,7 @@ function resume(){
 }
 function reset(state,preview=false){
   stop();r=state;G.preview=preview;G.practice=false;G.bot=null;G.arm=false;G.panel='';G.back=[];G.invincible=false;G.outro=0;
-  G.lesson=null;G.spar=null;
+  G.lesson=null;G.spar=null;G.escapeDrill=false;
   seen=r.event;saveAt=r.real+1;last=performance.now();carry=0;
   Sound.control(r.settings,!document.hidden);scene?.quality(r.settings.low?'low':'full');dirty();
 }
@@ -190,6 +190,12 @@ function choose(id,key,el,x,y){
     case 'bot':bot(G.bot?'':k||'careful');resume();break;
     case 'peek':goto(k);break;
     case 'homePreview':goto('home');break;
+    case 'takeGo':{
+      // Возвращаем время только после явного выбора и фактического опустошения места.
+      const source=r.phase==='loot'&&r.loot.find(l=>l.id===r.browse);
+      if(source&&act({type:'take'})&&!C.contents(source))act({type:'close'});
+      break;
+    }
     case 'strike':case 'shelve':case 'mend':case 'takeArm':case 'switchArm':
     case 'trick':case 'finish':case 'push':case 'use':case 'drop':case 'take':case 'make':case 'store':case 'pack':case 'leave':case 'retry':case 'heal':case 'stay':case 'sleep':
     case 'craft':case 'close':case 'cancel':act({type:id==='craft'?'build':id,id:k||undefined});break;
@@ -295,7 +301,7 @@ function key(e){
   if(e.target.closest('button,a')&&code==='Enter')return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault();
   if(code==='Escape'||code==='KeyP'){
-    if(['training','spar','sparResult','medic'].includes(G.panel))rejoin();
+    if(['training','spar','sparResult','medic','hush'].includes(G.panel))rejoin();
     else if(G.panel)back();
     else if(r.phase==='loot')act({type:'close'});
     else if(G.arm)G.arm=false;
@@ -510,7 +516,7 @@ function goto(name,seed=CFG.seed,routine=0){
     for(const [x,y] of [[34,81],[46,85],[47,78],[42.6,76.8],[36,78.1]])C.spawn(r,'walker',x,y,-1.45);
     C.act(r,{type:'mark',id:stop.id});
     for(let i=0;i<23;i++)C.tick(r);
-    enter('hush',true);
+    G.escapeDrill=true;enter('hush',true);
   }
   if(name==='hungry'){packed();h.food=13;h.water=21;}
   if(name==='arms'){
