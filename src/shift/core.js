@@ -1,0 +1,395 @@
+/* ЯДРО */
+// «До ворот. Ночная смена». Метры, ось Y на север. Отсчёт времени останавливается вместе с миром.
+const Shift = (() => {
+'use strict';
+const CFG = {
+  V:5, DT:1/60, W:84, H:96, RAD:.34, SAFE:5.7, USE:2.05,
+  sneak:2.25, walk:3.85, run:6.25, acceleration:14, tired:7, maxStamina:100,
+  pace:{sneak:.76,walk:1.04,run:1.46}, sound:{sneak:1.05,walk:4.7,run:10.8},
+  glass:13, mat:.48, door:.55, vault:1.04, push:18, pushCD:1.5, throwRange:15,
+  takeTime:2.4, rushTime:.7, jarEcho:1.35, searchTime:5.5, followTime:4.8, forget:11,
+  grab:2.28, crowd:4.15, struggle:1.12, chain:3.36, breath:14, combo:22, miss:11, grace:1.4,
+  cue:{intro:.47,first:3.5,window:2.15,next:1.9,relax:1.65,blink:.18,hit:.31,finish:1.03,miss:.72,link:.55},
+  startHour:17.2, hour:78, hungry:525, thirsty:380, bleed:18, recover:12, tramTime:28,
+  maxCarry:8, gate:{x:42,y:6.6,id:'home',name:'Убежище'}, stop:{x:42,y:86.6,id:'tram',name:'Конечная'},
+  map:{x:6,y:7}, barricade:4, flashT:3, seed:7471,
+  listenAfter:.86, ear:8.4, expertEar:11, quickVault:.55, freeShove:3.2, jarMin:1.6, jarRadius:13.6,
+  focusRange:2.35, focusSeconds:3.3, aimSpeed:.32
+};
+const TAU=Math.PI*2;
+const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+const wrap=a=>a-TAU*Math.floor((a+Math.PI)/TAU);
+function rand(r){
+  let n=r.rng=(r.rng+0x6d2b79f5)>>>0;
+  n=Math.imul(n^n>>>15,n|1); n^=n+Math.imul(n^n>>>7,n|61);
+  return ((n^n>>>14)>>>0)/4294967296;
+}
+const point=(x,y)=>({x,y});
+function emit(r,type,data={}){
+  r.events.push({...data,type,t:r.t,at:r.real,num:++r.event});
+  if(r.events.length>96) r.events.splice(0,32);
+}
+const family={
+  walker:{name:'Ходок',v:2.28,vision:9.4,ear:1.03,damage:14,turn:2.4},
+  runner:{name:'Бегун',v:4.55,vision:10.5,ear:1.1,damage:12,turn:4},
+  screamer:{name:'Крикун',v:1.86,vision:12,ear:1.25,damage:11,turn:2.8},
+  loader:{name:'Громила',v:1.8,vision:8,ear:.94,damage:24,turn:2.1}
+};
+// Центры дверей совпадают с узлами навигационной сетки. Второй вход в каждый дом — окно.
+const rooms=[
+  ['shop','Продукты',35,20,14,11,0x337265,-1],
+  ['cafe','Закусочная',7,19,16,11,0xb45336,1],
+  ['garage','Автосервис',61,19,14,12,0x436681,-1],
+  ['clinic','Аптека',7,43,16,12,0x267d75,1],
+  ['post','Почта',35,43,14,12,0x426893,-1],
+  ['laundry','Прачечная',60,43,16,12,0x986252,-1],
+  ['school','Школа',6,68,18,13,0x94613c,1],
+  ['flat','Квартира 7',35,68,14,12,0x97633d,1],
+  ['power','Подстанция',61,68,14,12,0xa98132,-1]
+].map(([id,name,x,y,w,h,tint,side])=>({id,name,x,y,w,h,tint,side,cx:x+w/2,cy:y+h/2,
+  door:{id,x:x+w/2,y},win:{id,x:side===1?x+w:x,y:y+h/2}}));
+const roomBy=Object.fromEntries(rooms.map(h=>[h.id,h]));
+const inside=(a,w)=>a.x>w.x&&a.x<w.x+w.w&&a.y>w.y&&a.y<w.y+w.h;
+const room=a=>rooms.find(w=>inside(a,w));
+const barriers=[], slots=[], props=[];
+function block(x,y,w,h,kind,owner='',low=false){
+  const b={x:x-w/2,y:y-h/2,w,h,kind,owner,low,x0:x,y0:y};barriers.push(b);return b;
+}
+function prop(x,y,w,h,kind,owner='',low=false,rot=0){
+  const b=block(x,y,w,h,kind,owner,low);b.rot=rot;props.push(b);return b;
+}
+for(const a of rooms){
+  const {id,x,y,w,h,cx,cy,win,side}=a, gap=2.54;
+  const half=(w-gap)*.5,vertical=(h-gap)*.5;
+  for(const s of [-1,1]){
+    block(cx+s*(half+gap)*.5,y,half,.28,'wall',id);
+    block(win.x,cy+s*(vertical+gap)*.5,.28,vertical,'wall',id);
+  }
+  block(cx,y+h,w+.26,.28,'wall',id);
+  block(cx-w*.5*side,cy,.28,h,'wall',id);
+  block(win.x,win.y,.26,gap,'window',id,true);
+  slots.push(block(cx,y,gap,.26,'door',id));
+  // Мебель оставляет проход от каждого окна к обеим сторонам комнаты.
+  prop(cx-side*3,cy+.25,2.1,1.08,id==='flat'||id==='clinic'?'bed':'shelf',id,true);
+  prop(cx+side*2.7,y+2.6,2.4,1.12,id==='cafe'?'table':'counter',id,true);
+  prop(cx-side*(w/2-1),y+h-2,1.05,2,'bookcase',id);
+  prop(cx+side*2.5,y+h-.72,2.94,1.12,id==='garage'||id==='power'?'tools':'bench',id,true);
+}
+// Насыпь на севере, гараж убежища на юге. Ограждения образуют переулки, но не закрывают квартал.
+for(const v of [[42,3,11.8,.4],[36.2,4.6,.38,3.2],[47.8,4.6,.38,3.2],[37.7,6.2,3.45,.42],[46.3,6.2,3.45,.42]])prop(...v,'baseWall');
+prop(42,91,3.15,6.9,'tram');
+for(const v of [[22,9,16,.33],[63,9,15,.33],[10,12,.35,6],[72,12,.35,6],[32.5,26,.28,8],
+ [51.5,27,.28,7],[8.5,32,12,.34],[68.5,33.3,9,.34],[26.5,45,.28,7],[56.5,49,.28,10],
+ [37,57,9,.33],[70,57,12,.33],[14,63,12,.36],[26,77,.36,9],[58,72,.36,8],
+ [10,83,14,.32],[72,82,12,.32],[32,86,8,.35],[52,86,8,.35]])prop(...v,'fence');
+const cars=[
+ [36.8,14.4,0],[50,17.1,.09],[23,14.7,-.06],[62.5,14.65,-.08],[29,24,1.57],
+ [27,35.9,.05,'ambulance'],[43,36.5,-.05],[54.1,31.7,1.57],[71.7,38.6,.03],
+ [29.2,53.8,1.57],[46,61.1,.12],[19,58.4,.05],[56,64,1.57],
+ [63.5,59.7,-.05],[3.3,65,1.57],[31,74,1.57],[55,79.7,1.57],[14.5,87,-.08],[63.7,86.6,.13]];
+for(const [x,y,a,type] of cars) prop(x,y,a===1.57?2.16:type?5.3:4.52,a===1.57?4.7:2.18,type||'car','',false,a);
+for(const [x,y,w,h,type] of [
+ [31,13,1.5,2.8],[48.5,10,1.1,2],[36,19,1.15,.85],[46.5,19,1.5,.75,'benchPark'],[33,34,2,1.4],
+ [19,34.4,1.3,2],[4,23.5,1.5,2],[25,28.6,1.3,2],[59.4,27.5,1.65,1.85],
+ [38.5,41,2.6,.85,'benchPark'],[22,41,1.1,1.45],[6,39.7,2.9,1.4],[32.3,47,1.4,2],
+ [50.8,48,1.55,2],[74,41,1.8,1.3],[32.5,61,1.2,2.15],[50,62,2,1.4],
+ [50.3,77,1.5,1.8],[9,66,2,.8,'benchPark'],[66,66,1.3,1.4],[55,86,.95,1.6],[38.6,85,1.75,1.2]
+])prop(x,y,w,h,type||'bin','',type==='benchPark');
+const shadows=[[32.9,10,2],[47.5,13,1.55],[33,20,1.3],[51,22,1.4],[31,31,2],[48.3,32.4,1.8],[22,31.7,1.8],[10,37,2],[30,40.5,2.1],[54,41,2.15],[24.6,49,1.35],[13.2,41,1.6],[30,58,1.65],[42,56.9,1.4],[58,54,1.7],[73,58.9,1.6],[54,67,2],[31,66,1.95],[26,68,1.7],[35,66,1.5],[21,82.4,1.4],[38,83.5,1.5],[51,82.3,2],[72,83.6,1.6]];
+const shards=[[39.1,16.9,1.45],[49.9,24,1.2],[24.2,35.4,1.35],[34,37,1.5],[52.6,28,1.3],[25,44,1.6],[45,45.2,1.45],[15,56.6,1.5],[64.2,39,1.7],[70,62,1.62],[16,65.1,1.25],[42,65.5,1.7],[65.1,78,1.3],[37,88,1.7]];
+function field(a,marks){ return marks.findIndex(([x,y,d])=>(a.x-x)**2+(a.y-y)**2<d*d); }
+const map={rooms,roomBy,barriers,slots,props,cars,shadows,shards};
+// Статическая сетка для проверок видимости, препятствий и поиска пути.
+const U=5, cols=1+Math.ceil(CFG.W/U), bins=Array.from({length:cols*(2+Math.ceil(CFG.H/U))},()=>[]);
+for(const b of barriers)for(let y=Math.floor(b.y/U);y<=Math.floor((b.y+b.h)/U);y++)
+  for(let x=Math.floor(b.x/U);x<=Math.floor((b.x+b.w)/U);x++)bins[x+y*cols].push(b);
+function closed(r,b,pass){return b.kind!=='door'||(!pass&&!r.doors[b.owner].open);}
+function near(x,y,rad){return bins[Math.floor(x/U)+cols*Math.floor(y/U)]||[];}
+function free(r,x,y,pad=CFG.RAD,pass=false){
+  if(x<pad+.3||y<pad+.3||x>CFG.W-pad-.3||y>CFG.H-pad-.3)return false;
+  for(let j=Math.floor((y-pad)/U);j<=Math.floor((y+pad)/U);j++)
+    for(let i=Math.floor((x-pad)/U);i<=Math.floor((x+pad)/U);i++)
+      for(const b of bins[j*cols+i]){
+        if(x>b.x-pad&&x<b.x+b.w+pad&&y>b.y-pad&&y<b.y+b.h+pad&&closed(r,b,pass))return false;
+      }
+  return true;
+}
+function intersects(a,z,b,pad=0){
+  let x=b.x-pad,X=b.x+b.w+pad,y=b.y-pad,Y=b.y+b.h+pad;
+  if((a.x<=x&&z.x<=x)||(a.x>=X&&z.x>=X)||(a.y<=y&&z.y<=y)||(a.y>=Y&&z.y>=Y))return false;
+  const dx=z.x-a.x,dy=z.y-a.y;
+  if(!dx||!dy)return true;
+  const u=(x-a.x)/dx,U=(X-a.x)/dx,v=(y-a.y)/dy,V=(Y-a.y)/dy;
+  return Math.max(Math.min(u,U),Math.min(v,V),0)<=Math.min(Math.max(u,U),Math.max(v,V),1);
+}
+function trace(r,a,z,pad=0,pass=false,sight=false){
+  const j0=Math.max(0,Math.floor((Math.min(a.y,z.y)-pad)/U)),j1=Math.floor((Math.max(a.y,z.y)+pad)/U);
+  const x0=Math.max(0,Math.floor((Math.min(a.x,z.x)-pad)/U)),x1=Math.floor((Math.max(a.x,z.x)+pad)/U);
+  for(let j=j0;j<=j1;j++)for(let i=x0;i<=x1;i++)for(const b of bins[j*cols+i]||[])
+    if(!(sight&&b.low)&&closed(r,b,pass)&&intersects(a,z,b,pad))return b;
+  return null;
+}
+const see=(r,a,b)=>!trace(r,a,b,0,false,true);
+const clear=(r,a,b,rad=CFG.RAD,pass=false)=>!trace(r,a,b,rad,pass);
+function slide(r,a,dx,dy,pad=CFG.RAD){
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.18)),x=dx/n,y=dy/n;
+  let m=false;
+  for(let i=0;i<n;i++){
+    if(x&&free(r,a.x+x,a.y,pad)){a.x+=x;m=true;}
+    if(y&&free(r,a.x,a.y+y,pad)){a.y+=y;m=true;}
+  }
+  return m;
+}
+// A* по метровой сетке с сокращением углов только по свободной прямой.
+const stride=CFG.W+1, N=stride*(CFG.H+1);
+const heap=[], mark=new Int32Array(N), done=new Int32Array(N), cost=new Float64Array(N), parent=new Int32Array(N);
+let iteration=0;
+function push(q,s){
+  let i=heap.length;
+  while(i>0){const k=(i-1)>>1;if(heap[k].s<=s)break;heap[i]=heap[k];i=k;}
+  heap[i]={q,s};
+}
+function pop(){
+  const q=heap[0].q,t=heap.pop();let i=0;
+  if(heap.length){
+    while(2*i+1<heap.length){
+      let j=2*i+1;
+      if(j+1<heap.length&&heap[j+1].s<heap[j].s)j++;
+      if(heap[j].s>=t.s)break;
+      heap[i]=heap[j];i=j;
+    }
+    heap[i]=t;
+  }
+  return q;
+}
+// Для тихого маршрута край осколков учитывается и на диагоналях, и при сокращении углов.
+function across(a,b,zones){
+  if(!zones)return false;
+  for(const [x,y,d] of zones){
+    if(x+d<Math.min(a.x,b.x)||x-d>Math.max(a.x,b.x)||y+d<Math.min(a.y,b.y)||y-d>Math.max(a.y,b.y))continue;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1));
+    if((a.x+dx*t-x)**2+(a.y+dy*t-y)**2<d*d)return true;
+  }
+  return false;
+}
+function route(r,a,b,pad=CFG.RAD,pass=false,zones=null){
+  if(!free(r,b.x,b.y,pad,pass))return [];
+  const can=(u,v)=>clear(r,u,v,pad,pass)&&!across(u,v,zones);
+  if(can(a,b))return [point(b.x,b.y)];
+  if(!pass){
+    for(const obj of [a,b]){const k=room(obj);if(k&&!r.doors[k.id].open&&!inside(obj===a?b:a,k))return [];}
+  }
+  iteration++;heap.length=0;
+  const start=point(Math.round(a.x),Math.round(a.y)),end=point(Math.round(b.x),Math.round(b.y));
+  for(let y=start.y-1;y<=start.y+1;y++)for(let x=start.x-1;x<=start.x+1;x++){
+    if(!free(r,x,y,pad,pass)||!can(a,{x,y}))continue;
+    const q=x+y*stride;mark[q]=iteration;cost[q]=Math.hypot(x-a.x,y-a.y);parent[q]=-1;
+    push(q,cost[q]+Math.hypot(b.x-x,b.y-y));
+  }
+  while(heap.length){
+    const q=pop();if(done[q]===iteration)continue;
+    done[q]=iteration;
+    const x=q%stride,y=(q/stride)|0,m={x,y};
+    if(Math.abs(x-end.x)<=1&&Math.abs(y-end.y)<=1&&can(m,b)){
+      const path=[point(b.x,b.y)];let n=q;
+      while(n!==-1){
+        const prev=parent[n],p=prev===-1?a:point(prev%stride,Math.floor(prev/stride));
+        if(!can(p,path[path.length-1]))path.push(point(n%stride,Math.floor(n/stride)));
+        n=prev;
+      }
+      return path.reverse();
+    }
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+      const u=x+i,v=y+j,n=u+v*stride;
+      if(!(i||j)||done[n]===iteration)continue;
+      const d=cost[q]+(i&&j?Math.SQRT2:1);
+      if(mark[n]===iteration&&cost[n]<=d)continue;
+      if(!free(r,u,v,pad,pass)||!can(m,{x:u,y:v}))continue;
+      mark[n]=iteration;parent[n]=q;cost[n]=d;
+      const X=Math.abs(b.x-u),Y=Math.abs(b.y-v);
+      push(n,d+Math.max(X,Y)+.4142*Math.min(X,Y));
+    }
+  }
+  return [];
+}
+
+// Пригодившиеся в вылазке предметы. Сюжетные находки всегда помещаются на пояс.
+const item={
+  battery:{name:'Аккумулятор',key:true,desc:'Питание для рации в убежище.'},
+  kit:{name:'Сумка врача',key:true,desc:'Красный крест на ремне. Марта ждёт в аптеке.'},
+  fuse:{name:'Плавкая вставка',key:true,desc:'Вернёт ток на трамвайную линию.'},
+  key:{name:'Ключ от кабины',key:true,desc:'Открывает последний вагон.'},
+  water:{name:'Вода',desc:'Утоляет жажду на 48 ед.',use:true},
+  ration:{name:'Консервы',desc:'Сытность +42, здоровье +5.',use:true},
+  band:{name:'Бинт',desc:'Останавливает кровь, здоровье +24.',use:true},
+  jar:{name:'Пустая банка',desc:'Брось подальше, чтобы отвлечь ходоков.'},
+  rag:{name:'Ткань',desc:'Можно сделать бинт или сшить сумку.'},
+  parts:{name:'Детали',desc:'Для улучшений в убежище.'},
+  plank:{name:'Доска',desc:'Можно укрепить закрытую дверь изнутри.'},
+  pills:{name:'Лекарства',desc:'Здоровье +45, снимают хромоту.',use:true},
+  coffee:{name:'Кофе',desc:'Возвращает выносливость и бодрит на час.',use:true}
+};
+const notes={
+  diary:['В клеточку','Вчера учитель обещал забрать класс. Машина пришла без него. Если есть еда, проверьте школу.'],
+  stub:['Билет № 014','Папа, я оставила ключ от кабины в нашей квартире. Седьмая, напротив путей. Не жди меня на кольце.'],
+  order:['Накладная','Подстанция встала. Вставки отдал Витьке в автосервис. Одну оставил в ячейке на почте.'],
+  photo:['Фото на память','На обороте детским почерком выведено «свет в окнах значит дома». В кадре — этот же двор, ещё без заборов.'],
+  chart:['История болезни','Больше всего помогает тишина. В дождь удаётся переходить улицу почти не прячась. Звук стекла всё равно выдаёт.'],
+  card:['Бумажный журавлик','Из-под крыла тянется нитка. «Если снова поедет трамвай, увидимся у ворот».']
+};
+const lootSites=[
+ ['battery','У кассы',43.2,27.7,{battery:1,water:1},'order'],
+ ['cold','Холодильник',37.1,27.8,{ration:2,water:1}],['crate','Под прилавком',46.45,22.2,{rag:2,jar:1}],
+ ['coffee','Кофейня',18.5,26.9,{coffee:2,ration:1},'diary'],['kitchen','Кухня',10.1,23.1,{water:2,ration:2,jar:1}],
+ ['lobby','Вещевой ящик',26,17.4,{rag:2,jar:1,plank:1}],
+ ['car','У бордюра',35,12.5,{band:1,jar:1}],['loading','Кузов',52.8,18,{parts:2,plank:1}],
+ ['garage','Стол мастера',69,28.5,{fuse:1,parts:2},'photo'],['hose','Подъёмник',62.8,25.9,{parts:2,plank:2}],
+ ['ambulance','Скорая помощь',27,34.1,{kit:1,band:2},'chart'],
+ ['firstaid','Витрина',10,47.1,{pills:2,band:1}],['back','Подсобка',20.5,52.4,{rag:2,band:1}],
+ ['parcel','Ячейка 15',37.3,51.8,{fuse:1,parts:1},'stub'],['mail','Стол у окна',44.3,45.4,{coffee:1,jar:2}],
+ ['linen','Корзина',63,50.5,{rag:3,band:1}],['spout','Синий бак',72.45,52,{water:3,jar:1}],
+ ['alley','Старая коляска',54,23,{water:1,parts:1,rag:1}],
+ ['kiosk','Киоск',28.4,61.1,{coffee:1,water:1,ration:1}],
+ ['locker','Раздевалка',21.6,77.5,{rag:2,band:1},'card'],['canteen','Столовая',9.5,72.1,{ration:2,water:2}],
+ ['key','Письменный стол',39.4,77.6,{key:1,coffee:1},'photo'],['box','Под кроватью',47.3,74.9,{jar:2,rag:1}],
+ ['spares','Склад',63.1,74.8,{parts:2,plank:1}],['depot','Пост дежурного',65.8,88.4,{water:1,band:2}],
+ ['locker2','Чужая сумка',51.6,58.4,{parts:1,rag:2}],['van','Багажник',35,61.6,{jar:2,plank:1}],
+ ['siding','Кабина',29,82.65,{band:1,plank:2,parts:1}]
+];
+const cast=[
+ [42.15,14.4,90],[29,19,75],[56,20,140],[13,16,130],[24.8,22,10],[22,27,178],
+ [61,16,180,'runner'],[64.5,23,85],[70,26,250],[58,29,60],[76,18,45],
+ [35,31.9,170],[43,34.1,180],[47,34.2,115,'runner'],[29.4,39,180],[25,39.6,75],
+ [20.4,37.6,176],[16,39.9,75],[7,42.1,220],[2.5,46,170],[25.5,52,-10,'runner'],
+ [31,45,20],[39,42,120,'screamer'],[45.3,51,250],[50.7,44,55],[59,43,265],
+ [70,40.5,350],[65.1,50.6,120],[74.1,46,160],[79.2,50,160,'runner'],
+ [42,58,25],[28,55.8,120,'loader'],[21.5,60.9,60],[23.6,61.1,100],[8,60,195,'runner'],
+ [40,63.4,235],[44,64.7,70],[45.7,64.9,60],[30.9,68,335],[11.3,66.8,140],
+ [17,69.3,295],[22.7,69,250],[18,82.6,210],[35,75,90],[38.8,71.8,55],
+ [50.5,71,180,'runner'],[53,75.2,140],[51.8,82.9,320],[36.3,83,115,'loader'],
+ [63,55.9,25],[67.7,61.3,180,'runner'],[72,63,110],[62,66.4,165,'screamer'],
+ [69,65.4,135],[71,66.5,180],[70.7,70,65],[72.7,76.4,35,'loader'],[80,73.2,250],
+ [23.8,84.2,30],[29.5,86.2,10],[33.5,89.3,235],[44.2,89.9,90],[49.8,89.2,220],
+ [55.6,85.3,120,'runner'],[67,84.8,160],[75.2,83.5,130]];
+const fixtures={
+  clinic:{id:'marta',x:15.8,y:52,name:'Марта'}, teacher:{id:'teacher',x:14.5,y:77.7,name:'Лев'},
+  power:{id:'switch',x:66.8,y:77.1,name:'Рубильник'}
+};
+function spawn(r,kind,x,y,a,patrol=false){
+  const z={id:++r.uid,kind,x,y,a,ox:x,oy:y,oa:a,pace:1,patrol,phase:rand(r)*TAU,
+    state:'idle',sense:0,seen:-20,heard:-20,facing:a,tx:x,ty:y,next:1+3*rand(r),step:0,
+    turnAt:0,cv:0,alert:0,lost:0,wind:0,attack:0,stun:0,shout:0,hit:-10,down:-1,run:0};
+  r.zombies.push(z);return z;
+}
+function create(seed=CFG.seed,options={}){
+  const r={v:CFG.V,seed:seed>>>0,rng:seed>>>0,uid:0,cycle:options.cycle||1,
+    t:0,real:0,clock:CFG.startHour,events:[],event:0,phase:'play',settings:{slow:false,calm:false,mute:false,vibrate:true,hard:false,...options.settings},
+    hero:{x:42,y:9.3,a:Math.PI/2,vx:0,vy:0,step:0,gait:'sneak',hp:100,energy:100,food:83,water:86,
+      hurt:-5,immune:0,push:-9,threw:-10,bleed:0,coffee:0,foot:0,still:0,noise:0,hidden:false,glass:-1},
+    flags:{},up:{},stored:{},bag:{band:1,jar:2},belt:{},notes:[],journal:[],visited:{},pin:null,approach:'door',unlockAll:false,
+    doors:Object.fromEntries(rooms.map(h=>[h.id,{open:false,hits:0,boards:0,broken:false,at:-10}])),
+    survivors:{marta:{...fixtures.clinic,state:'wait'},teacher:{...fixtures.teacher,state:'wait'}},
+    loot:lootSites.map(([id,name,x,y,goods,note])=>({id,name,x,y,goods:{...goods},note:note||null,open:false})),
+    zombies:[],alarms:[],sound:[],trick:null,task:null,fight:null,browse:null,stats:{quiet:0,kills:0,hits:0,pairs:0,miss:0,loss:0,trips:0,search:0,meters:0,breaks:0,throw:0,undetected:0,alarms:0},
+    nextWave:0,tram:null,weather:'dusk',saveId:0};
+  for(let i=0;i<cast.length;i++){
+    const [x,y,a,k]=cast[i];
+    let px=x,py=y;
+    if(i>0)for(let it=0;it<10;it++){
+      const d=.75+Math.floor(it/4)*1.3;
+      const X=x+(rand(r)*2-1)*d,Y=y+(rand(r)*2-1)*d;
+      if(free(r,X,Y,.41)&&room({x:X,y:Y})===room({x,y})){px=X;py=Y;break;}
+    }
+    if(!free(r,px,py,.4))continue;
+    spawn(r,k||'walker',px,py,i===0?a*Math.PI/180:a*Math.PI/180+rand(r)*.62-.31,i>0&&i%3===0&&!room({x,y}));
+  }
+  return r;
+}
+function goal(r){
+  return Shift.story?Shift.story(r):{target:r.loot[0]};
+}
+function interactDoor(r,h,cmd){
+  const a=roomBy[cmd.id],d=a&&r.doors[a.id];
+  if(!a||!d||d.broken||d.boards>0||dist(h,a.door)>CFG.USE||Math.abs(h.x-a.cx)>1.95)return false;
+  const b=slots.find(b=>b.owner===a.id);
+  if(d.open&&[h,...r.zombies,...Object.values(r.survivors)].some(t=>t.down!==undefined&&t.down>=0?false:Math.abs(t.x-b.x0)<b.w/2+.34&&Math.abs(t.y-b.y0)<.5))return false;
+  d.open=!d.open; d.at=r.t;
+  emit(r,'door',{...a.door,open:d.open});
+  Shift.noise?.(r,a.door,h.gait==='sneak'?2:5,'door');return true;
+}
+function vault(r,h,id){
+  const a=roomBy[id];
+  if(!a||dist(h,a.win)>CFG.USE||h.energy<6)return false;
+  const dest={x:a.win.x+(h.x<a.win.x?1:-1)*1.08,y:a.win.y};
+  if(!free(r,dest.x,dest.y))return false;
+  r.task={kind:'vault',at:r.t,duration:r.trick==='vault'?CFG.quickVault:CFG.vault,id,x:h.x,y:h.y,to:dest};
+  h.vx=h.vy=0;h.a=angle(h,dest);h.energy-=6;
+  emit(r,'vault',{...a.win,quiet:r.trick==='vault'});
+  if(r.trick!=='vault')Shift.noise?.(r,h,3.8,'vault');
+  return true;
+}
+function act(r,c){
+  if(!c||!c.type)return false;
+  if(r.fight)return Shift.fightAct(r,c);
+  if(r.phase==='play'&&!r.task){
+    if(c.type==='door')return interactDoor(r,r.hero,c);
+    if(c.type==='vault')return vault(r,r.hero,c.id);
+    if(c.type==='gait'&&CFG.pace[c.mode]){r.hero.gait=c.mode;emit(r,'gait',{mode:c.mode});return true;}
+    if(Shift.action&&Shift.action(r,c))return true;
+  }
+  return Shift.manage?Shift.manage(r,c):false;
+}
+function stepHero(r,inp){
+  const h=r.hero,dt=CFG.DT;let x=inp.x||0,y=inp.y||0;
+  let len=Math.hypot(x,y);
+  if(!Number.isFinite(len)){len=0;x=y=0;}
+  if(len>1){x/=len;y/=len;}
+  if(h.gait==='run'&&h.energy<=1){h.gait='walk';emit(r,'tired');}
+  const sp=CFG[h.gait]*(h.hp<29?.78:1)*(h.gait==='sneak'&&r.up.sole?1.18:1);
+  const a=1-Math.exp(-CFG.acceleration*dt);
+  h.vx+=(x*sp-h.vx)*a;h.vy+=(y*sp-h.vy)*a;
+  const x0=h.x,y0=h.y;
+  if(Math.abs(h.vx)+Math.abs(h.vy)>.006)slide(r,h,h.vx*dt,h.vy*dt);
+  const d=Math.hypot(h.x-x0,h.y-y0);
+  h.still=d>.001?0:h.still+dt;
+  if(len>.01)h.a+=wrap(Math.atan2(y,x)-h.a)*.29;
+  h.step+=d*(h.gait==='sneak'?4.5:h.gait==='run'?2.9:3.58);r.stats.meters+=d;
+  h.hidden=h.gait==='sneak'&&field(h,shadows)>=0;
+  h.light=!!r.flags.power&&Math.abs(h.x-42)<3;
+  h.foot+=d;
+  const g=field(h,shards);
+  if(g>=0&&g!==h.glass&&d>.001)Shift.noise?.(r,h,r.up.sole&&h.gait==='sneak'?2:CFG.glass,'glass');
+  h.glass=g;
+  if(h.foot>=CFG.pace[h.gait]){
+    h.foot=0;
+    const rad=CFG.sound[h.gait]*(r.weather==='rain'?.72:1)*(r.up.sole?.76:1);
+    Shift.noise?.(r,h,rad,'step');
+  }
+  const sprint=h.gait==='run'&&d>.002;
+  h.energy=clamp(h.energy+dt*(sprint?(h.coffee>r.t?-6:-10):h.still>.22?14:h.gait==='sneak'?8:4.7),0,100);
+}
+function tick(r,inp={}){
+  const dt=CFG.DT;
+  if(r.phase==='fight'){r.real+=dt;Shift.fightTick(r);return;}
+  if(r.phase!=='play')return;
+  r.real+=dt;r.t+=dt;r.clock+=dt/CFG.hour;
+  const h=r.hero;h.noise=Math.max(0,h.noise-dt*6.4);
+  if(r.task?.kind==='vault'){
+    const a=r.task,k=clamp((r.t-a.at)/a.duration),t=k*k*(3-2*k);
+    h.x=a.x+(a.to.x-a.x)*t;h.y=a.y+(a.to.y-a.y)*t;
+    if(k>=1)r.task=null;
+  } else {
+    if(r.task&&(Math.hypot(inp.x||0,inp.y||0)>.2)){emit(r,'cancel',{id:r.task.id});r.task=null;}
+    if(!r.task)stepHero(r,inp);
+  }
+  Shift.people?.(r);
+  if(r.phase==='play')Shift.life?.(r);
+  if(r.phase==='play'&&r.task&&r.task.kind!=='vault'&&r.t-r.task.at+1e-8>=r.task.duration)Shift.complete(r);
+}
+return {CFG,map,rooms,roomBy,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
+  free,see,clear,trace,route,slide,intersects,create,goal,emit,spawn,act,tick};
+})();
+/* КОНЕЦ ЯДРА */

@@ -577,8 +577,22 @@ function makeRigAnim(root, instance, cache){
     mA.copy(b.matrixWorld).invert().multiply(root.matrixWorld).multiply(mtx);
     mA.decompose(obj.position, obj.quaternion, obj.scale); b.add(obj); return true;
   }
+  // Скелетная поза для парной сцены или слой поверх текущего шага. Величины в осях корня.
+  function pose(p, layer = false){
+    if (!layer) reset();
+    applyUpper(p); applyLeftArm(p);
+    const crouch = p.cr || 0, stride = p.st || 0;
+    for (const [prefix, sign, key] of [['Left', 1, 'l'], ['Right', -1, 'r']]){
+      turn(prefix + 'UpLeg', 'x', -0.62 * crouch - stride * sign + (p[key+'th'] || 0));
+      turn(prefix + 'UpLeg', 'z', sign * (p[key+'out'] || 0));
+      turn(prefix + 'Leg', 'x', crouch * 1.12 + (p[key+'k'] || 0));
+      turn(prefix + 'Foot', 'x', -crouch * 0.53 + (p[key+'ft'] || 0));
+    }
+    turn('Hips', 'z', p.hipZ || 0); turn('Head', 'z', p.hz || 0);
+    hips(-crouch * .155 - Math.abs(stride) * .035 + (p.dy || 0));
+  }
   return {
-    hero, zombie, look, boneBox, attach, bonePos: (k) => bones[k] ? rootPos(bones[k], new THREE.Vector3()) : null,
+    hero, zombie, pose, look, boneBox, attach, bonePos: (k) => bones[k] ? rootPos(bones[k], new THREE.Vector3()) : null,
     carry(on){ carrying = Boolean(on); },
     setGrip(g){ gripObj = g || null; },
     // прежний набор (стенд qa/chars-test.html и оболочки до 3B)
@@ -615,12 +629,12 @@ function restBounds(model){
 
 let models = new Map(), serial = 0;
 const controllers = new WeakMap();
-async function loadAll(url, onProgress){
+async function loadAll(url, onProgress, include=null){
   const manifestURL = new URL(url, document.baseURI);
   const response = await fetch(manifestURL);
   if (response.status === 404){ models = new Map(); return; }
   if (!response.ok) throw new Error('Manifest ' + response.status + ': ' + manifestURL);
-  const entries = Object.entries(await response.json()), loaded = new Map();
+  const entries = Object.entries(await response.json()).filter(([id])=>!include||include.has(id)), loaded = new Map();
   let done = 0;
   await Promise.all(entries.map(async ([id, entry]) => {
     try {
