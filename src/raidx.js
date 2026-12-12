@@ -614,7 +614,7 @@ const RaidX = (() => {
   }
 
   // ==================================================================================================================
-  // Пикап v0.3: уехал → метка с таймером → вернулся задним ходом; вызов на другую площадку → едет → приехал.
+  // До вызова площадка пуста. Пикап виден с момента подъезда, пока ждёт и при выезде.
   // ==================================================================================================================
   function buildTruck(R, truck, zone){ if (W){ W.truck.tr = truck; W.truck.zone = zone; W.truck.zw = R.truck.w || 8; W.truck.zh = R.truck.h || 5; } }
   function padOfTruck(R){ const map = MAPS[R.mapId], T = R.truck; return (map.pads || [])[T.pad || 0] || { x: T.x, y: T.y, w: T.w, h: T.h, bw: 5.2, bh: 2.4 }; }
@@ -622,7 +622,7 @@ const RaidX = (() => {
     if (!W) return null;
     const T = R.truck, map = MAPS[R.mapId], pd = padOfTruck(R), q = padPose(map, pd), B = T.body;
     const px = B ? B.x + B.w / 2 : q.x, py = B ? B.y + B.h / 2 : q.y;
-    let x = px, y = py, vis = true, moving = 0, rev = false;
+    let x = px, y = py, vis = T.state !== 'idle', moving = 0, rev = false;
     const D = XCFG.TRUCK_OFF;
     if (ex){ const u = vt - ex.at - 0.3, d = u > 0 ? 0.5 * 7 * u * u : 0; x = px + q.dx * d; y = py + q.dy * d; moving = u > 0 ? 1 : 0; }
     else if (T.state === 'away'){

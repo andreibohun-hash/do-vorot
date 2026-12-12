@@ -613,8 +613,8 @@
     },
     {
       "file": "src/raidx.js",
-      "bytes": 140665,
-      "sha256": "86bdaa7d3fa1baa310f61f80baef1cf276ab1e66f42924c5a0c9fbdd1c65ffa2"
+      "bytes": 140638,
+      "sha256": "97e06515ee1828b296bc4834eda9d89eef1df871db98f652d37ce099bf9eb4be"
     },
     {
       "file": "src/render.js",
