@@ -5,11 +5,20 @@
 const RCFG = {
   FOV: 34,             // вертикальный угол камеры, град
   PITCH: 50,           // наклон камеры от горизонта, град (ниже — фигуры выше на экране)
-  SWING_S: 0.28,       // длительность замаха битой на экране, с (от swingAt ядра)
-  STEP_RAD: 2.4,       // фаза шага героя на метр пути, рад: частота шагов от скорости ядра
-  ZSTEP_RAD: 2.8,      // то же у зомби
+  SWING_S: 0.34,       // длительность удара битой на экране, с (от swingAt ядра); 4 варианта взмаха по очереди (assets.js SWINGS.bat)
+  HEAVY_S: 0.46,       // сильный удар (каждый N-й) — двуручный, длиннее и тяжелее
+  AXE_EXEC_S: 0.5,     // добивание топором сверху вниз
+  PRE_S: 0.12,         // предзамах биты до готовности удара, с (удар в ядре мгновенный — заброс показываем заранее)
+  PRE_REACH: 0.5,      // запас досягаемости для предзамаха, м
+  STEP_RAD: 2.4,       // фаза шага героя на метр пути на бегу, рад: частота шагов от скорости ядра
+  WALK_CADENCE: 1.6,   // на шаге (малый наклон) шаги чаще на метр: короче шаг — тот же ритм ног
+  ZSTEP_RAD: 2.8,      // то же у зомби (по фактической скорости, не по паспортной)
+  ZRUN_FROM: 1.12,     // зомби бежит, если идёт быстрее своей скорости в столько раз (ускорение от крика), либо по hasteUntil
+  ZRUN_RATE: 5,        // переход шаг ↔ бег у зомби, 1/с
   RECOIL_S: 0.3,       // отдача зомби от удара, с
   LUNGE_S: 0.3,        // выпад зомби при атаке, с
+  GRIP_AXIS: [1, 0.35, 0], // ось оружия в кулаке при опущенной руке (оси героя: +X — вперёд, +Y — вверх)
+  GRIP_PALM: 0.07,     // хват от запястья к середине ладони, м
   CHAR_SCALE: 1.2,     // герой и зомби крупнее метрики ядра: игрушечные пропорции, силуэт читается в 390 px (хитбоксы не меняются)
   VIEW_W: 9.3,         // сколько метров земли видно по ширине кадра в точке героя (рейд): герой ≈ 1/11 высоты кадра
   VIEW_W_FARM: 11,     // то же на ферме: камера идёт за героем по двору 13 м
@@ -159,15 +168,10 @@ const Models = (() => {
         const b = new THREE.Mesh(new THREE.ConeGeometry(1.6, 9, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
         b.rotation.z = Math.PI / 2; b.position.set(2.7 + 4.5, 0.75, z); beams.add(b);
       }
-      // световая балка на крыше кабины: при погрузке бьёт назад над кузовом — в толпу
+      // световая балка на крыше кабины: при погрузке загорается (лучи — только у фар, вперёд вдоль машины)
       const bar = mesh(box(0.25, 0.14, 1.5), 0x3a3d40, [0.2, 1.93, 0]); body.add(bar);
       const barLamps = []; for (const z of [-0.5, 0, 0.5]){ const l = mesh(box(0.06, 0.12, 0.3), PAL.headOff, [0.06, 1.93, z]); body.add(l); barLamps.push(l); }
-      const rear = new THREE.Group(); rear.visible = false; body.add(rear);
-      for (const z of [-0.5, 0.5]){
-        const b = new THREE.Mesh(new THREE.ConeGeometry(1.3, 10, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-        b.rotation.x = -Math.PI / 2 - 0.05; b.position.set(z * 1.6, 1.0, 6.0); rear.add(b);
-      }
-      o.userData.parts = { body, heads, tails, wheels, beams, cargo, rear, barLamps };
+      o.userData.parts = { body, heads, tails, wheels, beams, cargo, barLamps };
       return o;
     },
     stash_crate(){ return crate(PAL.wood, PAL.woodDark); },
@@ -343,7 +347,12 @@ const Models = (() => {
         m.material = m.material.clone(); m.material.userData._own = true;
         // матовая крашеная игрушка: без бликов «под лаком»
         if ('roughness' in m.material){ m.material.roughness = 1; m.material.metalness = 0; m.material.envMapIntensity = 0; }
-        if (/^zombie_/.test(id) && m.material.color){ const t = ZTINT[(v || 0) % 3]; m.material.color.setRGB(m.material.color.r * t[0], m.material.color.g * t[1], m.material.color.b * t[2]); }
+        if (/^zombie_/.test(id) && m.material.color){
+          // облик (zombieLook) красит из базы: исходный цвет и карта запоминаются; до облика — прежний оттенок по варианту
+          m.material.userData.baseColor = m.material.color.clone(); m.material.userData.srcMap = m.material.map || null; (o.userData.zmesh || (o.userData.zmesh = [])).push(m);
+          if (m.material.map && !LOOKSRC[id]) LOOKSRC[id] = m.material.map;
+          const t = ZTINT[(v || 0) % 3]; m.material.color.setRGB(m.material.color.r * t[0], m.material.color.g * t[1], m.material.color.b * t[2]);
+        }
       }
       if (m.material && m.material.emissive) mats.push(m.material);
     });
@@ -359,6 +368,128 @@ const Models = (() => {
     }
     return o;
   }
+  // --- облики зомби (0.3.1): у каждого вида 4 облика, выбор от id (lookOf). Облик = перекраска одежды (холст, один раз на вид и
+  //     облик, кэш; кожа — оливковая, тон 42–85°, насыщенность ≥ 0,28 — не трогается), пропорции через кости (assets.js look),
+  //     простой аксессуар на кости (одна общая геометрия на вид и общий материал на все). Узнаваемость вида (art/BRIEF.md)
+  //     сохраняется: жилет крикуна остаётся оранжевым, брюхо пухляка — жёлтым (кожа), комбинезон — в фиолетовой гамме.
+  // Правило перекраски: h/s/v — диапазоны пикселя (тон, град; насыщенность и яркость 0..1), H — новый тон, dH — сдвиг тона,
+  // S0 + S·s — новая насыщенность, V — множитель яркости. Пиксель берёт первое подошедшее правило.
+  const DENIM = { s: [0, 0.32], v: [0.15, 0.8] }, BROWN = { h: [8, 42], s: [0.3, 1], v: [0, 0.58] }, TAN = { h: [18, 48], s: [0.12, 1], v: [0.58, 1] };
+  const RED = { h: [340, 22], s: [0.4, 1], v: [0.2, 1] }, ORANGE = { h: [12, 36], s: [0.55, 1], v: [0.5, 1] }, GRAY = { s: [0, 0.25], v: [0, 1] }, PURPLE = { h: [265, 350], s: [0.15, 1] };
+  const R_ = (sel, tr) => Object.assign({}, sel, tr);
+  const ZLOOKS = {
+    walker: [{},
+      { rules: [R_(DENIM, { H: 222, S0: 0.42, S: 0.3, V: 0.78 }), R_(BROWN, { S: 0.5, V: 0.62 }), R_(TAN, { H: 212, S0: 0.1, S: 0.2, V: 0.86 })], body: { head: 1.0, sh: 0.06, hunch: 0.12, h: 1.04 }, acc: 'cap', accC: 0x7a3a2e },
+      { rules: [R_(DENIM, { S0: 0.02, S: 0.15, V: 0.98 }), R_(BROWN, { H: 26, S: 0.8, V: 0.85 }), R_(TAN, { H: 195, S0: 0.12, S: 0.2, V: 0.76 })], body: { head: 1.1, belly: 0.28, h: 0.95, hunch: -0.04 }, acc: 'bandage', accC: 0xe8e2d0 },
+      { rules: [R_(DENIM, { H: 172, S0: 0.26, S: 0.3, V: 0.72 }), R_(BROWN, { S: 0.4, V: 0.45 }), R_(TAN, { S: 0.6, V: 0.9 })], body: { head: 0.92, sh: 0.13, hunch: 0.3, arm: 1.08 }, acc: 'pack', accC: 0x5f5a3a }],
+    runner: [{},
+      { rules: [R_(RED, { H: 214, S: 0.8, V: 0.8 })], body: { head: 0.92, h: 1.06, hunch: 0.1 }, acc: 'cap', accC: 0x2f4a6e },
+      { rules: [R_(RED, { S: 0.15, V: 0.6 }), R_(TAN, { H: 38, S: 1.2, V: 0.75 })], body: { head: 1.08, sh: -0.08 }, acc: 'bandage', accC: 0xe8e2d0 },
+      { rules: [R_(RED, { H: 24, S: 0.9, V: 0.72 }), R_(TAN, { H: 210, S0: 0.08, S: 0.2, V: 0.8 })], body: { hunch: 0.25, arm: 1.1, h: 1.03 }, acc: 'band', accC: 0xc03a2a }],
+    loader: [{},
+      { rules: [R_(ORANGE, { H: 6, S: 0.9, V: 0.85 }), R_(GRAY, { H: 215, S0: 0.22, S: 0.3, V: 0.95 })], body: { head: 0.9, sh: 0.1 } },
+      { rules: [R_(ORANGE, { H: 200, S: 0.7, V: 0.8 }), R_(GRAY, { V: 0.8 })], body: { belly: 0.22, h: 0.96 }, acc: 'apron', accC: 0x6e4a2e },
+      { rules: [R_(GRAY, { H: 30, S0: 0.3, S: 0.3, V: 0.9 }), R_(ORANGE, { H: 28, S: 0.6, V: 0.9 })], body: { head: 1.08, hunch: 0.2, sh: 0.05 } }],
+    screamer: [{},
+      { rules: [R_(BROWN, { H: 220, S0: 0.3, S: 0.3, V: 0.8 })], body: { h: 1.06, head: 0.94 }, acc: 'pack', accC: 0x4d5a44 },
+      { rules: [R_(BROWN, { S: 0.2, V: 0.55 }), R_(GRAY, { H: 32, S0: 0.25, S: 0.2 })], body: { hunch: 0.22, sh: -0.06 }, acc: 'apron', accC: 0x5a4632 },
+      { rules: [R_(ORANGE, { dH: -9, S: 1.05 }), R_(BROWN, { H: 0, S0: 0.3, S: 0.3, V: 0.6 })], body: { head: 1.1, h: 0.96, arm: 1.08 } }],
+    bloater: [{},
+      { rules: [R_(PURPLE, { H: 252, S: 1.0, V: 0.95 })], body: { head: 1.12 }, acc: 'bandage', accC: 0xe8e2d0 },
+      { rules: [R_(PURPLE, { H: 328, S: 0.85, V: 0.85 })], body: { belly: 0.12, h: 0.94 }, acc: 'cap', accC: 0x3d6a4a },
+      { rules: [R_(PURPLE, { S: 0.7, V: 0.62 })], body: { head: 0.9, h: 1.05 } }],
+  };
+  const lookOf = (id) => ((id >>> 0) + ((id >>> 0) >> 4)) % 4;           // соседние по id — разные облики; детерминированно
+  const SKIN = { h0: 42, h1: 85, s: 0.28 };
+  function recolor(img, rules){
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4){
+      const r = a[i] / 255, gg = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), dd = mx - mn, s = mx ? dd / mx : 0, v = mx;
+      let h = 0; if (dd){ h = mx === r ? ((gg - b) / dd) % 6 : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h *= 60; if (h < 0) h += 360; }
+      if (h >= SKIN.h0 && h <= SKIN.h1 && s >= SKIN.s) continue;
+      for (const R of rules){
+        if (R.h && !(R.h[0] <= R.h[1] ? h >= R.h[0] && h <= R.h[1] : h >= R.h[0] || h <= R.h[1])) continue;
+        if (R.s && (s < R.s[0] || s > R.s[1])) continue; if (R.v && (v < R.v[0] || v > R.v[1])) continue;
+        const H = (R.H !== undefined ? R.H : h + (R.dH || 0) + 360) % 360, S = Math.max(0, Math.min(1, (R.S0 || 0) + s * (R.S !== undefined ? R.S : 1))), V = Math.min(1, v * (R.V || 1));
+        const f = (n) => { const k = (n + H / 60) % 6; return V - V * S * Math.max(0, Math.min(k, 4 - k, 1)); };
+        a[i] = f(5) * 255; a[i + 1] = f(3) * 255; a[i + 2] = f(1) * 255; break;
+      }
+    }
+    g.putImageData(d, 0, 0); return c;
+  }
+  const LOOKTEX = {}, LOOKSRC = {};
+  function lookTex(id, li, src){
+    const key = id + ':' + li; if (LOOKTEX[key] !== undefined) return LOOKTEX[key];
+    const L = (ZLOOKS[id.replace('zombie_', '')] || [])[li];
+    if (!L || !L.rules || !src || !src.image){ LOOKTEX[key] = src || null; return LOOKTEX[key]; }
+    const t = new THREE.CanvasTexture(recolor(src.image, L.rules)); t.flipY = src.flipY; t.colorSpace = src.colorSpace; t.anisotropy = src.anisotropy; t.wrapS = src.wrapS; t.wrapT = src.wrapT;
+    return (LOOKTEX[key] = t);
+  }
+  // аксессуары: примитивы в осях корня модели, размеры — от коробки вершин кости (голова, грудь, таз, плечо)
+  const ACC_MAT = new THREE.MeshLambertMaterial({ vertexColors: true }); ACC_MAT.userData.shared = true;
+  const ACC_GEO = {};
+  // Размеры — в осях корня модели (рост ≈ 1): макушка — срез вершин головы выше top − 0,09, ширина головы — срез ниже;
+  // торс — вершины Spine…Spine2, таз — Hips/Spine. Голову у моделей бывает наклонена вперёд (грузчик) — центр берётся со среза.
+  function accGeo(id, kind, c, rig){
+    const key = id + ':' + kind + ':' + c; if (ACC_GEO[key] !== undefined) return ACC_GEO[key];
+    const hb = rig.boneBox('Head'), ct = (b) => b.getCenter(new THREE.Vector3()), sz = (b) => b.getSize(new THREE.Vector3());
+    let parts = null, bone = 'Head';
+    if ((kind === 'cap' || kind === 'helmet' || kind === 'bandage' || kind === 'band') && hb){
+      const top = hb.max.y, crown = rig.boneBox('Head', top - 0.05) || hb, brow = rig.boneBox('Head', top - 0.13, top - 0.07) || crown;
+      const o = ct(crown), bs = sz(brow), bo = ct(brow), r = Math.max(0.03, Math.min(bs.x, bs.z) * 0.5);
+      if (kind === 'cap') parts = [{ g: new THREE.SphereGeometry(r * 1.06, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), c, p: [o.x, top - 0.055, o.z], s: [1, 0.75, 1] },
+        { g: box(r * 1.3, 0.012, r * 0.9), c, p: [bo.x, top - 0.05, bo.z + r * 1.15], r: [-0.12, 0, 0] }];
+      else if (kind === 'helmet') parts = [{ g: new THREE.SphereGeometry(r * 1.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), c, p: [o.x, top - 0.065, o.z], s: [1, 0.85, 1] },
+        { g: cyl(r * 1.36, r * 1.36, 0.012, 16), c, p: [o.x, top - 0.062, o.z] }, { g: box(r * 0.25, r * 0.5, r * 0.25), c: 0xd8d0c0, p: [o.x, top + r * 0.1, o.z] }];
+      else parts = [{ g: new THREE.CylinderGeometry(r * 1.07, r * 1.07, kind === 'band' ? 0.035 : 0.05, 16, 1, true), c, p: [bo.x, top - 0.085, bo.z] }];
+    } else if (kind === 'pack'){
+      const tb = rig.boneBox(['Spine', 'Spine1', 'Spine2']), ls = rig.bonePos('LeftShoulder'), rs = rig.bonePos('RightShoulder'), s2 = rig.bonePos('Spine2') || rig.bonePos('Spine1');
+      if (!tb || !s2) return (ACC_GEO[key] = null);
+      const w = ls && rs ? Math.abs(ls.x - rs.x) : sz(tb).x * 0.8, h = Math.max(0.12, (s2.y - (rig.bonePos('Hips') || s2).y) * 1.1), z0 = tb.min.z;
+      bone = 'Spine2';
+      parts = [{ g: box(w * 0.9, h, w * 0.45), c, p: [ct(tb).x, s2.y - h * 0.6, z0 - w * 0.12] }, { g: box(w * 0.7, h * 0.32, w * 0.2), c: 0x4a4530, p: [ct(tb).x, s2.y - h * 0.95, z0 - w * 0.38] },
+        { g: box(w * 0.14, h * 0.9, w * 0.5), c: 0x3a3524, p: [ct(tb).x + w * 0.3, s2.y - h * 0.5, z0 + w * 0.02] }, { g: box(w * 0.14, h * 0.9, w * 0.5), c: 0x3a3524, p: [ct(tb).x - w * 0.3, s2.y - h * 0.5, z0 + w * 0.02] }];
+    } else if (kind === 'apron'){
+      const tb = rig.boneBox(['Hips', 'Spine', 'Spine1']), hp = rig.bonePos('Hips'), s1 = rig.bonePos('Spine1') || rig.bonePos('Spine');
+      if (!tb || !hp || !s1) return (ACC_GEO[key] = null);
+      const w = sz(tb).x * 0.62, top = s1.y + 0.02, bot = hp.y - 0.12, z = tb.max.z + 0.008;
+      bone = 'Spine';
+      parts = [{ g: box(w, top - bot, 0.012), c, p: [ct(tb).x, (top + bot) / 2, z], r: [0.08, 0, 0] }, { g: box(w * 1.25, 0.018, 0.014), c: 0x3a2a1c, p: [ct(tb).x, top - 0.06, z + 0.004] }];
+    }
+    if (!parts) return (ACC_GEO[key] = null);
+    const g = merge(parts); g.userData.shared = true; g.userData.bone = bone;
+    return (ACC_GEO[key] = g);
+  }
+  // Облик на объект пула: текстура, оттенок, кости, аксессуар. Вызывается при выдаче зомби из пула (render take) и в прогреве.
+  function zombieLook(o, id, zid, li){
+    if (!o.userData.glb || !/^zombie_/.test(id)) return;
+    const type = id.replace('zombie_', ''), looks = ZLOOKS[type] || [{}];
+    li = li === undefined ? lookOf(zid) : li; const L = looks[li % looks.length] || {};
+    const rig = rigOf(o);
+    if (o.userData.lookId === li && o.userData.lookZid === zid) return;
+    o.userData.lookId = li; o.userData.lookZid = zid;
+    const t = ZTINT[(li + (zid >>> 3)) % 3], j = 0.94 + 0.12 * (((zid >>> 0) * 2654435761 >>> 24) / 255);   // свой оттенок и яркость
+    for (const m of o.userData.zmesh || []){
+      const mt = m.material, base = mt.userData.baseColor; if (!base) continue;
+      mt.color.setRGB(base.r * t[0] * j, base.g * t[1] * j, base.b * t[2] * j);
+      const src = mt.userData.srcMap; if (src){ const tx = lookTex(id, li % looks.length, src); if (tx && mt.map !== tx) mt.map = tx; }
+    }
+    // аксессуары: строятся один раз на объект (все варианты вида) на позе базы без пропорций, включается свой
+    if (rig && !o.userData.acc){
+      o.userData.acc = []; if (rig.look) rig.look(null);
+      looks.forEach((Lk, k) => {
+        if (!Lk.acc) return; const g = accGeo(id, Lk.acc, Lk.accC, rig); if (!g) return;
+        const m = new THREE.Mesh(g, ACC_MAT); m.castShadow = false; m.visible = false; m.userData.look = k;
+        if (rig.attach(g.userData.bone, m, new THREE.Matrix4())) o.userData.acc.push(m);
+      });
+    }
+    if (rig && rig.look) rig.look(L.body || null);
+    for (const m of o.userData.acc || []) m.visible = m.userData.look === li % looks.length;
+    o.userData.lookH = (L.body && L.body.h) || 1;
+  }
+  // все текстуры обликов — сразу (прогрев: без подвисания при первом показе)
+  function lookTextures(){ const out = []; for (const id in ZLOOKS){ const src = LOOKSRC['zombie_' + id]; if (!src) continue; for (let k = 1; k < ZLOOKS[id].length; k++){ const t = lookTex('zombie_' + id, k, src); if (t && t !== src) out.push(t); } } return out; }
   // Диск из Tripo стоит на ребре (плоскость XY): в полёте и на земле кладём плашмя, центр — в начало координат.
   function layFlat(o){
     const w = new THREE.Group(); w.add(o); o.rotation.x = -Math.PI / 2; w.updateMatrixWorld(true);
@@ -378,10 +509,8 @@ const Models = (() => {
     const mkCone = (r, l, op) => new THREE.Mesh(new THREE.ConeGeometry(r, l, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     const beams = new THREE.Group(); beams.visible = false; o.add(beams);
     for (const z of [hz * 0.62, -hz * 0.62]){ const c = mkCone(1.6, 9, 0.18); c.rotation.z = Math.PI / 2; c.position.set(mx + 4.5, H * 0.4, z); beams.add(c); }
-    const rear = new THREE.Group(); rear.visible = false; o.add(rear);
-    for (const z of [-0.5, 0.5]){ const c = mkCone(1.3, 10, 0.08); c.rotation.x = -Math.PI / 2 - 0.05; c.position.set(mn + sz.x * 0.55 + z * 1.6, H * 0.55, 6.0); rear.add(c); }
     const cargo = new THREE.Group(); cargo.position.set(mn + sz.x * 0.28, H * 0.42, 0); o.add(cargo);
-    o.userData.parts = { body, heads, tails, wheels: [], beams, cargo, rear, barLamps, glbLights: true };
+    o.userData.parts = { body, heads, tails, wheels: [], beams, cargo, barLamps, glbLights: true };
   }
   // GLB-герой: бита крепится к кости правой кисти (если модель привезла скелет без биты)
   function attachBat(o){
@@ -391,8 +520,15 @@ const Models = (() => {
       const piv = pivot([0, 1.05, 0.28]); const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0.42, 0.1, 0], [0, 0, -Math.PI / 2 + 0.5]);
       piv.add(bat); o.add(piv); o.userData.batPivot = piv; o.userData.bat = bat; return;
     }
+    // Хват (0.3.1): ось биты и топора — из кулака под углом к предплечью, как держат на самом деле (раньше бита продолжала
+    // предплечье, как копьё, и взмах читался тычком). При опущенной руке оружие смотрит вперёд-вверх; лезвие топора (−X хвата) —
+    // вперёд-вниз, по ходу рубящего удара. Единица хвата — метр модели (масштаб кисти погашен).
+    o.updateMatrixWorld(true);
     const ws = new THREE.Vector3(); hand.getWorldScale(ws); const k = 1 / (ws.x || 1);
-    const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0, 0.42 * k, 0]); bat.scale.setScalar(k); hand.add(bat); o.userData.bat = bat;
+    const ax = new THREE.Vector3(...RCFG.GRIP_AXIS).normalize(), ex = new THREE.Vector3(ax.y, -ax.x, 0).negate(), ez = new THREE.Vector3().crossVectors(ex, ax);
+    const qW = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ax, ez)), qH = hand.getWorldQuaternion(new THREE.Quaternion());
+    const grip = new THREE.Group(); grip.quaternion.copy(qH.invert().multiply(qW)); grip.scale.setScalar(k); grip.position.set(0, RCFG.GRIP_PALM * k, 0); hand.add(grip);
+    const bat = mesh(cyl(0.065, 0.04, 0.95, 8), PAL.bat, [0, 0.36, 0]); grip.add(bat); o.userData.bat = bat; o.userData.grip = grip;
   }
   // Вспышка попадания: эмиссия цветом c с силой k (0 — выкл).
   function flash(o, k, c){ for (const m of o.userData.mats || []){ m.emissive.setHex(c || 0xffffff); m.emissiveIntensity = k; } }
@@ -443,7 +579,7 @@ const Models = (() => {
   }
   // Заглушка по id даже при наличии GLB (оружие в руке: ось ручки у заглушки известна; открытый пустой шкаф)
   function stub(id, v){ const o = (STUBS[id] || STUBS._unknown)(v); o.userData.stub = true; o.userData.id = id; const mats = []; o.traverse(m => { if (m.isMesh && m.material && m.material.emissive) mats.push(m.material); }); o.userData.mats = mats; return o; }
-  return { make, stub, flash, pose, swingPose, heroPose, zombiePose, rigOf, merge, box, cyl, sph, tor, mesh };
+  return { make, stub, flash, pose, swingPose, heroPose, zombiePose, rigOf, zombieLook, lookOf, lookTextures, ZLOOKS, merge, box, cyl, sph, tor, mesh };
 })();
 
 const Render = (() => {
@@ -494,7 +630,7 @@ const Render = (() => {
 
   // --- пулы ---
   function buildPools(){
-    for (const id in RCFG.POOL){ pools[id] = []; for (let i = 0; i < RCFG.POOL[id]; i++){ const o = Models.make(id === 'xp' ? 'xp' : id, i); o.visible = false; poolG.add(o); pools[id].push(o); } }
+    for (const id in RCFG.POOL){ pools[id] = []; for (let i = 0; i < RCFG.POOL[id]; i++){ const o = Models.make(id === 'xp' ? 'xp' : id, i); if (/^zombie_/.test(id)) Models.zombieLook(o, id, i, i % 4); o.visible = false; poolG.add(o); pools[id].push(o); } }   // облики — заранее: аксессуары и текстуры прогреваются
   }
   function take(id, v){
     const p = pools[id] || (pools[id] = []);
@@ -509,6 +645,7 @@ const Render = (() => {
     const keep = [];
     poolG.traverse(o => { if (o.parent === poolG){ keep.push([o, o.visible, o.scale.x, o.position.clone()]); o.visible = true; o.scale.setScalar(0.001); o.position.set(cam.x, 0.5, -cam.y); } });
     if (typeof FX !== 'undefined') FX.warm(true, cam.x, cam.y);
+    for (const t of Models.lookTextures()) renderer.initTexture(t);   // текстуры обликов зомби — в GPU сразу
     renderer.compile(scene, camera); renderer.render(scene, camera);
     for (const [o, v, s, p] of keep){ o.visible = v; o.scale.setScalar(s); o.position.copy(p); }
     if (typeof FX !== 'undefined') FX.warm(false);
@@ -689,18 +826,33 @@ const Render = (() => {
     // герой
     if (!S.extract){
       hero.visible = true; hero.position.set(hx, 0, -hy);
-      const swS = window.RaidX && RaidX.swingS ? RaidX.swingS(R) : RCFG.SWING_S;   // топор машет дольше биты
+      let swS = window.RaidX && RaidX.swingS ? RaidX.swingS(R) : RCFG.SWING_S;   // топор машет дольше биты
+      if (R.weapon === 'axe' && S.swingExec) swS = RCFG.AXE_EXEC_S; else if (R.weapon !== 'axe' && S.swingHeavy) swS = RCFG.HEAVY_S;
       const sw = R.t - Hh.swingAt, swinging = sw >= 0 && sw < swS;
-      const target = swinging || S.aimK > 0.3 || S.windK > 0 ? (S.windK > 0 && S.windAim !== undefined ? S.windAim : Hh.aim) : Hh.face;   // гвоздомёт: в очереди смотрит по прицелу
+      const target = swinging || S.aimK > 0.3 || S.windK > 0 || S.reloadK != null ? (S.windK > 0 && S.windAim !== undefined ? S.windAim : Hh.aim) : Hh.face;   // гвоздомёт: в очереди и перезарядке смотрит по прицелу
       S.heroYaw = angLerp(S.heroYaw, target, swinging ? 1 : 1 - Math.exp(-dt * 16));
       hero.rotation.y = S.heroYaw;
       const v = Math.hypot(Hh.vx, Hh.vy), sp = v / CFG.HERO_SPEED;
-      S.walkPh = (S.walkPh || 0) + dt * v * RCFG.STEP_RAD;              // шаг от пройденного пути: частота — от скорости ядра
+      const runK = Math.max(0, Math.min(1, (sp - 0.5) / 0.38));
+      S.walkPh = (S.walkPh || 0) + dt * v * RCFG.STEP_RAD * (RCFG.WALK_CADENCE - (RCFG.WALK_CADENCE - 1) * runK);   // шаг от пройденного пути: на шаге чаще
       // риг: ноги идут и во время удара, замах — синхронно со swingAt ядра в сторону aim
-      if (!Models.heroPose(hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: swinging ? sw / swS : null, heavy: S.swingHeavy, t: vt, weapon: R.weapon, aim: S.aimK || 0, recoil: S.recoilK || 0, windup: S.windK > 0 ? S.windK : null })){
+      // предзамах биты: за PRE_S до конца кулдауна, если цель в досягаемости — герой уже заносит следующий вариант
+      let pre = 0, preVar = 0, preHeavy = false;
+      if (!swinging && (R.weapon || 'bat') === 'bat' && R.phase === 'play' && typeof cdMul === 'function' && R.mods){
+        const ready = Hh.swingAt + CFG.BAT_CD * (R.mods.batCd || 1) * cdMul(R), u = (R.t - (ready - RCFG.PRE_S)) / RCFG.PRE_S;
+        if (u > 0){
+          const reach = CFG.BAT_RANGE + (R.mods.batRange || 0) + RCFG.PRE_REACH;
+          let near = false; for (const z of R.zombies){ if (z.hp > 0 && !z.idle && Math.hypot(z.x - Hh.x, z.y - Hh.y) - ((ENEMIES[z.type] || {}).r || 0.45) < reach){ near = true; break; } }
+          if (near){ pre = Math.min(1, u); const n = (Hh.swings || 0) + 1, every = Math.max(2, CFG.BAT_HEAVY_EVERY + (R.mods.heavyEvery || 0)); preHeavy = n % every === 0; preVar = (n - Math.floor(n / every) - 1 + 400) % 4; }
+        }
+      }
+      if (!Models.heroPose(hero, { ph: S.walkPh, amp: Math.min(1, sp), swing: swinging ? sw / swS : null, swingVar: S.swingVar || 0, swingId: Hh.swingAt, heavy: S.swingHeavy, exec: !!S.swingExec, pre, preVar, preHeavy,
+          t: vt, weapon: R.weapon, aim: S.aimK || 0, recoil: S.recoilK || 0, windup: S.windK > 0 ? S.windK : null, windVar: S.windVar || 0, reload: S.reloadK != null ? S.reloadK : null,
+          hurt: R.t - Hh.hurtAt, calm: reducedMotion })){
         if (!swinging) Models.pose(hero, sp > 0.05 ? 'walk' : 'idle', S.walkPh, Math.min(1, sp));
         if (swinging){ if (hero.userData.glb) Models.pose(hero, 'swing', 0, sw / swS); else Models.swingPose(hero, sw / swS, S.swingHeavy); }
       }
+      if (hero.userData.rig && hero.userData.grip && !hero.userData.gripSet && hero.userData.rig.setGrip){ hero.userData.rig.setGrip(hero.userData.grip); hero.userData.gripSet = true; }
       if (hero.userData.rig && hero.userData.rig.carry){ const c = R.bag.items.some(it => { const I = it.from === 'raid' && ITEMS[it.id]; return !!I && (I.uniq || I.part || I.kind === 'part'); }); if (c !== hero.userData.carrying){ hero.userData.carrying = c; hero.userData.rig.carry(c); } }
       const hurt = R.t - Hh.hurtAt; Models.flash(hero, hurt >= 0 && hurt < 0.12 ? 0.7 : 0, 0xff3020);
       if (R.phase === 'dead'){ const u = Math.min(1, (vt - (S.death || vt)) / 0.5); hero.rotation.z = -u * 1.45; hero.position.y = u * 0.15; } else hero.rotation.z = 0;
@@ -712,14 +864,24 @@ const Render = (() => {
     const fr = S.frame;
     for (const z of R.zombies){
       let o = S.zmap.get(z.id);
-      if (!o){ const pid = ZPOOL[z.type] || 'zombie_walker'; o = take(pid, z.id); o.userData.poolId = pid; o.userData.ph = (z.id * 1.7) % 6.28; o.userData.seed = z.id; o.userData.gait = 0; o.userData.baseS = 0; o.scale.setScalar(RCFG.CHAR_SCALE * (0.92 + ((z.id * 37) % 17) / 100)); S.zmap.set(z.id, o); }
+      if (!o){
+        const pid = ZPOOL[z.type] || 'zombie_walker'; o = take(pid, z.id); o.userData.poolId = pid; o.userData.ph = (z.id * 1.7) % 6.28; o.userData.seed = z.id; o.userData.gait = 0; o.userData.baseS = 0;
+        o.userData.lx = undefined; o.userData.vs = 0; o.userData.runK = 0;
+        Models.zombieLook(o, pid, z.id);                                  // облик по id: текстура, кости, аксессуар (боссы — без)
+        o.scale.setScalar(RCFG.CHAR_SCALE * (0.95 + ((z.id * 37) % 11) / 100) * (o.userData.lookH || 1)); S.zmap.set(z.id, o);
+      }
       o.userData.seen = fr; o.userData.z = z;
       const x = ix(z, alpha), y = iy(z, alpha); o.position.set(x, 0, -y);
       o.rotation.y = angLerp(o.rotation.y, z.face, 1 - Math.exp(-dt * 10));
       const E = ENEMIES[z.type] || ENEMIES.walker, hitT = R.t - z.hitAt;
       const gait = o.userData.gait || (o.userData.gait = 0.8 + ((z.id * 53) % 41) / 100);   // своя походка по сиду
       const rigged = !!(o.userData.glb && Models.rigOf(o) && Models.rigOf(o).zombie);
-      o.userData.ph += dt * (rigged ? E.speed * RCFG.ZSTEP_RAD : E.speed * 3.2 + 2) * gait;
+      // фактическая скорость (сглаженная): шаг по пройденному пути, стоящий в толпе не «бежит на месте»; ускорение — бег
+      const ud = o.userData; if (ud.lx === undefined){ ud.lx = x; ud.ly = y; }
+      const mv = dt > 0 ? Math.hypot(x - ud.lx, y - ud.ly) / dt : 0; ud.lx = x; ud.ly = y;
+      ud.vs += (Math.min(mv, E.speed * 2.2) - ud.vs) * (1 - Math.exp(-dt * 8));
+      const runT = (z.hasteUntil > R.t || ud.vs > E.speed * RCFG.ZRUN_FROM * 1.15) ? 1 : 0; ud.runK += (runT - ud.runK) * (1 - Math.exp(-dt * RCFG.ZRUN_RATE));
+      o.userData.ph += dt * (rigged ? Math.max(ud.vs, E.speed * 0.12) * RCFG.ZSTEP_RAD : E.speed * 3.2 + 2) * gait;
       const sv = o.userData.shoveAt !== undefined ? vt - o.userData.shoveAt : -1;   // толкнули соседом — качнулся
       const bend = (hitT >= 0 && hitT < 0.22 ? Math.sin(hitT / 0.22 * Math.PI) * 0.55 : 0) + (sv >= 0 && sv < 0.25 ? Math.sin(sv / 0.25 * Math.PI) * 0.3 : 0);
       const wt = z.windAt !== undefined ? R.t - z.windAt : -1, lunge = wt >= 0 && wt < 0.3 ? -Math.sin(wt / 0.3 * Math.PI) * 0.35 : 0;
@@ -739,7 +901,7 @@ const Render = (() => {
       if (rigged){
         const rt = hitT >= 0 && hitT < RCFG.RECOIL_S ? hitT / RCFG.RECOIL_S : (sv >= 0 && sv < 0.25 ? sv / 0.25 * 0.6 : null);
         const zc = z.cast, cEnd = zc ? (zc.hitAt || zc.until || zc.at + 1) : 0;
-        Models.zombiePose(o, { kind: z.type, ph: o.userData.ph, amp: z.idle ? 0 : 1, idle: !!z.idle, t: vt,
+        Models.zombiePose(o, { kind: z.type, ph: o.userData.ph, amp: z.idle ? 0 : Math.min(1.3, Math.max(0.18, ud.vs / E.speed)), run: ud.runK, idle: !!z.idle, t: vt, calm: reducedMotion,
           cast: zc ? Math.max(0, Math.min(1, (R.t - zc.at) / Math.max(0.01, cEnd - zc.at))) : null, castKind: zc ? zc.kind : null, castHit: !!(zc && zc.hitAt && R.t >= zc.hitAt),
           lunge: wt >= 0 && wt < RCFG.LUNGE_S ? wt / RCFG.LUNGE_S : null, recoil: rt, heavy: !!o.userData.hitHeavy && hitT < RCFG.RECOIL_S });
       } else if (o.userData.glb){ if (bend) Models.pose(o, 'flinch', 0, hitT / 0.22); else Models.pose(o, 'shamble', o.userData.ph, Math.min(1, E.speed / 2)); }
@@ -839,8 +1001,10 @@ const Render = (() => {
       for (const h of P.heads){ if (P.glbLights){ h.visible = on; continue; } h.material.color.setHex(on ? PAL.headOn : PAL.headOff); h.material.emissive.setHex(on ? 0xffe08a : 0); h.material.emissiveIntensity = on ? 1 : 0; }
       for (const t of P.tails){ if (P.glbLights){ t.visible = on; continue; } t.material.emissive.setHex(on ? 0xff2a10 : 0); t.material.emissiveIntensity = on ? 0.9 : 0; }
       const bar = k > 0.25; for (const l of P.barLamps || []){ if (P.glbLights){ l.visible = bar; continue; } l.material.color.setHex(bar ? PAL.headOn : PAL.headOff); l.material.emissive.setHex(bar ? 0xffe08a : 0); l.material.emissiveIntensity = bar ? 1.2 : 0; }
-      if (P.rear){ P.rear.visible = bar && !ex; for (const b of P.rear.children) b.material.opacity = 0.05 + 0.07 * Math.min(1, (k - 0.25) / 0.4); }
-      P.beams.visible = !!ex;
+      // лучи фар — вперёд вдоль машины от фар (0.3.1: прежние конусы балки били в бок): вывоз — полные; погрузка — разгораются
+      // с отсчётом; стоит и ждёт — слабые. В движении (отъезд, задний ход, вызов) лучи включает RaidX.truckSync.
+      const parked = !S.v3 || R.truck.state === 'parked';
+      setBeams(P, ex ? 1 : T.inZone ? 0.45 + 0.55 * Math.min(1, k) : parked ? 0.3 : 0);
       const rumble = reducedMotion ? 0 : (ex ? 0.015 : T.inZone ? 0.012 + k * 0.035 : 0);
       P.body.position.y = rumble ? Math.abs(Math.sin(vt * 23)) * rumble : 0; P.body.rotation.x = rumble ? Math.sin(vt * 17) * rumble * 1.2 : 0;
     }
@@ -857,6 +1021,12 @@ const Render = (() => {
       addShadow(S.truckX + ax, S.truckY + ay, S.truckAlongY ? 2.6 : 5.4, S.truckAlongY ? 5.4 : 2.6);
     } else { tr.position.set(S.truckX, 0, -S.truckY); addShadow(S.truckX, S.truckY, S.truckAlongY ? 2.6 : 5.4, S.truckAlongY ? 5.4 : 2.6); }
     if (P) fillCargo(P.cargo, R);
+  }
+  // лучи фар: k — сила 0..1 (0 — выключены); фары и габариты горят вместе с лучами
+  function setBeams(P, k){
+    if (!P || !P.beams) return;
+    P.beams.visible = k > 0.01; for (const b of P.beams.children) b.material.opacity = 0.18 * k;
+    if (k > 0.01) for (const h of P.heads){ if (P.glbLights) h.visible = true; else { h.material.color.setHex(PAL.headOn); h.material.emissive.setHex(0xffe08a); h.material.emissiveIntensity = 1; } }
   }
   function fillCargo(g, R){
     let wood = 0, metal = 0, item = null;
@@ -985,7 +1155,15 @@ const Render = (() => {
         if (e.kill) FX.burst(e.x, 0.3, e.y, 0xc9ad80, 6, 2);
         break;
       }
-      case 'swing': S.swingHeavy = !!e.heavy; FX.swingArc(H.x, H.y, e.aim, e.heavy, e.hits > 0); if (e.heavy && e.hits > 0) shake(Math.cos(e.aim), -Math.sin(e.aim)); break;
+      case 'swing': {
+        // вариант взмаха детерминирован номером удара (H.swings): у биты — по счёту обычных ударов (сильный — отдельный),
+        // у топора — три широких по кругу, добивание (execs) — свой удар сверху
+        if (e.weapon === 'axe'){ S.swingVar = ((H.swings || 1) - 1) % 3; S.swingExec = !!e.execs; S.swingHeavy = false; }
+        else { const every = Math.max(2, CFG.BAT_HEAVY_EVERY + ((R.mods && R.mods.heavyEvery) || 0)), n = (H.swings || 1) - Math.floor((H.swings || 1) / every); S.swingVar = (n - 1 + 400) % 4; S.swingExec = false; S.swingHeavy = !!e.heavy; }
+        FX.swingArc(H.x, H.y, e.aim, e.heavy, e.hits > 0, e.heavy || e.weapon === 'axe' ? -1 : S.swingVar);
+        if (e.heavy && e.hits > 0) shake(Math.cos(e.aim), -Math.sin(e.aim)); break;
+      }
+      case 'windup': if (e.weapon === 'axe') S.windVar = (H.swings || 0) % 3; break;
       case 'heroHurt': FX.burst(H.x, 1.1, H.y, 0xe0533d, 5, 3); break;
       case 'pickup': if (e.kind !== 'xp') FX.ring(H.x, H.y, e.kind === 'item' ? 0xffd36b : 0xfff0c8, 0.6, 2.2, 0.35); break;
       case 'levelup': FX.ring(H.x, H.y, PAL.xp, 0.5, 4, 0.6); break;
@@ -1423,7 +1601,7 @@ const Render = (() => {
   function easeBack(u){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); }
   function farmPoint(name){ return FS[name]; }
 
-  return { init, resize, warmup, reloadModels, snapCamera, buildRaid, syncRaid, onRaidEvent, buildFarm, syncFarm, project, render, size, shake, setReducedMotion, setRack, farmFlyId,
+  return { setBeams, init, resize, warmup, reloadModels, snapCamera, buildRaid, syncRaid, onRaidEvent, buildFarm, syncFarm, project, render, size, shake, setReducedMotion, setRack, farmFlyId,
     get camera(){ return camera; }, get scene(){ return scene; }, get renderer(){ return renderer; }, get raidG(){ return raidG; }, S, FS, take, give,
     addShadow, tileWall, plane, recolor, disposeObj, get reducedMotion(){ return reducedMotion; } };
 })();

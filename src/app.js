@@ -9,7 +9,7 @@ for (const k in TUNE) CFG[k] = TUNE[k];
 /* КОНЕЦ TUNE */
 
 const APP = {
-  VERSION: 'v0.3 · 11.12.2026', // показывается в настройках и в хуке DO_VOROT.version — по ней сверяют выкладку
+  VERSION: 'v0.3.1 · 12.12.2026', // показывается в настройках и в хуке DO_VOROT.version — по ней сверяют выкладку
   SAVE_KEY: 'do-vorot.v3',   // localStorage: { M, settings } — v0.3 с чистого старта (сейв v1 не читаем и не трогаем)
   MAX_SUB: 8,                // лимит подшагов ядра за кадр (защита от спирали)
   HITSTOP_MS: 45,            // стоп-кадр на сильном ударе (DESIGN «Ощущение в руке»)
@@ -556,15 +556,26 @@ function farmBotTarget(p){
   }
   return null;
 }
+// значки построек двора для подписей в мире
+const SITE_ICON = { bed1: 'bed', bed2: 'bed', radio: 'radio', yard2: 'yard', stand: 'stand', lab: 'lab', rack: 'rack' };
+// сколько дел на верстаке можно сделать прямо сейчас (точка на подписи): изучить, собрать, улучшить героя
+function benchTodo(M){
+  try {
+    const bl = Base.call('bpList', [], M) || [], enough = c => Object.keys(c || {}).every(k => (k === 'tokens' ? M.tokens : RES[k] ? M.store[k] : (M.parts || {})[k] || 0) >= c[k]);
+    let n = bl.filter(b => b.state === 'owned' && enough(Base.call('researchNeed', b.cost, M, b.id))).length;
+    n += bl.filter(b => (b.kind === 'weapon' || b.kind === 'gear') && b.state === 'known' && !Base.call('isMade', false, M, b.id) && enough(Base.call('assembleNeed', null, M, b.id))).length;
+    return n;
+  } catch (e){ return 0; }
+}
 // подписи над объектами фермы и подсказка внизу
 function farmLabels(){
   const M = G.M, F = G.F, L = FARM, now = Date.now(), list = [];
-  list.push({ x: L.gate.x, y: L.gate.y - 0.5, h: 3.2, html: 'Ворота · на вылазку', cls: 'go' });
+  list.push({ x: L.gate.x, y: L.gate.y - 0.5, h: 3.2, html: UI.icon('gate') + 'Вылазка', cls: 'go' });
   const W = (M.loadout && M.loadout.weapon) || 'bat';
-  list.push({ x: L.bench.x, y: L.bench.y, h: 2.9, html: 'Верстак · ' + (typeof KITS !== 'undefined' && M.kit && KITS[M.kit] && !M.loadout ? KITS[M.kit].name : Base.nm(W)) });
+  list.push({ x: L.bench.x, y: L.bench.y, h: 2.9, html: UI.icon('wrench') + 'Верстак' + (benchTodo(M) ? '<span class="dot">' + benchTodo(M) + '</span>' : '') });
   for (const r in L.piles){
     if (!RES[r]) continue; const n = Math.max(0, (M.store[r] || 0) - (F.incoming[r] || 0));
-    if (n || r === 'wood' || r === 'metal') list.push({ x: L.piles[r].x, y: L.piles[r].y, h: 1.4, html: UI.icon(r) + ' ' + n, cls: 'pile' });
+    if (n || r === 'wood' || r === 'metal') list.push({ x: L.piles[r].x, y: L.piles[r].y, h: 1.4, html: UI.icon(r) + n, cls: 'pile' });
   }
   for (const id in L.sites){
     if (!farmSiteOn(id)) continue;
@@ -573,20 +584,21 @@ function farmLabels(){
       if (id === 'bed1' || id === 'bed2'){
         const i = id === 'bed1' ? 0 : 1, c = M.crops[i]; if (!c) continue;
         const left = Math.max(0, c.readyAt - now);
-        list.push({ x: s.x, y: s.y, h: 1.4, html: left ? UI.icon('ration') + ' ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : UI.icon('ration') + ' готов — пройди', cls: left ? '' : 'ok' });
+        list.push({ x: s.x, y: s.y, h: 1.4, html: left ? UI.icon('ration') + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : UI.icon('ration') + 'готов', cls: left ? '' : 'ok' });
       } else if (s.act){
-        const tag = id === 'radio' ? (F.calling ? 'Рация · приём!' : 'Рация') : B.name;
-        list.push({ x: s.x, y: s.y, h: id === 'lab' ? 2.9 : 2.3, html: tag, cls: id === 'radio' && F.calling ? 'go' : 'ok' });
-      } else if (id === 'rack') list.push({ x: s.x, y: s.y, h: 2.2, html: B.name + ' ✓', cls: 'ok' });
+        const tag = id === 'radio' ? (F.calling ? 'Приём!' : 'Рация') : id === 'stand' ? 'Стенд' : id === 'lab' ? 'Лаборатория' : B.name;
+        list.push({ x: s.x, y: s.y, h: id === 'lab' ? 2.9 : 2.3, html: UI.icon(SITE_ICON[id] || id) + tag, cls: id === 'radio' && F.calling ? 'go' : '' });
+      } else if (id === 'rack') list.push({ x: s.x, y: s.y, h: 2.2, html: UI.icon('rack') + '<span class="ck"></span>', cls: '' });
       continue;
     }
     const op = F.pending[id] ? { ok: true } : siteOpen(M, id);   // пока материалы летят — это стройка, не замок
-    if (!op.ok){ list.push({ x: s.x, y: s.y, h: 1.5, html: '🔒 ' + B.name, cls: 'lock' }); continue; }
+    if (!op.ok){ list.push({ x: s.x, y: s.y, h: 1.5, html: UI.icon('lock') + UI.icon(SITE_ICON[id] || id), cls: 'lock' }); continue; }
     const paid = M.paid[id] || {}, inc = F.incomingSite[id] || {};
-    const parts = Object.keys(B.cost).map(r => Math.max(0, (paid[r] || 0) - (inc[r] || 0)) + '/' + B.cost[r] + ' ' + UI.icon(r)).join(' ');
-    list.push({ x: s.x, y: s.y, h: id === 'radio' ? 2.0 : 1.5, html: (id === 'radio' ? 'Рация сломана · ' : B.name + ' ') + parts });
+    // стройка: значок постройки, полоса оплаченного и сколько ещё каждого ресурса
+    let got = 0, all = 0; const left = Object.keys(B.cost).map(r => { const n = Math.max(0, (paid[r] || 0) - (inc[r] || 0)); got += Math.min(n, B.cost[r]); all += B.cost[r]; return B.cost[r] - n > 0 ? UI.icon(r) + (B.cost[r] - n) : ''; }).join('');
+    list.push({ x: s.x, y: s.y, h: id === 'radio' ? 2.0 : 1.5, html: UI.icon(SITE_ICON[id] || id) + '<span class="mini"><i style="width:' + Math.round(got / Math.max(1, all) * 100) + '%"></i></span>' + left, cls: 'build' });
   }
-  UI.worldLabels(list);
+  UI.worldLabels(list, F.hero);
   // подсказка: ближайшая цель (goals меты), иначе — стройка с материалами на складе, паёк, ворота
   let hint = '';
   if (FX.flying() || F.calling) hint = '';
@@ -608,8 +620,8 @@ function raidLabels(R){
   const camps = {};
   for (const z of R.zombies) if (z.idle && z.camp !== undefined){ const c = camps[z.camp] || (camps[z.camp] = [0, 0, 0]); c[0] += z.x; c[1] += z.y; c[2]++; }
   for (const k in camps){ const c = camps[k]; list.push({ x: c[0] / c[2], y: c[1] / c[2], h: 2.6, html: 'z z z', cls: 'zz' }); }
-  if (ws && !ws.opened && (ws.kind === 'workshop' || !ws.kind)) list.push({ x: ws.x, y: ws.y, h: 2.6, html: 'Мастерская' + (R.opts.demo ? ' · диск!' : '') });
-  if (R.phase === 'play' && (!R.truck.state || R.truck.state === 'parked') && (R.t < 8 || R.truck.inZone)) list.push({ x: R.truck.x, y: R.truck.y, h: 2.8, html: R.truck.inZone ? 'Стой — заводим!' : 'Пикап · стой рядом = уехать', cls: 'go' });
+  if (ws && !ws.opened && (ws.kind === 'workshop' || !ws.kind)) list.push({ x: ws.x, y: ws.y, h: 2.6, html: UI.icon('wrench') + 'Мастерская' + (R.opts.demo ? ' · диск!' : '') });
+  if (R.phase === 'play' && (!R.truck.state || R.truck.state === 'parked') && (R.t < 8 || R.truck.inZone)) list.push({ x: R.truck.x, y: R.truck.y, h: 2.8, html: UI.icon('truck') + (R.truck.inZone ? 'Стой — заводим!' : 'стой рядом — домой'), cls: 'go' });
   if (window.RaidX) RaidX.labels(R, list);
   UI.worldLabels(list);
 }
@@ -623,7 +635,7 @@ function act(a, arg){
   const r = Base.act(a, arg, M);
   if (r){
     if (r.log) log('event', r.log[0], r.log[1]);
-    if (r.msg) UI.toast(r.msg, r.ok ? 1600 : 2200);
+    if (r.msg) UI.toast(r.msg, r.ok ? 1600 : 2200, !r.ok);
     if (!r.ok && !r.quiet) Sfx.play('bagFull');
     if (r.sfx) Base.sfx(r.sfx);
     if (r.ok && !r.quiet) save();

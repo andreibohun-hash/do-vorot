@@ -122,6 +122,156 @@
       "sha256": "085a5cf5f45675a5cc78363f451a5f060d8b1107b3e685cd2130a6203b6ac4c7"
     },
     {
+      "file": "assets/icons/perk_axe_dmg.png",
+      "bytes": 57838,
+      "sha256": "fa27f4fdce2c20479a5b3e9e00afa930228690e2529542df979833138f377c06"
+    },
+    {
+      "file": "assets/icons/perk_axe_exec.png",
+      "bytes": 53923,
+      "sha256": "a22b112a2b4b9a79096fa2a161b9286a5e68a16e28dae2ab0e87882523c49816"
+    },
+    {
+      "file": "assets/icons/perk_axe_haste.png",
+      "bytes": 57562,
+      "sha256": "274e1efd0ffc6ed5916b376b522a083b23415477afccb1e8a7cd907555159589"
+    },
+    {
+      "file": "assets/icons/perk_axe_quake.png",
+      "bytes": 57845,
+      "sha256": "3136655e253c188df32ef81690a2398ad5716bdad466ceb4843681d5659c9029"
+    },
+    {
+      "file": "assets/icons/perk_bat_arc.png",
+      "bytes": 54244,
+      "sha256": "4a736a4ed2918c78c01feeebc4781b182b2626752ef074a81eea3b73f0db6677"
+    },
+    {
+      "file": "assets/icons/perk_bat_dmg.png",
+      "bytes": 40342,
+      "sha256": "42350c4ee6410db71bcf54b8c2913914267458721fbdfd59538a16db0f6d313e"
+    },
+    {
+      "file": "assets/icons/perk_bat_heavy.png",
+      "bytes": 59558,
+      "sha256": "010fd5df2689ae287e49e0567af6b6efbb6daf95334c9026e1013482584cf2be"
+    },
+    {
+      "file": "assets/icons/perk_bat_ram.png",
+      "bytes": 48552,
+      "sha256": "fcb2981b2f5183d4752b8ebc2c791f49e4ec4917f790dd3f5d0b0dfaa652cfea"
+    },
+    {
+      "file": "assets/icons/perk_bat_speed.png",
+      "bytes": 41189,
+      "sha256": "3443dd85e6b71f074ae8f3801048212f3a37199d0b00994bd44f3db114c707a4"
+    },
+    {
+      "file": "assets/icons/perk_bat_spin.png",
+      "bytes": 72028,
+      "sha256": "800e0c1f164607f3a2f8f4505a46b730933a9269a188fc05ac2316f8a3adbbbb"
+    },
+    {
+      "file": "assets/icons/perk_boots.png",
+      "bytes": 56860,
+      "sha256": "5b63038281ed5e44fe49b9cc689d59710d8bb8da24521b1e1a4394bbf4343c65"
+    },
+    {
+      "file": "assets/icons/perk_hands.png",
+      "bytes": 47946,
+      "sha256": "188bd1dd84ff4f6a2bf6d9143e817f926c5b11072c8d408eeec944d50b5131cb"
+    },
+    {
+      "file": "assets/icons/perk_heavy_breaker.png",
+      "bytes": 62901,
+      "sha256": "08f5ed405691f14a1d482a133c47d88dee6e2462bf3e823429a8090992663579"
+    },
+    {
+      "file": "assets/icons/perk_heavy_stagger.png",
+      "bytes": 52045,
+      "sha256": "44baefe72a5edebe55c5522fa7ef0b5f1c3c70ad5211ba841fb57d7cc034d377"
+    },
+    {
+      "file": "assets/icons/perk_levelup.png",
+      "bytes": 52650,
+      "sha256": "cff08bba05ee21c3703646186565ba036e9135fbb28779b75cb1c4a9b619bb63"
+    },
+    {
+      "file": "assets/icons/perk_line_brace.png",
+      "bytes": 62451,
+      "sha256": "ce55b2929ae72c5a8534d1903160c5236d3cf876a8ebd9ebffcb404a1828db6b"
+    },
+    {
+      "file": "assets/icons/perk_lowhp_leech.png",
+      "bytes": 46677,
+      "sha256": "d41485153f760c59b6141ad85e36f1427e0d6923a47f36dbfe34e5dfb4a348b3"
+    },
+    {
+      "file": "assets/icons/perk_lowhp_rage.png",
+      "bytes": 55466,
+      "sha256": "31aa9e593fb24502a1f49fb0699d9e23b4b8e9e94ed058746766145afbcb749f"
+    },
+    {
+      "file": "assets/icons/perk_nlr_last_fan.png",
+      "bytes": 54211,
+      "sha256": "82a17340055e159f44f0189fcd530a44c02bb172f954ecf00fae09ddf7a01adf"
+    },
+    {
+      "file": "assets/icons/perk_nlr_last_shock.png",
+      "bytes": 51360,
+      "sha256": "a38260ce2928565b267b2713fb6612d1d8239bde6cf79daaf73b86da33167998"
+    },
+    {
+      "file": "assets/icons/perk_nlr_last_spike.png",
+      "bytes": 41522,
+      "sha256": "7c4b1d1fcbb45b68627f6abb212c64f3a1414c3af48243f204e687c7ecf67384"
+    },
+    {
+      "file": "assets/icons/perk_nlr_mag.png",
+      "bytes": 74313,
+      "sha256": "fa133b2e82354417bd4707f7ec88ba1148a51c800dc4fe573d473c0a67cde239"
+    },
+    {
+      "file": "assets/icons/perk_nlr_pierce.png",
+      "bytes": 49062,
+      "sha256": "7d33bea76bf28e5f70eb09791387e546bbb78164a14d50d67c6d422b051ce55c"
+    },
+    {
+      "file": "assets/icons/perk_nlr_rate.png",
+      "bytes": 49721,
+      "sha256": "6b584bc2099696064e71553f14256bdc797f468ae442407ad000a5b490bb3fc4"
+    },
+    {
+      "file": "assets/icons/perk_nlr_reload.png",
+      "bytes": 67588,
+      "sha256": "17408b848096b16135fd0e8c193c769426da6e781f9a49995c5543a12ee5a3d7"
+    },
+    {
+      "file": "assets/icons/perk_pockets.png",
+      "bytes": 81621,
+      "sha256": "699c72639a389e73bbe2a2647eb0fed8944e9c11b61533a508eb60e1dd901fce"
+    },
+    {
+      "file": "assets/icons/perk_ring_guard.png",
+      "bytes": 71226,
+      "sha256": "2cda9680ec593bcdc7772765374ad9a7cd869b00f4e35a3e252829367152895d"
+    },
+    {
+      "file": "assets/icons/perk_ring_thorns.png",
+      "bytes": 54287,
+      "sha256": "72f717254eb401d30edfd5564764f0edbbdabbff5f4310e07b12b77eb8e38377"
+    },
+    {
+      "file": "assets/icons/perk_streak_chain.png",
+      "bytes": 52005,
+      "sha256": "e314614edbd9643e8278973bb9fdead2b2e17c396ff31681c9ab2506c52e6b29"
+    },
+    {
+      "file": "assets/icons/perk_streak_heal.png",
+      "bytes": 57463,
+      "sha256": "2a4a725577ca6eaad1faad276fc1ec9594417887f522bf4693adda2686e95f0b"
+    },
+    {
       "file": "assets/icons/pneumo.png",
       "bytes": 103409,
       "sha256": "8d48ae4ce332dd6ddcc67966d3567145a681de1cfe155690fb2ea64e263f77bc"
@@ -342,19 +492,54 @@
       "sha256": "5272d0ef52f189d6e0a62827c76ec3698180d186956e2f5586d360dc66b2a5ff"
     },
     {
+      "file": "assets/ui/hero.png",
+      "bytes": 25926,
+      "sha256": "43d092065711ca4eb7cae0e6a56bc4ea560a817aeac684ed63f3a883e85071ed"
+    },
+    {
+      "file": "assets/ui/zone-depot-0.jpg",
+      "bytes": 21330,
+      "sha256": "0037357853a6dbb6ac5d02d662004c882ad8dc816f34118bd257a8cb1abab9a0"
+    },
+    {
+      "file": "assets/ui/zone-depot-1.jpg",
+      "bytes": 15797,
+      "sha256": "e2ec5c8523c6bb22e87e5f405db04f7394d1548ab51bf1bc857e0fa46c007800"
+    },
+    {
+      "file": "assets/ui/zone-depot-2.jpg",
+      "bytes": 20617,
+      "sha256": "deddf3c7ddee586790c5ddbdcdecd44ec9f94af5d17f3c56df6fa7911692f6f7"
+    },
+    {
+      "file": "assets/ui/zone-sawmill-0.jpg",
+      "bytes": 17684,
+      "sha256": "1a352becbe02b76fdc15face6726fddf3c68e2d30300deb6c01685890c8f1c5f"
+    },
+    {
+      "file": "assets/ui/zone-sawmill-1.jpg",
+      "bytes": 12430,
+      "sha256": "3396d32173c9e7414b8eaa43a25d41d15caf60a9d321d95260b48a563b8cdc96"
+    },
+    {
+      "file": "assets/ui/zone-sawmill-2.jpg",
+      "bytes": 13765,
+      "sha256": "faa9847c5d6c9d488122609596e352bb4cb2c39293baf99e194eda8b0b8c9c89"
+    },
+    {
       "file": "index.html",
-      "bytes": 14077,
-      "sha256": "daa530b3df812c14befaaf6c863a33923e4a594666c092ac0250f21923fecaf0"
+      "bytes": 2307,
+      "sha256": "a2257e886bacc5a25e13c55691c12144e12370c355b99cd2ac5f95450fb8068e"
     },
     {
       "file": "src/app.js",
-      "bytes": 58669,
-      "sha256": "2b3622320a1e79661e6f7aeab18965e6c4e2c4721d01ede7f51d139115d45db8"
+      "bytes": 60094,
+      "sha256": "c934bc4fe4315223b2827348ae0320d4198b75ebd21b56d84e48b2cc1d3900a8"
     },
     {
       "file": "src/assets.js",
-      "bytes": 27820,
-      "sha256": "70bc5f06aa866b40700d153267c9c25a411ba120b0c96f41e29bc872a79efe43"
+      "bytes": 54591,
+      "sha256": "fff340fed2a3e786a4fac9514b2bbbb672f5d2eef83ae5adeb96f6e9bb051ec0"
     },
     {
       "file": "src/audio.js",
@@ -363,13 +548,13 @@
     },
     {
       "file": "src/base.css",
-      "bytes": 7699,
-      "sha256": "4f180100417074abeecaa32061ab15df6d5585b1a6ce72aa8531854c3e758fa9"
+      "bytes": 15312,
+      "sha256": "dfb7c008a22095d2399296e7491f3e57e34afa3617577e26c16b1d772fa6cd67"
     },
     {
       "file": "src/baseui.js",
-      "bytes": 43602,
-      "sha256": "11e3f20a5a2a0c8343693632ccd3dca94882a1cbe47455bc0d5be194cac1cfe2"
+      "bytes": 51682,
+      "sha256": "be2fe426ac17c5cfc939332645daea60a8a52eba31162c8455564cb87d0adca5"
     },
     {
       "file": "src/bots.js",
@@ -403,8 +588,8 @@
     },
     {
       "file": "src/fx.js",
-      "bytes": 21422,
-      "sha256": "26f5b4d3ab7a71cdf3acb3645d36f0ef88afe7b37853e0d62cf019874e8f8553"
+      "bytes": 22052,
+      "sha256": "25cdf05dbf8b54466073cad23ecd05bf692fd8bf18dfa5060cf3de29ffc8461e"
     },
     {
       "file": "src/input.js",
@@ -423,23 +608,28 @@
     },
     {
       "file": "src/raidx.css",
-      "bytes": 6129,
-      "sha256": "32a6c46dfe745fc5331689d77aace73b3693cf3d6d96e40be8476d9ceeb6c37f"
+      "bytes": 16174,
+      "sha256": "f667a047a85c6a338ee92d58b9c12d569ba1c45b73dbbb95b8347c085379f190"
     },
     {
       "file": "src/raidx.js",
-      "bytes": 103255,
-      "sha256": "b0ae2f9b7f4eee6e4b0020496d3fc984c39f714e8dd7b9b3ca0a48a6fd2a6d0b"
+      "bytes": 104857,
+      "sha256": "e4de3c5a963004cd03b8b949ecbe9be82cdbd12364abfdb58c2140fdb845b518"
     },
     {
       "file": "src/render.js",
-      "bytes": 126181,
-      "sha256": "569704adab38174b832a1cdb38e21e6a387d28a9361aa2a9d22cb33f4cec728b"
+      "bytes": 145410,
+      "sha256": "856e4234a4516737773a945f522321002ebfb549a7421023d3f8f0ed244e78a0"
+    },
+    {
+      "file": "src/ui.css",
+      "bytes": 37266,
+      "sha256": "3845f1295d726de42b86ef9d24a9dba51d75d7dedbca6def1f48cee97388b2ae"
     },
     {
       "file": "src/ui.js",
-      "bytes": 35770,
-      "sha256": "1f7b0be697ea15f07adcfaaaaa22e559cfd797657f896f2640ca5c4b72a0eadf"
+      "bytes": 48124,
+      "sha256": "852bcd0cdc279e8cb20cc7c2097815b0558d8f1e99062d6bd868c41e81f02a05"
     },
     {
       "file": "vendor/THREE-LICENSE",

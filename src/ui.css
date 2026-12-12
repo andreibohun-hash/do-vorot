@@ -1,0 +1,374 @@
+/* ui.css — дизайн-система интерфейса v0.3.1 (владелец — пакет «UI/UX»): токены, компоненты, HUD двора, оверлеи.
+   Тема — потёртые крашеные игрушки на тёмных сине-графитовых панелях с металлическими уголками; акценты — тёплый
+   оранжевый и бирюзовый. Сетка 8 px, цели касания ≥ 48 px. Анимации стартуют с видимого состояния (PROTO-BASE §9),
+   body.rm и prefers-reduced-motion их выключают. Экраны базы — base.css, HUD рейда — raidx.css. */
+:root{
+  /* поверхности */
+  --bg:#10151d; --frame:#1b2230;
+  --ink:#0b0f15;                      /* обводка всего: кнопки, панели, чипы */
+  --pn-0:#151d29; --pn-1:#1f2a3a; --pn-2:#273548; --pn-3:#30425a; --pn-hi:#3d5371;
+  --steel:#8796a8; --steel-hi:#d3dde7; --steel-lo:#4a5869;
+  /* текст */
+  --tx:#f6efe2; --tx-2:#b8c5d6; --tx-3:#7d8ea5;
+  /* акценты */
+  --or:#ff9d2e; --or-hi:#ffc566; --or-lo:#c85d10;
+  --tl:#2ec4b3; --tl-hi:#8ff0e0; --tl-lo:#14806f;
+  --gn:#79cf43; --gn-hi:#c2f27e; --gn-lo:#3a8a1e;
+  --rd:#ff5b4a; --rd-hi:#ff9c87; --rd-lo:#b02518;
+  --gd:#ffd04a; --gd-lo:#c0861a;
+  --xp:#c3f25c; --hp:#7ed957;
+  /* редкость (рамка арта) */
+  --r-com:#7f8ea2; --r-unc:#5bbd45; --r-rare:#3f8cf0; --r-epic:#a65cf2; --r-leg:#ff9b2a; --r-gold:#ffcf3f; --r-teal:#2ec4b3;
+  /* шрифт: шкала */
+  --f-xs:12px; --f-s:14px; --f-m:16px; --f-l:19px; --f-xl:24px; --f-xxl:32px;
+  /* сетка и радиусы */
+  --u:8px; --hit:48px; --rad-s:10px; --rad:14px; --rad-l:20px;
+  --frame-w:430px; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  --hud-h:52px;                       /* высота верхней полосы ресурсов двора: лист базы начинается под ней */
+  /* обводка заголовков: восемь теней по кругу */
+  --stroke:-2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink),2px 2px 0 var(--ink),0 -2px 0 var(--ink),0 2px 0 var(--ink),-2px 0 0 var(--ink),2px 0 0 var(--ink),0 4px 0 var(--ink);
+  --stroke-s:-1.5px -1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px 1.5px 0 var(--ink),0 2.5px 0 var(--ink);
+  /* металлический уголок с заклёпкой — четыре поворота */
+  --cTL:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M2 26V9a7 7 0 0 1 7-7h17v8H13a3 3 0 0 0-3 3v13z' fill='%238796a8' stroke='%230b0f15' stroke-width='2'/%3E%3Cpath d='M4.5 23V9.5a5 5 0 0 1 5-5H23' fill='none' stroke='%23e3ebf2' stroke-width='1.4' opacity='.65'/%3E%3Ccircle cx='9.5' cy='9.5' r='2.6' fill='%23dfe7ef' stroke='%230b0f15' stroke-width='1.3'/%3E%3C/svg%3E");
+  --cTR:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cg transform='rotate(90 14 14)'%3E%3Cpath d='M2 26V9a7 7 0 0 1 7-7h17v8H13a3 3 0 0 0-3 3v13z' fill='%238796a8' stroke='%230b0f15' stroke-width='2'/%3E%3Ccircle cx='9.5' cy='9.5' r='2.6' fill='%23dfe7ef' stroke='%230b0f15' stroke-width='1.3'/%3E%3C/g%3E%3C/svg%3E");
+  --cBR:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cg transform='rotate(180 14 14)'%3E%3Cpath d='M2 26V9a7 7 0 0 1 7-7h17v8H13a3 3 0 0 0-3 3v13z' fill='%236c7a8c' stroke='%230b0f15' stroke-width='2'/%3E%3Ccircle cx='9.5' cy='9.5' r='2.6' fill='%23c3ced9' stroke='%230b0f15' stroke-width='1.3'/%3E%3C/g%3E%3C/svg%3E");
+  --cBL:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cg transform='rotate(270 14 14)'%3E%3Cpath d='M2 26V9a7 7 0 0 1 7-7h17v8H13a3 3 0 0 0-3 3v13z' fill='%236c7a8c' stroke='%230b0f15' stroke-width='2'/%3E%3Ccircle cx='9.5' cy='9.5' r='2.6' fill='%23c3ced9' stroke='%230b0f15' stroke-width='1.3'/%3E%3C/g%3E%3C/svg%3E");
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.25 "Nunito",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit}
+#frame{position:relative;width:min(100vw,var(--frame-w));height:100dvh;height:100svh;margin:0 auto;background:var(--frame);overflow:hidden}
+#game{position:absolute;inset:0;touch-action:none}
+#layer{position:absolute;inset:0;pointer-events:none}
+.spacer{flex:1}
+
+/* ===== типографика ===== */
+.h-xl{font-size:var(--f-xxl);font-weight:1000;color:#fff6e2;text-shadow:var(--stroke);letter-spacing:.5px;line-height:1.05}
+.h-l{font-size:var(--f-xl);font-weight:1000;color:#fff6e2;text-shadow:var(--stroke);line-height:1.1}
+.h-m{font-size:var(--f-l);font-weight:900;color:#fff6e2;text-shadow:var(--stroke-s);line-height:1.15}
+.num{font-weight:1000;color:#fff;text-shadow:var(--stroke-s);font-variant-numeric:tabular-nums}
+.dim{color:var(--tx-2)}
+.mute{color:var(--tx-3)}
+
+/* ===== кнопки: объёмная, нижняя грань, блик, нажатие ===== */
+.btn{--b:var(--or);--b-hi:var(--or-hi);--b-lo:var(--or-lo);--b-tx:#fff;
+  position:relative;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:var(--hit);box-sizing:border-box;
+  pointer-events:auto;cursor:pointer;margin:0;padding:8px 14px 10px;border:3px solid var(--ink);border-radius:var(--rad);
+  background:linear-gradient(180deg,var(--b-hi) 0%,var(--b) 46%,var(--b) 70%,var(--b-lo) 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -4px 0 rgba(0,0,0,.16),0 4px 0 var(--ink),0 6px 8px rgba(0,0,0,.28);
+  color:var(--b-tx);font:1000 var(--f-l)/1.05 "Nunito",system-ui,sans-serif;text-shadow:var(--stroke-s);letter-spacing:.2px;
+  transition:transform .06s ease-out,box-shadow .06s ease-out,filter .12s}
+.btn::after{content:"";position:absolute;left:10px;right:40%;top:5px;height:5px;border-radius:4px;background:rgba(255,255,255,.38);pointer-events:none}
+.btn:active,.btn.press{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.16),0 0 0 var(--ink),0 2px 3px rgba(0,0,0,.25)}
+.btn img{width:24px;height:24px;flex:none;filter:drop-shadow(0 1px 0 var(--ink))}
+.btn.teal{--b:var(--tl);--b-hi:var(--tl-hi);--b-lo:var(--tl-lo)}
+.btn.green{--b:var(--gn);--b-hi:var(--gn-hi);--b-lo:var(--gn-lo)}
+.btn.red{--b:var(--rd);--b-hi:var(--rd-hi);--b-lo:var(--rd-lo)}
+.btn.ghost,.btn.steel{--b:var(--pn-3);--b-hi:var(--pn-hi);--b-lo:var(--pn-1);--b-tx:var(--tx);font-size:var(--f-m)}
+.btn.ghost::after,.btn.steel::after{background:rgba(255,255,255,.12)}
+.btn.dash{--b:transparent;--b-hi:transparent;--b-lo:transparent;border:2px dashed var(--steel-lo);box-shadow:none;font-size:var(--f-s);font-weight:800;color:var(--tx-2);text-shadow:none;min-height:44px}
+.btn.dash::after{display:none}
+.btn.big{min-height:64px;font-size:var(--f-xxl);border-radius:var(--rad-l);letter-spacing:1px;text-transform:uppercase}
+.btn.small{width:auto;display:inline-flex;min-height:44px;font-size:var(--f-m);padding:6px 14px 8px;border-radius:12px}
+.btn[disabled]{--b:#4b5868;--b-hi:#6a7889;--b-lo:#3a4552;--b-tx:#c3ccd6;filter:saturate(.3);cursor:default}
+.btn[disabled]:active{transform:none}
+.btn-round{pointer-events:auto;cursor:pointer;width:var(--hit);height:var(--hit);border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
+  border:3px solid var(--ink);background:radial-gradient(circle at 50% 30%,var(--pn-hi),var(--pn-2) 70%);color:var(--tx);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 3px 0 var(--ink),0 5px 8px rgba(0,0,0,.3);box-sizing:border-box;position:relative;transition:transform .06s}
+.btn-round:active,.btn-round.press{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 0 0 var(--ink)}
+.btn-round svg path{fill:#e8eef4}
+.row{display:flex;gap:var(--u)}
+.row>.btn{flex:1}
+
+/* ===== бейдж и счётчик ===== */
+.badge{position:absolute;right:-6px;top:-8px;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;border-radius:11px;border:2.5px solid var(--ink);
+  background:linear-gradient(var(--rd-hi),var(--rd) 50%,var(--rd-lo));color:#fff;font:1000 13px/17px "Nunito",sans-serif;text-align:center;text-shadow:0 1px 0 var(--ink);pointer-events:none}
+.badge.dark{background:var(--pn-0);color:var(--tx)}
+.badge.ok{background:linear-gradient(var(--gn-hi),var(--gn) 50%,var(--gn-lo))}
+
+/* ===== полоса прогресса ===== */
+.pbar{position:relative;height:12px;border-radius:7px;background:var(--pn-0);border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(0,0,0,.35);overflow:hidden}
+.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(var(--gn-hi),var(--gn) 55%,var(--gn-lo));transition:width .35s cubic-bezier(.2,.9,.3,1)}
+.pbar i::after{content:"";position:absolute;left:3px;right:3px;top:2px;height:2px;border-radius:2px;background:rgba(255,255,255,.45)}
+.pbar.or i{background:linear-gradient(var(--or-hi),var(--or) 55%,var(--or-lo))}
+.pbar.tl i{background:linear-gradient(var(--tl-hi),var(--tl) 55%,var(--tl-lo))}
+.pbar.rd i{background:linear-gradient(var(--rd-hi),var(--rd) 55%,var(--rd-lo))}
+
+/* ===== чип ресурса (HUD) ===== */
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{position:relative;display:flex;align-items:center;gap:2px;height:30px;box-sizing:border-box;padding:0 9px 0 2px;border-radius:16px;
+  background:linear-gradient(var(--pn-2),var(--pn-0));border:2.5px solid var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 0 rgba(0,0,0,.35);
+  color:#fff;font:1000 var(--f-m)/1 "Nunito",sans-serif;text-shadow:var(--stroke-s);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip img{width:28px;height:28px;margin:-4px 0 -4px -6px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+.chip.zero{color:var(--tx-3)}
+.chip.zero img{filter:grayscale(.6) brightness(.8)}
+.chip.tok{background:linear-gradient(#5a4a22,#2c2410);border-color:var(--ink)}
+.chip.pulse{animation:pulse .4s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pulse{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+.chip.rare{background:linear-gradient(#7a5a12,#3a2a08);box-shadow:0 0 0 2px var(--gd),0 0 10px rgba(255,208,74,.6)}
+
+/* ===== чип цены: есть/нужно; хватает — зелёным, нет — красным со значком ===== */
+.ci{position:relative;display:inline-flex;align-items:center;gap:1px;height:28px;box-sizing:border-box;padding:0 8px 0 2px;border-radius:9px;
+  background:var(--pn-0);border:2px solid rgba(0,0,0,.6);box-shadow:inset 0 2px 0 rgba(0,0,0,.3);
+  font:1000 var(--f-s)/1 "Nunito",sans-serif;color:var(--gn-hi);text-shadow:0 1.5px 0 var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ci img{width:26px;height:26px;margin:-3px 1px -3px -3px;filter:drop-shadow(0 1px 0 rgba(0,0,0,.5))}
+.ci small{font-size:12px;color:var(--tx-2);font-weight:900}
+.ci.short{color:var(--rd-hi);border-color:var(--rd-lo);background:linear-gradient(#3a1c1c,#2a1414)}
+.ci.short::after{content:"!";position:absolute;right:-5px;top:-7px;width:15px;height:15px;border-radius:50%;background:var(--rd);border:2px solid var(--ink);color:#fff;font:1000 11px/15px "Nunito",sans-serif;text-align:center;text-shadow:none}
+.ci.plain{color:#fff}
+.ci.tok{color:var(--gd)}
+.cost{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cost.free{font-weight:900;color:var(--gn-hi);font-size:var(--f-s)}
+
+/* ===== подсказка-причина: чип с иконкой, тап — подробности тостом ===== */
+.why{display:inline-flex;align-items:center;gap:5px;max-width:100%;box-sizing:border-box;min-height:32px;padding:4px 10px 4px 6px;border-radius:10px;
+  background:rgba(11,15,21,.55);border:2px dashed var(--steel-lo);color:var(--tx-2);font:800 var(--f-xs)/1.2 "Nunito",sans-serif;pointer-events:auto;cursor:pointer}
+.why img{width:22px;height:22px;flex:none}
+.why b{color:var(--or-hi);font-weight:1000}
+.why.lock::before{content:"";width:14px;height:16px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath d='M3 7V5a4 4 0 0 1 8 0v2' fill='none' stroke='%23b8c5d6' stroke-width='2'/%3E%3Crect x='1' y='7' width='12' height='9' rx='2' fill='%23b8c5d6'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* ===== панель: тёмная сталь с уголками ===== */
+.panel{position:relative;background:linear-gradient(180deg,var(--pn-2),var(--pn-1) 40%,var(--pn-1));border:3px solid var(--ink);border-radius:var(--rad-l);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.06),inset 0 3px 0 rgba(255,255,255,.08),0 6px 0 rgba(0,0,0,.45),0 14px 30px rgba(0,0,0,.4)}
+.panel::before{content:"";position:absolute;inset:-3px;pointer-events:none;z-index:3;
+  background:var(--cTL) left top/28px no-repeat,var(--cTR) right top/28px no-repeat,var(--cBR) right bottom/28px no-repeat,var(--cBL) left bottom/28px no-repeat}
+.well{background:rgba(11,15,21,.45);border:2px solid rgba(0,0,0,.5);border-radius:var(--rad);box-shadow:inset 0 2px 0 rgba(0,0,0,.3)}
+
+/* ===== оверлей и лист ===== */
+#overlay{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:stretch;justify-content:flex-end;box-sizing:border-box;padding:0;
+  background:linear-gradient(rgba(8,12,18,.05),rgba(8,12,18,.6) 70%);pointer-events:auto}
+#overlay.on{display:flex}
+#overlay.closing,#overlay.closing *{pointer-events:none!important}
+#overlay.sheet{top:calc(var(--hud-h) + var(--safe-t))}
+#overlay.dlg{justify-content:center;padding:calc(12px + var(--safe-t)) 10px calc(12px + var(--safe-b));background:rgba(8,12,18,.62)}
+#overlay.lvl{justify-content:flex-end;background:linear-gradient(rgba(8,12,18,.1) 15%,rgba(8,12,18,.72) 45%,rgba(8,12,18,.85))}
+.card{display:flex;flex-direction:column;width:100%;max-height:100%;box-sizing:border-box;color:var(--tx);
+  background:linear-gradient(180deg,var(--pn-2),var(--pn-1) 120px);border:3px solid var(--ink);border-bottom:0;border-radius:24px 24px 0 0;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 -6px 24px rgba(0,0,0,.45);position:relative}
+.card::before{content:"";position:absolute;inset:-3px -3px auto -3px;height:30px;pointer-events:none;z-index:3;background:var(--cTL) left top/28px no-repeat,var(--cTR) right top/28px no-repeat}
+#overlay.dlg .card{max-width:400px;margin:0 auto;border-bottom:3px solid var(--ink);border-radius:var(--rad-l);box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 6px 0 rgba(0,0,0,.5),0 16px 40px rgba(0,0,0,.5)}
+#overlay.dlg .card::before{inset:-3px;height:auto;background:var(--cTL) left top/28px no-repeat,var(--cTR) right top/28px no-repeat,var(--cBR) right bottom/28px no-repeat,var(--cBL) left bottom/28px no-repeat}
+#overlay.lvl .card{background:none;border:0;box-shadow:none}
+#overlay.lvl .card::before{display:none}
+.card.go,#overlay.on .card.go{animation:sheetIn .26s cubic-bezier(.2,1.25,.4,1)}
+#overlay.dlg .card.go{animation:dlgIn .24s cubic-bezier(.2,1.4,.4,1)}
+#overlay.closing .card{animation:sheetOut .14s ease-in forwards}
+@keyframes sheetIn{0%{transform:translateY(64px)}100%{transform:none}}
+@keyframes sheetOut{0%{transform:none}100%{transform:translateY(40px)}}
+@keyframes dlgIn{0%{transform:scale(.92)}100%{transform:none}}
+/* шапка листа: шильдик с заголовком */
+.sh{position:relative;display:flex;align-items:center;gap:var(--u);padding:12px 14px 6px;flex:none}
+.plq{display:flex;align-items:center;justify-content:center;gap:8px;margin:-26px auto 4px;padding:6px 22px 8px;min-height:44px;box-sizing:border-box;
+  background:linear-gradient(#34465f,#1d2838);border:3px solid var(--ink);border-radius:16px;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 0 0 2px rgba(255,157,46,.55),0 4px 0 var(--ink);position:relative;z-index:4;max-width:94%}
+.plq .h-l{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;letter-spacing:.5px}
+.plq.long .h-l{font-size:18px;letter-spacing:0}
+.plq img,.plq .gear{width:30px;height:30px;flex:none;filter:drop-shadow(0 2px 0 var(--ink))}
+.plq.red{box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 0 0 2px rgba(255,91,74,.7),0 4px 0 var(--ink)}
+.plq.gold{background:linear-gradient(#6a5216,#3a2c0a);box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 0 0 2px var(--gd),0 4px 0 var(--ink),0 0 26px 6px rgba(255,208,74,.45)}
+.sub{margin:0 0 8px;text-align:center;font-size:var(--f-s);color:var(--tx-2);font-weight:700}
+/* тело листа прокручивается; низ — главная кнопка под большим пальцем */
+.sb{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 12px 12px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.sb::-webkit-scrollbar{display:none}
+.sf{flex:none;display:flex;gap:var(--u);align-items:stretch;padding:10px 12px calc(12px + var(--safe-b));background:linear-gradient(rgba(21,29,41,.0),var(--pn-0) 30%);border-top:2px solid rgba(0,0,0,.45);box-shadow:inset 0 2px 0 rgba(255,255,255,.04)}
+#overlay.dlg .sf{border-radius:0 0 18px 18px;padding-bottom:12px}
+.sf .btn{flex:1}
+.sf .btn.back{flex:0 0 auto;width:auto;min-width:96px}
+.sf>.btn.back:only-child{flex:1}
+/* старое ядро v0.2: комплекты строкой */
+.opt{display:flex;gap:10px;align-items:center;margin-top:8px;padding:8px;border:3px solid var(--ink);border-radius:14px;background:var(--pn-3);pointer-events:auto;cursor:pointer}
+.opt img{width:44px;height:44px}
+.opt .t{font-weight:900}
+.opt.sel{box-shadow:0 0 0 3px var(--or)}
+.sb.tabin-r{animation:tabR .2s ease-out}
+.sb.tabin-l{animation:tabL .2s ease-out}
+@keyframes tabR{0%{transform:translateX(22px)}100%{transform:none}}
+@keyframes tabL{0%{transform:translateX(-22px)}100%{transform:none}}
+/* секция */
+.sect{display:flex;align-items:center;gap:8px;margin:14px 2px 6px;font:1000 var(--f-xs)/1 "Nunito",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--tx-3)}
+.sect::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,rgba(125,142,165,.4),rgba(125,142,165,0))}
+.sect:first-child{margin-top:4px}
+
+/* ===== вкладки с иконками ===== */
+.tabs{display:flex;gap:6px;margin:2px 0 8px;padding:0 12px;flex:none}
+.tab{flex:1;min-width:0;min-height:56px;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 2px 5px;
+  border:3px solid var(--ink);border-radius:14px;background:linear-gradient(var(--pn-3),var(--pn-2));box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 3px 0 var(--ink);
+  color:var(--tx-2);font:900 var(--f-xs)/1.05 "Nunito",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .06s}
+.tab img,.tab svg{width:32px;height:32px;flex:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.4))}
+.tab:active,.tab.press{transform:translateY(2px)}
+.tab.on{background:linear-gradient(var(--or-hi),var(--or) 50%,var(--or-lo));color:#fff;text-shadow:var(--stroke-s);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 3px 0 var(--ink)}
+.tab.wide{flex-direction:row;gap:6px;font-size:var(--f-s)}
+
+/* ===== карточка предмета: арт в рамке редкости + название + строка + чипы + полоса + кнопка ===== */
+.icard{position:relative;display:grid;grid-template-columns:72px 1fr auto;gap:4px 10px;align-items:center;padding:8px 10px 8px 8px;margin-top:8px;
+  background:linear-gradient(var(--pn-3),var(--pn-2));border:3px solid var(--ink);border-radius:16px;box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 3px 0 rgba(0,0,0,.4)}
+.icard>.art{grid-row:1/span 2}
+.icard .nm{font:1000 var(--f-m)/1.15 "Nunito",sans-serif;color:#fff;text-shadow:var(--stroke-s);overflow:hidden;text-overflow:ellipsis}
+.icard .ln{font:700 var(--f-xs)/1.25 "Nunito",sans-serif;color:var(--tx-2);margin-top:1px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.icard .ft{grid-column:2/span 2;display:flex;flex-direction:column;gap:6px;min-width:0}
+.icard .act{grid-row:1;grid-column:3;align-self:start}
+.icard .act .btn{width:auto;min-width:96px;font-size:var(--f-m);min-height:44px;padding:6px 12px 8px}
+.icard.dim{background:linear-gradient(#26313f,#1d2633)}
+.icard.dim .nm{color:var(--tx-2)}
+.icard.done{background:linear-gradient(#24423a,#1b3029)}
+.icard.flash{animation:flash .6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 4px var(--gd),0 0 26px 8px rgba(255,208,74,.85);transform:scale(1.03)}100%{box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 3px 0 rgba(0,0,0,.4);transform:none}}
+/* арт в рамке редкости */
+.art{--rc:var(--r-com);position:relative;width:72px;height:72px;box-sizing:border-box;border-radius:14px;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--rc) 70%,#fff) 0,var(--rc) 45%,color-mix(in srgb,var(--rc) 55%,#000) 100%);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--rc) 50%,#fff),inset 0 -6px 10px rgba(0,0,0,.3)}
+.art img{width:80%;height:80%;filter:drop-shadow(0 3px 0 rgba(0,0,0,.35))}
+.art.sm{width:52px;height:52px;border-radius:11px}
+.art.lg{width:96px;height:96px;border-radius:18px}
+.art.unc{--rc:var(--r-unc)} .art.rare{--rc:var(--r-rare)} .art.epic{--rc:var(--r-epic)} .art.leg{--rc:var(--r-leg)} .art.gold{--rc:var(--r-gold)} .art.teal{--rc:var(--r-teal)}
+.art.lock{--rc:#3b4757}
+.art.lock img{filter:brightness(0) opacity(.45)}
+.art .badge{right:-7px;top:-7px}
+.art .ok{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;background:linear-gradient(var(--gn-hi),var(--gn-lo));border:2.5px solid var(--ink);box-sizing:border-box}
+.art .ok::after{content:"";position:absolute;left:5px;top:3px;width:6px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(40deg)}
+.sil{filter:brightness(0) opacity(.45)}
+/* статус-пометка справа (вместо кнопки) */
+.stamp{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:10px;border:2px solid var(--ink);font:1000 var(--f-xs)/1 "Nunito",sans-serif;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.stamp.ok{background:var(--gn-lo);color:#eaffd8}
+.stamp.sel{background:var(--tl-lo);color:#e0fffa}
+.stamp.lockd{background:var(--pn-0);color:var(--tx-3)}
+
+/* ===== плитки выбора (старт, продажа) ===== */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px 7px;min-height:var(--hit);pointer-events:auto;cursor:pointer;
+  border:3px solid var(--ink);border-radius:14px;background:linear-gradient(var(--pn-3),var(--pn-2));box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 3px 0 rgba(0,0,0,.45);
+  color:var(--tx);font:900 var(--f-xs)/1.1 "Nunito",sans-serif;text-align:center;transition:transform .06s}
+.tile:active,.tile.press{transform:translateY(2px)}
+.tile .art{width:56px;height:56px;border-radius:12px}
+.tile.sel{background:linear-gradient(#4a3416,#2e2110);box-shadow:0 0 0 3px var(--or),0 0 14px rgba(255,157,46,.6),0 3px 0 rgba(0,0,0,.45)}
+.tile.locked{opacity:.8}
+.tile.locked .art img{filter:brightness(0) opacity(.45)}
+.tile .tn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== тост ===== */
+#toast{position:absolute;left:50%;top:calc(var(--hud-h) + 12px + var(--safe-t));transform:translateX(-50%);z-index:12;pointer-events:none;display:none;width:max-content;max-width:86%;box-sizing:border-box;
+  padding:9px 16px 10px;border-radius:16px;border:3px solid var(--ink);background:linear-gradient(var(--pn-3),var(--pn-1));box-shadow:inset 0 0 0 2px rgba(255,157,46,.5),0 4px 0 var(--ink),0 8px 18px rgba(0,0,0,.45);
+  color:#fff;font:900 var(--f-m)/1.25 "Nunito",sans-serif;text-align:center;text-shadow:0 1.5px 0 var(--ink)}
+#toast img{width:24px!important;height:24px!important;vertical-align:-6px!important}
+/* в рейде тост ниже верхнего HUD и карточки находки, над героем */
+.m-raid #toast{top:38%}
+#toast.go{animation:toastIn .28s cubic-bezier(.2,1.5,.4,1)}
+#toast.bad{box-shadow:inset 0 0 0 2px rgba(255,91,74,.7),0 4px 0 var(--ink),0 8px 18px rgba(0,0,0,.45)}
+@keyframes toastIn{0%{transform:translateX(-50%) translateY(-10px) scale(1.08)}100%{transform:translateX(-50%)}}
+
+/* ===== HUD: общий ===== */
+.hud{position:absolute;left:0;right:0;top:0;padding:calc(8px + var(--safe-t)) 10px 0;display:flex;gap:8px;align-items:flex-start;pointer-events:none;z-index:6}
+.hud .col{display:flex;flex-direction:column;gap:6px}
+.hud .btn-round{width:44px;height:44px}
+/* HUD двора: пять ресурсов и жетоны в одну строку */
+.chips.store{gap:4px;flex-wrap:nowrap;flex:1;min-width:0;justify-content:flex-start;padding-left:4px}
+.chips.store .chip{flex:1 1 0;min-width:0;justify-content:center;padding:0 5px 0 2px;font-size:15px}
+.chips.store .chip img{width:26px;height:26px}
+#ration{position:absolute;left:12px;bottom:calc(14px + var(--safe-b));z-index:6;pointer-events:none}
+/* цель внизу двора */
+.hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(64px + var(--safe-b));z-index:6;pointer-events:none;display:flex;align-items:center;gap:8px;
+  width:max-content;max-width:88%;box-sizing:border-box;padding:7px 14px 8px 8px;border-radius:16px;border:3px solid var(--ink);
+  background:linear-gradient(var(--pn-3),var(--pn-1));box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 0 rgba(0,0,0,.45);
+  color:#fff;font:900 var(--f-s)/1.25 "Nunito",sans-serif;text-shadow:0 1.5px 0 var(--ink)}
+.hint::before{content:"";flex:none;width:28px;height:28px;border-radius:50%;border:2.5px solid var(--ink);box-sizing:border-box;
+  background:radial-gradient(circle,#fff 0 3px,var(--or) 3.5px 6px,#fff 6.5px 8.5px,var(--or) 9px)}
+.hint:empty{display:none}
+.hint b{color:var(--or-hi)}
+/* полосы HUD (HP/XP рейда, погрузка, обыск) */
+.bar{position:relative;width:150px;height:20px;border-radius:10px;background:var(--pn-0);border:2.5px solid var(--ink);overflow:hidden;box-shadow:inset 0 2px 0 rgba(0,0,0,.4),0 2px 0 rgba(0,0,0,.35);box-sizing:border-box}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--gn);border-radius:7px}
+.bar i::after{content:"";position:absolute;left:4px;right:4px;top:2px;height:3px;border-radius:2px;background:rgba(255,255,255,.4)}
+.bar.hp i{background:linear-gradient(#b6ef7a,var(--hp) 50%,#3f9a26)}
+.bar.hp.low i{background:linear-gradient(#ff9c87,#ff5b4a 50%,#b02518)}
+.bar b{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;font-weight:1000;text-shadow:var(--stroke-s);font-variant-numeric:tabular-nums}
+.bar.xp{height:14px}
+.bar.xp i{background:linear-gradient(#e9ff9c,var(--xp) 50%,#7fae1c)}
+.loadbar,.truckbar{position:absolute;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:6px 12px 8px;border-radius:14px;border:3px solid var(--ink);background:linear-gradient(var(--pn-3),var(--pn-1));box-shadow:0 4px 0 rgba(0,0,0,.45);
+  color:#fff;font:1000 var(--f-s)/1 "Nunito",sans-serif;text-shadow:var(--stroke-s)}
+.loadbar{top:40%}
+.truckbar{bottom:calc(132px + var(--safe-b))}
+.loadbar .bar,.truckbar .bar{width:170px;height:16px}
+.loadbar .bar i,.truckbar .bar i{background:linear-gradient(var(--tl-hi),var(--tl) 50%,var(--tl-lo))}
+/* джойстик */
+#joy{position:absolute;left:0;top:0;display:none;pointer-events:none;z-index:5}
+#joy .base{position:absolute;left:-58px;top:-58px;width:116px;height:116px;border-radius:50%;border:3px solid rgba(255,255,255,.5);background:radial-gradient(circle,rgba(16,21,29,.1),rgba(16,21,29,.35));box-sizing:border-box;box-shadow:0 0 0 3px rgba(11,15,21,.35)}
+#joy .knob{position:absolute;left:-27px;top:-27px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff,#d3dde7);border:3px solid var(--ink);box-sizing:border-box;box-shadow:0 3px 0 rgba(0,0,0,.4)}
+/* края экрана: угроза и сторона машины */
+.edge{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:4}
+.edge.threat::before{content:"";position:absolute;left:5px;top:5px;border-left:12px solid transparent;border-right:12px solid transparent;border-bottom:20px solid var(--rd);filter:drop-shadow(0 0 0 var(--ink)) drop-shadow(0 2px 0 var(--ink));transform-origin:12px 12px;transform:rotate(var(--a))}
+.edge.warn::before{border-bottom-color:var(--gd);border-left-width:15px;border-right-width:15px;border-bottom-width:25px}
+.edge.truck,.edge.loot{width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;background:radial-gradient(circle at 50% 35%,var(--tl-hi),var(--tl) 60%,var(--tl-lo));display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.4)}
+.edge.loot{background:radial-gradient(circle at 50% 35%,#4a5d78,var(--pn-2));width:38px;height:38px;margin:-19px 0 0 -19px;box-shadow:0 0 0 2px var(--or),0 3px 0 rgba(0,0,0,.4)}
+.edge.truck img,.edge.loot img{width:28px;height:28px}
+.edge.truck::after,.edge.loot::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:10px solid var(--ink);transform:rotate(var(--a)) translate(24px,-7px);transform-origin:0 0}
+/* подписи в мире: компактные бейджи с иконкой и прогрессом */
+.wl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:flex;align-items:center;gap:4px;height:30px;box-sizing:border-box;padding:0 9px 0 5px;border-radius:15px;
+  background:linear-gradient(var(--pn-3),var(--pn-1));border:2.5px solid var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.4);
+  color:#fff;font:900 13px/1 "Nunito",sans-serif;text-shadow:0 1.5px 0 var(--ink);white-space:nowrap;z-index:3}
+.wl::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid var(--ink)}
+.wl img{width:24px;height:24px;margin:-4px 0;filter:drop-shadow(0 1px 0 rgba(0,0,0,.45))}
+.wl.go{background:linear-gradient(var(--tl-hi),var(--tl) 50%,var(--tl-lo))}
+.wl.ok{background:linear-gradient(#5d8f3c,#355d22)}
+.wl.zz{background:rgba(30,40,58,.6);color:#dfe8ff;border-color:rgba(11,15,21,.5);font-size:12px;letter-spacing:2px;font-style:italic;box-shadow:none;padding:0 8px;height:24px}
+.wl.zz::after{display:none}
+.wl .mini{display:inline-block;position:relative;width:44px;height:8px;border-radius:5px;background:var(--pn-0);border:1.5px solid var(--ink);overflow:hidden;margin:0 2px}
+.wl .mini i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(var(--gn-hi),var(--gn));border-radius:4px}
+.wl .ck{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--gn);border:2px solid var(--ink);box-sizing:border-box;position:relative}
+.wl .ck::after{content:"";position:absolute;left:3.5px;top:1px;width:4px;height:7px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(40deg)}
+.wl.pile{height:26px;padding:0 8px 0 3px;font-size:14px;gap:2px}
+.wl.pile::after,.wl.lock::after{display:none}
+.wl.lock{height:30px;padding:0 6px;background:rgba(21,29,41,.72);box-shadow:none;gap:0}
+.wl.lock img{filter:grayscale(.7) brightness(.85)}
+.wl.build{padding-right:8px;gap:3px}
+.wl.build img{width:22px;height:22px}
+.wl .dot{min-width:18px;height:18px;margin-left:2px;padding:0 4px;box-sizing:border-box;border-radius:9px;border:2px solid var(--ink);background:var(--rd);color:#fff;font:1000 11px/14px "Nunito",sans-serif;text-align:center}
+.fl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-weight:1000;font-size:19px;color:#fff;text-shadow:var(--stroke-s);white-space:nowrap;z-index:4;pointer-events:none}
+.fl img{width:26px;height:26px;vertical-align:-6px}
+#vig{position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 0 rgba(255,60,40,0);transition:box-shadow .2s}
+#vig.low{box-shadow:inset 0 0 70px 18px rgba(255,60,40,.5)}
+.banner{position:absolute;left:0;right:0;top:36%;text-align:center;font-weight:1000;font-size:46px;color:#fff6dc;text-shadow:var(--stroke),0 0 18px rgba(255,190,80,.8);letter-spacing:1px;text-transform:uppercase;z-index:7;pointer-events:none;display:none}
+.banner.go{animation:bannerIn 1.6s ease-out forwards}
+@keyframes bannerIn{0%{transform:scale(1.4)}15%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+#warm{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(circle at 50% 70%,rgba(255,214,140,.0) 0,rgba(255,200,110,.38) 100%);display:none}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:13;transition:opacity .25s}
+
+/* ===== рюкзак ===== */
+.grid{display:grid;gap:5px;margin:6px auto 4px;width:max-content;padding:8px;border-radius:16px;background:rgba(11,15,21,.5);border:2px solid rgba(0,0,0,.55);box-shadow:inset 0 3px 0 rgba(0,0,0,.35)}
+.cell{width:66px;height:66px;border-radius:12px;background:linear-gradient(#24303f,#1b2431);border:2px solid #34445a;box-sizing:border-box;position:relative;box-shadow:inset 0 2px 4px rgba(0,0,0,.4)}
+.it{--rc:var(--r-com);border-radius:12px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;pointer-events:auto;touch-action:none;
+  border:3px solid var(--ink);background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--rc) 65%,#fff) 0,var(--rc) 50%,color-mix(in srgb,var(--rc) 50%,#000) 100%);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--rc) 45%,#fff),0 3px 0 rgba(0,0,0,.45)}
+.it img{width:50px;height:50px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.4))}
+.it b{position:absolute;right:5px;bottom:2px;font-weight:1000;font-size:16px;color:#fff;text-shadow:var(--stroke-s)}
+.it.res{--rc:#7a6a52}
+.it.weapon{--rc:var(--r-epic)} .it.gear,.it.mod{--rc:var(--r-rare)} .it.part,.it.key{--rc:var(--r-gold)}
+.it.sel{box-shadow:0 0 0 3px var(--or),0 0 14px rgba(255,157,46,.7)}
+.it.new{box-shadow:0 0 0 3px var(--gn),0 0 12px rgba(121,207,67,.6)}
+.it.aff{box-shadow:0 0 0 3px var(--tl),0 0 12px rgba(46,196,179,.7)}
+.it.drag{z-index:3;opacity:.9;box-shadow:0 10px 0 rgba(0,0,0,.35),0 0 0 3px var(--or)}
+.hl{border-radius:12px;background:rgba(121,207,67,.35);border:2px solid var(--gn);box-sizing:border-box;pointer-events:none;z-index:2}
+.hl.bad{background:rgba(255,91,74,.3);border-color:var(--rd)}
+.info{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:8px;border-radius:16px;background:linear-gradient(var(--pn-3),var(--pn-2));border:3px solid var(--ink)}
+.info>img{width:56px;height:56px;flex:none}
+.info .t{font:1000 var(--f-m)/1.15 "Nunito",sans-serif;color:#fff;text-shadow:var(--stroke-s)}
+.info .d{font:700 var(--f-xs)/1.3 "Nunito",sans-serif;color:var(--tx-2);margin-top:2px}
+.info .d b{color:var(--tl-hi)}
+.shape{display:inline-grid;gap:2px;margin-top:5px;vertical-align:middle}
+.shape i{width:10px;height:10px;border-radius:3px;background:#3a4a60;display:block}
+.shape i.on{background:var(--or)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:12px;background:var(--pn-0);border:2px solid rgba(0,0,0,.5);color:var(--tx-2);font:900 12px/1 "Nunito",sans-serif}
+
+/* ===== настройки ===== */
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:56px;padding:4px 4px 4px 8px;border-bottom:2px solid rgba(0,0,0,.35);font-weight:900;font-size:var(--f-m)}
+.toggle .btn{width:auto;min-width:92px;margin:0;font-size:var(--f-m)}
+.sw{position:relative;width:64px;height:36px;border-radius:18px;border:3px solid var(--ink);background:var(--pn-0);box-shadow:inset 0 2px 0 rgba(0,0,0,.4);pointer-events:auto;cursor:pointer;padding:0;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff,#c9d4df);border:2px solid var(--ink);box-sizing:border-box;transition:transform .15s cubic-bezier(.2,1.4,.4,1)}
+.sw.on{background:linear-gradient(var(--gn-hi),var(--gn) 50%,var(--gn-lo))}
+.sw.on::after{transform:translateX(28px)}
+.cheats{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+
+/* ===== движение ===== */
+@media (prefers-reduced-motion: reduce){
+  .chip.pulse,.card.go,#overlay.on .card.go,#overlay.dlg .card.go,#overlay.closing .card,.sb.tabin-r,.sb.tabin-l,#toast.go,.icard.flash,.banner.go{animation:none}
+}
+body.rm .chip.pulse,body.rm .card.go,body.rm #overlay.on .card.go,body.rm #overlay.dlg .card.go,body.rm #overlay.closing .card,body.rm .sb.tabin-r,body.rm .sb.tabin-l,body.rm #toast.go,body.rm .icard.flash,body.rm .banner.go{animation:none}

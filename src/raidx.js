@@ -17,7 +17,7 @@ const XCFG = {
   GATE_OPEN_S: 0.75,    // время распахивания, с
   DOOR_OPEN_S: 0.9,     // дверь поста открывается, с
   HAZ_POOL: 18,         // предупреждений на земле одновременно
-  ZONE_PLAQUE_S: 2.6,   // плашка зоны на экране, с
+  ZONE_PLAQUE_S: 1.7,   // плашка зоны на экране, с (компактная, над боем не висит)
   RADIO_S: 3.4,         // пузырь рации: база, с (+ на длину текста)
   FIND_FREEZE_MS: 220,  // редкая находка: зависание кадра, мс
   FIND_CARD_S: 2.2,     // карточка редкой находки, с
@@ -593,6 +593,7 @@ const RaidX = (() => {
     tr.visible = vis; tr.position.set(x, 0, -y); tr.rotation.y = q.alongY ? (q.dy < 0 ? -Math.PI / 2 : Math.PI / 2) : (q.dx < 0 ? Math.PI : 0);
     // фары и задние огни в движении; колёса крутятся; пыль; писк заднего хода
     const Pp = tr.userData.parts;
+    if (Pp && moving && !ex && Render.setBeams) Render.setBeams(Pp, 1);   // едет (отъезд, задний ход к площадке, вызов) — фары вперёд вдоль машины
     if (Pp && moving && !ex){ for (const h of Pp.heads){ if (Pp.glbLights) h.visible = true; else if (h.material.emissive){ h.material.emissive.setHex(0xffe08a); h.material.emissiveIntensity = 1; } } for (const t of Pp.tails){ if (Pp.glbLights) t.visible = true; else if (t.material.emissive){ t.material.emissive.setHex(0xff2a10); t.material.emissiveIntensity = 0.9; } } }
     if (Pp && Pp.wheels && moving){ W.truck.wr = (W.truck.wr || 0) + dt * 9 * (rev ? -1 : 1); for (const w of Pp.wheels) w.rotation.y = W.truck.wr; }
     if (moving && vis && J() && !rm() && (W.truck.dustK = (W.truck.dustK || 0) + 1) % 3 === 0) J().puff(x + q.dx * (rev ? -2.6 : -2.6), 0.3, y + q.dy * -2.6, 0xd8c8a8, 1.1, 0.7, 0, 0.6, 0, 0.45);
@@ -699,15 +700,16 @@ const RaidX = (() => {
     hud.mid = mk('div', 'rx-mid', frame);
     hud.depth = mk('div', 'rx-chip rx-depth', hud.mid);
     hud.truck = mk('div', 'rx-chip rx-truck', hud.mid);
-    hud.boss = mk('div', 'rx-boss', frame, '<b></b><div class="rx-bar"><i></i></div>');
+    hud.boss = mk('div', 'rx-boss', frame, '<span class="rx-skull">' + UI.icon('skull') + '</span><div class="rx-bw"><b></b><div class="rx-bar"><i></i></div></div>');
+    hud.bossName = hud.boss.querySelector('b'); hud.bossFill = hud.boss.querySelector('.rx-bar i');
     hud.plaque = mk('div', 'rx-plaque', frame);
     hud.radio = mk('div', 'rx-radio', frame, '<div class="rx-ava">' + RADIO_SVG + '</div><div class="rx-bub"><b></b><span></span></div>');
     hud.cons = mk('div', 'rx-cons', frame);
     hud.find = mk('div', 'rx-find', frame);
     hud.reload = mk('div', 'rx-reload', frame, '<span>Перезарядка</span><div class="rx-bar"><i></i></div>');
-    hud.pad = mk('div', 'edge rx-edge rx-pad', layer, TRUCK_SVG);
-    hud.pass = mk('div', 'edge rx-edge rx-pass', layer, '<b>↑</b>');
-    hud.bossE = mk('div', 'edge rx-edge rx-bossE', layer, SKULL_SVG);
+    hud.pad = mk('div', 'edge rx-edge rx-pad', layer, UI.icon('truck'));
+    hud.pass = mk('div', 'edge rx-edge rx-pass', layer, UI.icon('gate') + '<b></b>');
+    hud.bossE = mk('div', 'edge rx-edge rx-bossE', layer, UI.icon('skull'));
     hud.cons.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; e.stopPropagation(); useCons(+b.dataset.i); });
     hud.cons.addEventListener('pointerdown', e => e.stopPropagation());
     for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE']) showE(hud[k], false);
@@ -724,7 +726,7 @@ const RaidX = (() => {
   function placeEdge(e, p){
     const s = Render.size(), pad = XCFG.EDGE_PAD, cx = s.w / 2, cyy = s.h / 2;
     let vx = p.sx - cx, vy = p.sy - cyy; if (p.z > 1){ vx = -vx; vy = -vy; }
-    const kx = vx ? ((vx > 0 ? s.w - pad : pad) - cx) / vx : 1e9, ky = vy ? ((vy > 0 ? s.h - pad - 90 : pad + 110) - cyy) / vy : 1e9;
+    const kx = vx ? ((vx > 0 ? s.w - pad : pad) - cx) / vx : 1e9, ky = vy ? ((vy > 0 ? s.h - pad - 110 : pad + 130) - cyy) / vy : 1e9;
     const k = Math.min(Math.abs(kx), Math.abs(ky)), x = cx + vx * k, y = cyy + vy * k;
     e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; e.style.setProperty('--a', Math.atan2(vy, vx).toFixed(3) + 'rad');
   }
@@ -739,11 +741,11 @@ const RaidX = (() => {
     showE(h.mid, v3);
     if (v3){
       const zi = zoneInfo(R); let dots = ''; for (let i = 0; i < zi.n; i++) dots += '<i class="' + (i <= zi.zi ? 'on' : '') + (i === zi.zi ? ' cur' : '') + '"></i>';
-      setH(h.depth, 'd', '<span class="rx-dots">' + dots + '</span>' + zi.name);
+      setH(h.depth, 'd', '<span>' + zi.name + '</span><span class="rx-dots">' + dots + '</span>');
       const T = R.truck; let txt = '', cls = 'rx-chip rx-truck';
-      if (T.state === 'away'){ txt = 'вернётся ' + mmss((T.backAt || 0) - R.t); cls += ' away'; }
-      else if (T.state === 'coming'){ txt = 'едет · ' + mmss((T.eta || 0) - R.t); cls += ' coming'; }
-      else if (T.state === 'parked'){ txt = T.inZone ? 'грузимся' : 'ждёт'; cls += ' parked'; }
+      if (T.state === 'away'){ txt = mmss((T.backAt || 0) - R.t); cls += ' away'; }
+      else if (T.state === 'coming'){ txt = 'едет ' + mmss((T.eta || 0) - R.t); cls += ' coming'; }
+      else if (T.state === 'parked'){ txt = T.inZone ? 'грузим' : 'ждёт'; cls += ' parked'; }
       else txt = '';
       setH(h.truck, 't', TRUCK_SVG + '<span>' + txt + '</span>'); if (h.truck.className !== cls) h.truck.className = cls;
       if (h.truckPulseUntil > vt){ if (!h.truck.classList.contains('pulse')) h.truck.classList.add('pulse'); } else h.truck.classList.remove('pulse');
@@ -751,10 +753,10 @@ const RaidX = (() => {
     // босс
     const B = R.boss, bossOn = !!(B && B.state === 'fight' && play);
     showE(h.boss, bossOn);
-    if (bossOn){ const k = Math.round(clamp01(B.hp / (B.hpMax || 1)) * 100); setH(h.boss.firstChild, 'n', XNAMES[B.type] || B.type); if (h.bossK !== k){ h.bossK = k; h.boss.lastChild.firstChild.style.width = k + '%'; } }
+    if (bossOn){ const k = Math.round(clamp01(B.hp / (B.hpMax || 1)) * 100); setH(h.bossName, 'n', XNAMES[B.type] || B.type); if (h.bossK !== k){ h.bossK = k; h.bossFill.style.width = k + '%'; } }
     // плашка зоны, рация, находка — по времени
     showE(h.plaque, vt < h.plaqueUntil);
-    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radio.querySelector('b').textContent = m.who || 'Рация'; h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + XCFG.RADIO_S + (m.text || '').length * 0.03; h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
+    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radio.querySelector('b').textContent = m.who || 'Рация'; setH(h.radio.firstChild, 'a', radioAva(m.who)); h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + XCFG.RADIO_S + (m.text || '').length * 0.03; h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
     showE(h.radio, vt < h.radioUntil && R.phase !== 'won');
     showE(h.find, vt < h.findUntil);
     // расходники
@@ -775,7 +777,7 @@ const RaidX = (() => {
     } else showE(h.pad, false);
     // проход глубже: ворота из текущей зоны вглубь
     let gate = null; if (v3 && W) for (const g of W.gates) if (g.fromI === (R.zone || 0) && g.toI > g.fromI){ gate = g; break; }
-    if (gate && play){ const p = Render.project(gate.cx, gate.cy, 1), on = offscreen(p) && Math.hypot(gate.cx - H.x, gate.cy - H.y) > 6; showE(h.pass, on); if (on){ placeEdge(h.pass, p); setH(h.pass, 'p', '<b>' + (gate.toI + 1) + '</b>'); } }
+    if (gate && play){ const p = Render.project(gate.cx, gate.cy, 1), on = offscreen(p) && Math.hypot(gate.cx - H.x, gate.cy - H.y) > 6; showE(h.pass, on); if (on){ placeEdge(h.pass, p); setH(h.pass, 'p', UI.icon('gate') + '<b>' + (gate.toI + 1) + '</b>'); } }
     else showE(h.pass, false);
     // босс: виден, когда проснулся или герой в его зоне
     const map = MAPS[R.mapId], B = R.boss, bz = map.boss ? zoneOfY(map, map.boss.y) : -1;
@@ -786,7 +788,7 @@ const RaidX = (() => {
   function bossZ(R){ const B = R.boss; if (!B) return null; for (const z of R.zombies) if (z.id === B.zid) return z; return null; }
   function plaque(R, e, vt){
     const h = ensureHud(), zi = zoneInfo(R), n = zi.n, d = (e.zone !== undefined ? e.zone : zi.zi) + 1;   // depth ядра — индекс самой глубокой зоны, на плашке — номер текущей
-    h.plaque.innerHTML = '<small>' + (e.first ? 'Новая зона · глубина ' : 'Глубина ') + d + ' из ' + n + '</small><b>' + (e.name || zi.name) + '</b>';
+    h.plaque.innerHTML = '<small>' + (e.first ? 'Новая зона · ' : '') + 'глубина ' + d + '/' + n + '</small><b>' + (e.name || zi.name) + '</b>';
     h.plaque.classList.toggle('first', !!e.first);
     h.plaque.classList.remove('in'); void h.plaque.offsetWidth; h.plaque.classList.add('in');
     h.plaqueUntil = vt + XCFG.ZONE_PLAQUE_S * (e.first ? 1 : 0.7);
@@ -798,6 +800,8 @@ const RaidX = (() => {
     h.findUntil = vt + XCFG.FIND_CARD_S;
   }
   function radioSay(who, text){ const h = ensureHud(); if (h.radioQ.length < 4) h.radioQ.push({ who, text }); }
+  // портрет в пузыре рации: Марта и Док — их иконки, остальные (водитель, лесничий) — сама рация
+  function radioAva(who){ const id = { 'Марта': 'marta', 'Док': 'doc' }[who]; return id ? UI.icon(id) : UI.icon('radio'); }
 
   // ==================================================================================================================
   // Оружие в руке: топор и гвоздомёт — на том же узле, что бита (стабы и GLB-герой с костью кисти).
@@ -808,8 +812,12 @@ const RaidX = (() => {
     if (!ud.rxW || ud.rxW.parent !== bat.parent){
       const axe = Models.stub('item_axe'), nail = Models.stub('item_nailer'), k = bat.scale.x || 1;
       if (ud.parts && ud.parts.bat){ axe.position.set(0.46, -0.56, 0); axe.rotation.set(Math.PI / 2, 0, 0); nail.position.set(0.22, -0.62, 0); nail.rotation.set(0, 0, 0); }
+      else if (ud.grip){                              // 0.3.1: топор — в хвате (как бита), гвоздомёт — вдоль кисти, как пистолет
+        const kg = ud.grip.scale.x || 1; axe.position.set(0, 0.42, 0); axe.rotation.set(0, 0, Math.PI / 2);
+        nail.position.set(0, 0.12 * kg, 0.04 * kg); nail.rotation.set(0, 0, Math.PI / 2); nail.scale.setScalar(kg * 1.2);
+        ud.grip.add(axe); ud.grip.parent.add(nail); ud.rxW = { axe, nail, parent: bat.parent }; }
       else { axe.position.set(0, 0.46 * k, 0); axe.rotation.set(0, 0, Math.PI / 2); axe.scale.setScalar(k); nail.position.set(0, 0.12 * k, 0.04 * k); nail.rotation.set(0, 0, Math.PI / 2); nail.scale.setScalar(k * 1.2); }
-      bat.parent.add(axe, nail); ud.rxW = { axe, nail, parent: bat.parent };
+      if (!ud.rxW) { bat.parent.add(axe, nail); ud.rxW = { axe, nail, parent: bat.parent }; }
     }
     const w = R.weapon || 'bat';
     bat.visible = w === 'bat'; ud.rxW.axe.visible = w === 'axe'; ud.rxW.nail.visible = w === 'nailer';
@@ -850,7 +858,7 @@ const RaidX = (() => {
       case 'zone': plaque(R, e, vt); sfx('zone', { first: e.first }); if (e.first) vib(15); fxlog('zonePlaque', XCFG.ZONE_PLAQUE_S, 'zone=' + e.zone); break;
       case 'radio': radioSay(XWHO[e.who] || e.who, e.text || (typeof RADIO !== 'undefined' && RADIO[e.id] && (RADIO[e.id].text || RADIO[e.id])) || ''); break;
       case 'truckAway': if (W) W.truck.awayT = R.t; sfx('truckAway'); if (hud) hud.truckPulseUntil = vt + 2; fxlog('truckLeave', XCFG.TRUCK_LEAVE_S, 'back=' + (e.backAt || 0).toFixed(1)); break;
-      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; if (typeof UI !== 'undefined') UI.toast(TRUCK_SVG.replace('width="26"', 'width="22"') + ' Пикап вернулся — можно грузиться', 1800); break;
+      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; if (typeof UI !== 'undefined') UI.toast(UI.icon('truck') + ' Пикап вернулся — можно грузиться', 1800); break;
       case 'truckCall': sfx('radio', { len: 10 }); if (hud) hud.truckPulseUntil = vt + 2;  break;
       case 'truckArrive': sfx('truckArrive'); if (hud) hud.truckPulseUntil = vt + 2; break;
       case 'padOpen': { sfx('padOpen'); vib([20, 40, 20]); if (typeof UI !== 'undefined') UI.banner('Новая высадка!', 1800); const p = W && W.pads[e.pad]; if (p){ p.shownAt = vt; FX.ring(p.pd.x, p.pd.y, 0x7fe0d4, 1, 6, 0.8); } fxlog('padReveal', 0.8, 'pad=' + e.pad); break; }
@@ -1026,7 +1034,8 @@ const RaidX = (() => {
     const wd = W.wind; S.windK = wd && R.t < wd.t1 + 0.05 ? clamp01((R.t - wd.t0) / Math.max(0.01, wd.t1 - wd.t0)) : 0; S.windAim = wd ? wd.aim : undefined;
     // гвоздомёт у плеча, отдача
     S.aimK = R.weapon === 'nailer' ? clamp01(1 - (vt - W.aimAt) / XCFG.NAIL_AIM_S) * 1 : 0;
-    S.recoilK = clamp01(1 - (vt - W.recoilAt) / 0.09);
+    S.recoilK = clamp01(1 - (vt - W.recoilAt) / 0.13);                 // отдача каждого гвоздя: ствол вверх, плечо назад (assets.js nailKick)
+    const rl = W.reload; S.reloadK = R.weapon === 'nailer' && rl && vt < rl.t1 ? clamp01((vt - rl.t0) / Math.max(0.01, rl.t1 - rl.t0)) : null;   // поза перезарядки
     if (R.weapon === 'nailer' && S.hero && !S.hero.userData.glb){ const Pp = S.hero.userData.parts; if (Pp && Pp.armR && S.aimK > 0.05){ Pp.armR.rotation.set(0, 0, 1.45 * Math.min(1, S.aimK * 2) - 0.25 * S.recoilK); Pp.armL.rotation.set(0.3, 0, 1.2 * Math.min(1, S.aimK * 2)); } }
     // дуга топора гаснет
     if (axeArc && axeArc.visible){ const u = (vt - axeArc.userData.at) / 0.22; if (u >= 1) axeArc.visible = false; else { axeArc.userData.m.material.opacity = axeArc.userData.base * (1 - u); axeArc.scale.setScalar(0.9 + 0.15 * u); } }
@@ -1041,19 +1050,19 @@ const RaidX = (() => {
       if (/^Пикап|^Стой — заводим/.test(s) && T.state && T.state !== 'parked') list.splice(i, 1);
       else if (/^Мастерская/.test(s)) list.splice(i, 1); }
     if (R.phase !== 'play') return;
-    if (T.state === 'away'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: TRUCK_SVG.replace('width="26"', 'width="20"') + ' вернётся ' + mmss((T.backAt || 0) - R.t), cls: 'rx-away' }); }
-    else if (T.state === 'coming'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: 'Едет · ' + mmss((T.eta || 0) - R.t), cls: 'go' }); }
+    if (T.state === 'away'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: UI.icon('truck') + mmss((T.backAt || 0) - R.t), cls: 'rx-away' }); }
+    else if (T.state === 'coming'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: UI.icon('truck') + 'едет ' + mmss((T.eta || 0) - R.t), cls: 'go' }); }
     // открытые площадки без машины: вызов
-    for (const p of W.pads){ const st = (R.pads || [])[p.i] || {}; if (!st.open || (T.pad || 0) === p.i) continue; if (Math.hypot(p.pd.x - H.x, p.pd.y - H.y) < 16) list.push({ x: p.pd.x, y: p.pd.y, h: 1.4, html: st.calling ? 'Вызываем пикап…' : 'Площадка · встань — вызвать пикап', cls: st.calling ? 'go' : '' }); }
-    for (const d of W.doors){ const st = (R.doors || [])[d.i] || {}; if (st.open || Math.hypot(d.d.x - H.x, d.d.y - H.y) > 12) continue; const key = R.setup && R.setup.keys && R.setup.keys[d.d.key] || R.bag && R.bag.items.some(it => /^key/.test(it.id)); list.push({ x: d.d.x + d.d.w / 2, y: d.d.y + d.d.h / 2, h: 2.9, html: key ? 'Пост · стой у двери — открыть' : '🔒 Пост заперт · ключ в депо', cls: key ? 'go' : 'rx-lock' }); }
+    for (const p of W.pads){ const st = (R.pads || [])[p.i] || {}; if (!st.open || (T.pad || 0) === p.i) continue; if (Math.hypot(p.pd.x - H.x, p.pd.y - H.y) < 16) list.push({ x: p.pd.x, y: p.pd.y, h: 1.4, html: UI.icon('truck') + (st.calling ? 'вызываем…' : 'встань — вызвать'), cls: st.calling ? 'go' : '' }); }
+    for (const d of W.doors){ const st = (R.doors || [])[d.i] || {}; if (st.open || Math.hypot(d.d.x - H.x, d.d.y - H.y) > 12) continue; const key = R.setup && R.setup.keys && R.setup.keys[d.d.key] || R.bag && R.bag.items.some(it => /^key/.test(it.id)); list.push({ x: d.d.x + d.d.w / 2, y: d.d.y + d.d.h / 2, h: 2.9, html: key ? UI.icon('door') + 'стой — открыть' : UI.icon('lock') + 'ключ в депо', cls: key ? 'go' : 'rx-lock' }); }
     for (const st of W.stashes){ const s = st.s; if (Math.hypot(s.x - H.x, s.y - H.y) > 13) continue;
-      if (st.kind === 'workshop' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.6, html: 'Мастерская' + (R.opts && R.opts.demo ? ' · диск!' : '') });
+      if (st.kind === 'workshop' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.6, html: UI.icon('wrench') + 'Мастерская' + (R.opts && R.opts.demo ? ' · диск!' : '') });
       else if (st.kind === 'cabinet' && (s.empty || (s.opened && st.openAt >= 0))) list.push({ x: s.x, y: s.y, h: 2.3, html: 'пусто', cls: 'rx-empty' });
-      else if (st.kind === 'keybox' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: 'Ключница' });
-      else if (st.kind === 'firepost' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: 'Пожарный щит' }); }
-    for (const sc of W.shortcuts){ const f = sc.sc.from; if (!H.ride && Math.hypot(f.x - H.x, f.y - H.y) < 10) list.push({ x: f.x, y: f.y, h: 2.8, html: (sc.sc.kind === 'handcar' ? 'Дрезина' : 'Лоток') + ' → домой · встань', cls: 'go' }); }
+      else if (st.kind === 'keybox' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: UI.icon('key_firepost') + 'Ключница' });
+      else if (st.kind === 'firepost' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: UI.icon('axehead') + 'Пожарный щит' }); }
+    for (const sc of W.shortcuts){ const f = sc.sc.from; if (!H.ride && Math.hypot(f.x - H.x, f.y - H.y) < 10) list.push({ x: f.x, y: f.y, h: 2.8, html: UI.icon('truck') + (sc.sc.kind === 'handcar' ? 'Дрезина' : 'Лоток') + ' домой', cls: 'go' }); }
     const B = R.boss, bz = W.boss || (map.boss && { x: map.boss.x, y: map.boss.y });
-    if (B && B.state === 'sleep' && bz && Math.hypot(bz.x - H.x, bz.y - H.y) < 22) list.push({ x: bz.x, y: bz.y, h: 3.8, html: (XNAMES[B.type] || 'Босс') + ' · z z z', cls: 'rx-boss' });
+    if (B && B.state === 'sleep' && bz && Math.hypot(bz.x - H.x, bz.y - H.y) < 22) list.push({ x: bz.x, y: bz.y, h: 3.8, html: UI.icon('skull') + (XNAMES[B.type] || 'Босс') + ' · z z z', cls: 'rx-boss' });
   }
   // для кадров и проверок: состояние оболочки рейда
   function debug(){ return W ? { map: W.mapId, gates: W.gates.map(g => +(g.openAt >= 0)), doors: W.doors.map(d => +(d.openAt >= 0)), pads: W.pads.map(p => p.grp.visible), hazards: hz ? hz.list.filter(q => q.id !== null).length : 0, slots: hz ? hz.list.filter(q => q.id !== null).map(q => ({ id: q.id, vis: q.g.visible, pos: q.g.position.toArray().map(v => +v.toFixed(1)), ry: +q.g.rotation.y.toFixed(2), sc: q.m.scale.toArray(), lane: q.m.geometry === hz.lane, type: q.mat.uniforms.uType.value, prog: +q.mat.uniforms.uProg.value.toFixed(2), inScene: !!q.g.parent })) : [], truck: W.truck.pose } : null; }

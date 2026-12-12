@@ -1,66 +1,143 @@
-/* raidx.css — стили нового HUD рейда v0.3 (владелец — «Рейд-оболочка»). Анимации стартуют с видимого состояния (PROTO-BASE §9). */
-/* глубина и пикап — под таймером */
-.rx-mid{position:absolute;right:12px;top:calc(64px + var(--safe-t));display:flex;flex-direction:column;align-items:flex-end;gap:4px;z-index:6;pointer-events:none}
-.rx-chip{display:flex;align-items:center;gap:5px;background:rgba(43,34,25,.78);color:#fff6e4;border:2px solid #2b2219;border-radius:11px;padding:1px 8px;font-weight:800;font-size:13px;white-space:nowrap}
-.rx-dots{display:inline-flex;gap:3px;margin-right:2px}
-.rx-dots i{width:8px;height:8px;border-radius:2px;background:rgba(255,246,228,.25);transform:rotate(45deg);display:block}
-.rx-dots i.on{background:#e0b23c}
-.rx-dots i.cur{background:#ffd36b;box-shadow:0 0 0 2px rgba(255,211,107,.35)}
-.rx-truck svg{flex:none}
-.rx-truck.away{background:rgba(120,70,40,.85)}
-.rx-truck.coming{background:rgba(31,127,120,.9)}
-.rx-truck.parked{background:var(--teal)}
+/* raidx.css — HUD рейда v0.3.1 (пакет «UI/UX»; 3D-часть raidx.js — «Рейд-оболочка»). Токены и компоненты — ui.css.
+   Раскладка 390 px (и 360): слева сверху портрет с уровнем, здоровье и опыт, под ними груз столбиком; справа сверху шестерёнка,
+   под ней зона с глубиной и пикап с таймером; по центру сверху — полоса босса; внизу слева рация, справа рюкзак и расходники.
+   Анимации стартуют с видимого состояния (PROTO-BASE §9). */
+
+/* --- портрет героя, здоровье, опыт --- */
+.rh{gap:8px}
+.rh-hero{display:flex;align-items:center;gap:0}
+.rh-ava{position:relative;flex:none;width:58px;height:58px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;overflow:visible;z-index:2;
+  background:radial-gradient(circle at 50% 35%,#ffd98a,var(--or) 60%,var(--or-lo));box-shadow:inset 0 0 0 2px #ffe2a8,0 3px 0 rgba(0,0,0,.45)}
+.rh-ava img{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border-radius:50%;object-fit:cover}
+.rh-lv{position:absolute;right:-6px;bottom:-6px;min-width:24px;height:24px;box-sizing:border-box;padding:0 5px;border-radius:12px;border:2.5px solid var(--ink);
+  background:linear-gradient(#ffe28a,var(--gd) 50%,var(--gd-lo));color:#3a2606;font:1000 14px/19px "Nunito",sans-serif;text-align:center}
+.rh-bars{display:flex;flex-direction:column;gap:3px;margin-left:-8px;padding:5px 8px 5px 12px;border-radius:0 14px 14px 0;background:linear-gradient(rgba(31,42,58,.92),rgba(21,29,41,.92));border:2.5px solid var(--ink);border-left:0;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.rh-bars .bar.hp{width:136px;height:20px}
+.rh-bars .bar.xp{width:136px;height:11px;border-width:2px}
+.rh-bars .bar.hp::before{content:"";position:absolute;left:3px;top:50%;width:14px;height:13px;margin-top:-6.5px;z-index:2;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56S6 40 6 22c0-8 6-14 13-14 6 0 10 3 13 8 3-5 7-8 13-8 7 0 13 6 13 14 0 18-26 34-26 34z' fill='%23ff4a4a' stroke='%231a140e' stroke-width='6'/%3E%3C/svg%3E") center/contain no-repeat}
+.chips.cargo{flex-direction:column;align-items:flex-start;gap:4px;margin-left:2px}
+.chips.cargo .chip{height:30px}
+.timer{display:none}
+/* --- рюкзак и паёк --- */
+#bagBtn{position:absolute;right:12px;bottom:calc(14px + var(--safe-b));width:76px;height:76px;z-index:6;
+  background:radial-gradient(circle at 50% 30%,#ffd47a,var(--or) 58%,var(--or-lo));box-shadow:inset 0 3px 0 rgba(255,255,255,.45),inset 0 -4px 0 rgba(0,0,0,.18),0 4px 0 var(--ink),0 6px 10px rgba(0,0,0,.35)}
+#bagBtn img{width:50px;height:50px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+#bagBtn .badge{right:-8px;top:-10px;font-size:13px}
+
+/* --- справа сверху: зона и глубина, пикап с таймером --- */
+.rx-mid{position:absolute;right:10px;top:calc(60px + var(--safe-t));display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:6;pointer-events:none}
+.rx-chip{display:flex;align-items:center;gap:6px;height:34px;box-sizing:border-box;padding:0 10px 0 8px;border-radius:12px;border:2.5px solid var(--ink);
+  background:linear-gradient(rgba(48,66,90,.95),rgba(21,29,41,.95));box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 3px 0 rgba(0,0,0,.4);
+  color:#fff;font:1000 13px/1 "Nunito",sans-serif;text-shadow:var(--stroke-s);white-space:nowrap;max-width:236px}
+.rx-chip span{overflow:hidden;text-overflow:ellipsis}
+.rx-dots{display:inline-flex;gap:3px;flex:none}
+.rx-dots i{width:9px;height:9px;border-radius:50%;background:#0b0f15;border:1.5px solid #56657a;display:block}
+.rx-dots i.on{background:var(--gd-lo);border-color:var(--ink)}
+.rx-dots i.cur{background:var(--gd);border-color:var(--ink);box-shadow:0 0 6px rgba(255,208,74,.8)}
+.rx-truck svg{flex:none;width:26px;height:18px}
+.rx-truck{background:linear-gradient(var(--tl-hi),var(--tl) 50%,var(--tl-lo));font-size:var(--f-m);font-variant-numeric:tabular-nums}
+.rx-truck.away{background:linear-gradient(#a7754c,#6b4426)}
+.rx-truck.coming{background:linear-gradient(var(--tl-hi),var(--tl) 50%,var(--tl-lo))}
+.rx-truck.parked{background:linear-gradient(var(--gn-hi),var(--gn) 50%,var(--gn-lo))}
 .rx-truck.pulse{animation:rxPulse .5s ease-in-out infinite alternate}
-@keyframes rxPulse{0%{transform:scale(1)}100%{transform:scale(1.14)}}
-/* полоса босса */
-.rx-boss{position:absolute;left:50%;transform:translateX(-50%);top:calc(104px + var(--safe-t));width:250px;z-index:6;pointer-events:none;text-align:center}
-.rx-boss b{display:block;color:#fff;font-weight:1000;font-size:15px;letter-spacing:1px;text-shadow:0 2px 0 #2b2219,0 0 4px #2b2219;text-transform:uppercase}
-.rx-bar{position:relative;height:14px;border-radius:7px;background:rgba(43,34,25,.8);border:2px solid #2b2219;overflow:hidden}
-.rx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#ef7a5f,#c8432f);transition:width .15s}
-/* плашка зоны */
-.rx-plaque{position:absolute;left:50%;top:19%;transform:translateX(-50%);z-index:7;pointer-events:none;text-align:center;background:rgba(43,34,25,.82);border:3px solid #2b2219;border-radius:16px;padding:6px 20px 8px;color:#fff6e4;min-width:180px}
-.rx-plaque small{display:block;font-size:12px;font-weight:800;letter-spacing:.5px;color:#e0b23c;text-transform:uppercase}
-.rx-plaque b{display:block;font-size:22px;font-weight:1000;line-height:1.1;white-space:nowrap}
-.rx-plaque.first b{font-size:26px}
-.rx-plaque.in{animation:rxPlaque .45s ease-out}
-@keyframes rxPlaque{0%{transform:translateX(-50%) scale(1.25)}100%{transform:translateX(-50%) scale(1)}}
-/* рация */
-.rx-radio{position:absolute;left:10px;right:90px;bottom:calc(150px + var(--safe-b));z-index:7;pointer-events:none;display:flex;align-items:flex-end;gap:6px}
-.rx-ava{flex:none;width:40px;height:40px;border-radius:50%;background:#f4ead6;border:3px solid #2b2219;display:flex;align-items:center;justify-content:center}
-.rx-bub{background:#f4ead6;border:3px solid #2b2219;border-radius:14px 14px 14px 4px;padding:5px 10px;font-weight:700;font-size:14px;line-height:1.2;box-shadow:0 3px 0 #2b2219}
-.rx-bub b{display:block;font-size:11px;font-weight:900;color:#1f7f78;text-transform:uppercase;letter-spacing:.5px}
+@keyframes rxPulse{0%{transform:scale(1)}100%{transform:scale(1.12)}}
+/* --- полоса босса: череп-значок, имя, красная полоса --- */
+.rx-boss{position:absolute;left:50%;transform:translateX(-50%);top:calc(146px + var(--safe-t));width:min(270px,74%);z-index:6;pointer-events:none;display:flex;align-items:center}
+.rx-boss .rx-skull{flex:none;width:46px;height:46px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;background:radial-gradient(circle at 50% 35%,#ff8a6a,var(--rd) 55%,var(--rd-lo));display:flex;align-items:center;justify-content:center;z-index:2;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+.rx-boss .rx-skull img{width:30px;height:30px}
+.rx-boss .rx-bw{flex:1;margin-left:-10px;padding:3px 8px 6px 16px;border-radius:0 12px 12px 0;border:2.5px solid var(--ink);border-left:0;background:linear-gradient(rgba(48,66,90,.95),rgba(21,29,41,.95))}
+.rx-boss b{display:block;color:#fff;font:1000 var(--f-s)/1.1 "Nunito",sans-serif;letter-spacing:1px;text-shadow:var(--stroke-s);text-transform:uppercase;margin-bottom:2px}
+.rx-bar{position:relative;height:13px;border-radius:7px;background:var(--pn-0);border:2px solid var(--ink);overflow:hidden}
+.rx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#ff9c87,var(--rd) 50%,var(--rd-lo));transition:width .15s}
+.rx-bar i::after{content:"";position:absolute;left:3px;right:3px;top:2px;height:2px;background:rgba(255,255,255,.4);border-radius:2px}
+/* --- шильдик зоны: компактная плашка под верхним HUD, держится 1,7 с --- */
+.rx-plaque{position:absolute;left:50%;top:calc(146px + var(--safe-t));transform:translateX(-50%);z-index:7;pointer-events:none;text-align:center;max-width:80%;box-sizing:border-box;
+  padding:3px 16px 6px;border-radius:14px;border:3px solid var(--ink);background:linear-gradient(rgba(52,70,95,.95),rgba(29,40,56,.95));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 0 0 2px rgba(255,157,46,.6),0 4px 0 var(--ink)}
+.rx-plaque small{display:block;white-space:nowrap;font:1000 11px/1.3 "Nunito",sans-serif;letter-spacing:.08em;color:var(--or-hi);text-transform:uppercase;text-shadow:0 1.5px 0 var(--ink)}
+.rx-plaque b{display:block;font-size:20px;font-weight:1000;line-height:1.1;white-space:nowrap;color:#fff6e2;text-shadow:var(--stroke-s)}
+.rx-plaque.first b{font-size:22px}
+.rx-plaque.in{animation:rxPlaque .35s cubic-bezier(.2,1.5,.4,1)}
+@keyframes rxPlaque{0%{transform:translateX(-50%) translateY(-14px) scale(1.1)}100%{transform:translateX(-50%)}}
+/* --- рация: портрет говорящего и пузырь --- */
+.rx-radio{position:absolute;left:10px;right:110px;bottom:calc(104px + var(--safe-b));z-index:7;pointer-events:none;display:flex;align-items:flex-end;gap:6px}
+.rx-ava{flex:none;width:54px;height:54px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:radial-gradient(circle at 50% 35%,#7fe0d4,var(--tl) 60%,var(--tl-lo));box-shadow:0 3px 0 rgba(0,0,0,.45)}
+.rx-ava img,.rx-ava svg{width:46px;height:46px}
+.rx-bub{position:relative;background:linear-gradient(rgba(48,66,90,.97),rgba(21,29,41,.97));color:#fff;border:3px solid var(--ink);border-radius:16px 16px 16px 4px;padding:6px 11px 7px;font:800 var(--f-s)/1.25 "Nunito",sans-serif;text-shadow:0 1.5px 0 var(--ink);box-shadow:inset 0 0 0 2px rgba(46,196,179,.55),0 3px 0 var(--ink),0 6px 12px rgba(0,0,0,.35)}
+.rx-bub b{display:block;font-size:11px;font-weight:1000;color:var(--tl-hi);text-transform:uppercase;letter-spacing:.08em}
 .rx-radio.in .rx-ava{animation:rxShake .35s linear}
+.rx-radio.in .rx-bub{animation:rxBub .3s cubic-bezier(.2,1.5,.4,1)}
 @keyframes rxShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
-/* расходники */
-.rx-cons{position:absolute;right:16px;bottom:calc(100px + var(--safe-b));display:flex;flex-direction:column;gap:8px;z-index:6}
-.rx-con{width:56px;height:56px;position:relative}
-.rx-con img{width:34px;height:34px}
-.rx-con b{position:absolute;right:-4px;bottom:-4px;background:#2b2219;color:#fff;border-radius:9px;font-size:12px;padding:0 5px;line-height:17px}
-.rx-con.off{opacity:.45}
-/* редкая находка */
-.rx-find{position:absolute;left:50%;top:15%;transform:translateX(-50%);z-index:8;pointer-events:none;text-align:center;background:radial-gradient(circle at 50% 40%,#fff6d0 0,#f4ead6 70%);border:3px solid #2b2219;border-radius:18px;padding:8px 22px 10px;box-shadow:0 0 0 4px rgba(255,211,107,.6),0 5px 0 #2b2219}
-.rx-find small{display:block;font-size:12px;font-weight:900;color:#a8781c;text-transform:uppercase;letter-spacing:1px}
-.rx-find img{width:64px;height:64px;display:block;margin:4px auto}
-.rx-find b{font-size:20px;font-weight:1000}
+@keyframes rxBub{0%{transform:scale(.9);transform-origin:0 100%}100%{transform:none}}
+/* --- расходники: круглые кнопки слева от рюкзака --- */
+.rx-cons{position:absolute;right:98px;bottom:calc(18px + var(--safe-b));display:flex;flex-direction:row-reverse;gap:8px;z-index:6}
+.rx-con{width:60px;height:60px;position:relative}
+.rx-con img{width:42px;height:42px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+.rx-con b{position:absolute;right:-6px;bottom:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:11px;border:2.5px solid var(--ink);background:var(--pn-0);color:#fff;font:1000 12px/17px "Nunito",sans-serif;text-align:center}
+.rx-con.off{filter:grayscale(1) brightness(.7)}
+/* --- редкая находка: золотая карточка --- */
+.rx-find{position:absolute;left:50%;top:17%;transform:translateX(-50%);z-index:8;pointer-events:none;text-align:center;min-width:180px;padding:8px 22px 12px;border-radius:20px;border:3px solid var(--ink);
+  background:radial-gradient(circle at 50% 35%,#7a5a16,#3a2a08 75%);box-shadow:inset 0 0 0 3px var(--gd),0 0 0 3px var(--ink),0 0 30px 6px rgba(255,208,74,.55),0 6px 0 var(--ink)}
+.rx-find small{display:block;font:1000 var(--f-xs)/1.2 "Nunito",sans-serif;color:var(--gd);text-transform:uppercase;letter-spacing:.14em;text-shadow:0 1.5px 0 var(--ink)}
+.rx-find img{width:84px;height:84px;display:block;margin:2px auto;filter:drop-shadow(0 4px 0 rgba(0,0,0,.45))}
+.rx-find b{display:block;font-size:22px;font-weight:1000;color:#fff6e2;text-shadow:var(--stroke)}
 .rx-find.in{animation:rxFind .5s cubic-bezier(.2,1.6,.4,1)}
 @keyframes rxFind{0%{transform:translateX(-50%) scale(1.5) rotate(-6deg)}100%{transform:translateX(-50%) scale(1) rotate(0)}}
-/* перезарядка */
-.rx-reload{position:absolute;left:50%;transform:translateX(-50%);top:64%;width:120px;z-index:6;pointer-events:none;text-align:center;color:#fff;font-weight:900;font-size:12px;text-shadow:0 2px 0 #000}
-.rx-reload .rx-bar{height:9px}
-.rx-reload .rx-bar i{background:linear-gradient(#bde3ff,#5aa0d8);transition:none}
-/* указатели края: площадка, проход, босс */
-.edge.rx-edge{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:3px solid #2b2219;display:flex;align-items:center;justify-content:center;z-index:4;box-sizing:border-box}
-.edge.rx-edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:10px solid #2b2219;transform:rotate(var(--a)) translate(23px,-7px);transform-origin:0 0}
-.rx-pad{background:var(--teal)}
-.rx-pad.away{background:#8a5a3a;opacity:.85}
-.rx-pad.coming{background:#7fe0d4}
-.rx-pass{background:#e0b23c;color:#2b2219;font-weight:1000;font-size:17px}
-.rx-bossE{background:#c8432f}
-/* подписи в мире */
-.wl.rx-away{background:rgba(120,70,40,.92);color:#fff6e4}
+/* --- перезарядка --- */
+.rx-reload{position:absolute;left:50%;transform:translateX(-50%);top:62%;width:120px;z-index:6;pointer-events:none;text-align:center;color:#fff;font:1000 var(--f-xs)/1.3 "Nunito",sans-serif;text-shadow:var(--stroke-s)}
+.rx-reload .rx-bar{height:10px}
+.rx-reload .rx-bar i{background:linear-gradient(#d9efff,#5aa0d8);transition:none}
+/* --- указатели края: площадка, проход, босс — круглые значки со стрелкой --- */
+.edge.rx-edge{width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;z-index:4;box-sizing:border-box;box-shadow:0 3px 0 rgba(0,0,0,.4)}
+.edge.rx-edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:11px solid var(--ink);transform:rotate(var(--a)) translate(24px,-8px);transform-origin:0 0}
+.rx-pad{background:radial-gradient(circle at 50% 35%,var(--tl-hi),var(--tl) 60%,var(--tl-lo))}
+.rx-pad.away{background:radial-gradient(circle at 50% 35%,#c99567,#7a4e2c)}
+.rx-pad.coming{background:radial-gradient(circle at 50% 35%,#c8fff6,var(--tl-hi))}
+.rx-pass{background:radial-gradient(circle at 50% 35%,#4a5d78,var(--pn-2));box-shadow:0 0 0 2.5px var(--gd),0 3px 0 rgba(0,0,0,.4)}
+.rx-pass img,.rx-pad img{width:28px;height:28px}
+.rx-pass b{position:absolute;right:-8px;top:-8px;min-width:20px;height:20px;box-sizing:border-box;border-radius:10px;border:2px solid var(--ink);background:linear-gradient(#ffe28a,var(--gd) 50%,var(--gd-lo));color:#3a2606;font:1000 12px/16px "Nunito",sans-serif;text-align:center}
+.rx-bossE{background:radial-gradient(circle at 50% 35%,#ff8a6a,var(--rd) 55%,var(--rd-lo))}
+.rx-bossE img{width:28px;height:28px}
+/* --- подписи в мире рейда --- */
+.wl.rx-away{background:linear-gradient(#a7754c,#6b4426)}
 .wl.rx-away svg{vertical-align:-3px}
-.wl.rx-lock{background:#e2775f;color:#fff}
-.wl.rx-empty{background:rgba(60,60,60,.55);color:#e8e8e8;border-color:rgba(20,20,20,.5);font-style:italic}
-.wl.rx-boss{background:#2b2219;color:#ffd36b;letter-spacing:.5px}
-@media (prefers-reduced-motion: reduce){ .rx-truck.pulse,.rx-plaque.in,.rx-find.in,.rx-radio.in .rx-ava{animation:none} }
-body.rm .rx-truck.pulse,body.rm .rx-plaque.in,body.rm .rx-find.in,body.rm .rx-radio.in .rx-ava{animation:none}
+.wl.rx-lock{background:linear-gradient(#ff8a6a,var(--rd-lo))}
+.wl.rx-empty{background:rgba(30,40,58,.6);color:#c3ccd6;border-color:rgba(11,15,21,.5);font-style:italic;box-shadow:none}
+.wl.rx-boss{background:linear-gradient(#4a1a14,#1d0a08);color:#ffb3a3;letter-spacing:.5px}
+
+/* --- карточки уровня: шильдик «Новый уровень» и три вертикальные карточки с чипом ситуации и крупным артом --- */
+.lv-top{text-align:center;padding:0 12px}
+.lv-top .plq{margin:0 auto 4px}
+.lv-top .plq{max-width:100%;padding:6px 14px 8px}
+.lv-top .plq .h-l{font-size:20px}
+.lv-top .plq img{width:30px;height:30px}
+.lv-top .sub{color:#fff;text-shadow:var(--stroke-s);margin-bottom:8px}
+.lv-n{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;background:linear-gradient(#ffe28a,var(--gd) 50%,var(--gd-lo));color:#3a2606;font:1000 18px/1 "Nunito",sans-serif}
+.lv-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 10px calc(16px + var(--safe-b))}
+.lv-list.n1{grid-template-columns:minmax(0,150px);justify-content:center}
+.lv-list.n2{grid-template-columns:repeat(2,minmax(0,150px));justify-content:center}
+.lv-card{--c:var(--or);--c2:var(--or-lo);position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 6px 10px;border-radius:18px;border:3px solid var(--ink);pointer-events:auto;cursor:pointer;text-align:center;min-width:0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 62%,#1f2a3a) 0%,color-mix(in srgb,var(--c) 30%,#1a2331) 48%,#161e2a 100%);
+  box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--c) 80%,#fff),inset 0 4px 0 rgba(255,255,255,.25),0 5px 0 var(--ink),0 10px 18px rgba(0,0,0,.45);
+  animation:lvIn .36s cubic-bezier(.2,1.4,.4,1) both;animation-delay:calc(var(--i) * 80ms);transition:transform .07s}
+.lv-card:active,.lv-card.press{transform:translateY(3px) scale(.98)}
+.lv-card .art{--rc:var(--c);width:min(88px,100%);height:auto;aspect-ratio:1;border-radius:16px}
+.lv-card .art img{width:86%;height:86%}
+.lv-b{width:100%;min-width:0}
+.lv-b .t{font:1000 15px/1.12 "Nunito",sans-serif;color:#fff;text-shadow:var(--stroke-s);hyphens:auto;overflow-wrap:break-word}
+.lv-b .d{font:800 12px/1.28 "Nunito",sans-serif;color:#eef3f8;margin-top:5px;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+.lv-pips{display:flex;gap:3px;margin-top:5px;justify-content:center}
+.lv-pips i{width:14px;height:7px;border-radius:4px;background:rgba(11,15,21,.8);border:1.5px solid var(--ink)}
+.lv-pips i.on{background:var(--gd)}
+.lv-pips i.nx{background:var(--gn-hi);box-shadow:0 0 6px var(--gn)}
+.lv-chip{position:absolute;left:50%;top:-12px;transform:translateX(-50%);z-index:2;height:22px;padding:0 9px;border-radius:11px;border:2.5px solid var(--ink);box-sizing:border-box;white-space:nowrap;
+  background:linear-gradient(color-mix(in srgb,var(--c) 65%,#fff),var(--c) 50%,var(--c2));color:#fff;font:1000 11px/17px "Nunito",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 1.5px 0 var(--ink)}
+.lv-card.s-rd{--c:var(--rd);--c2:var(--rd-lo)} .lv-card.s-pu{--c:var(--r-epic);--c2:#5a2a96} .lv-card.s-st{--c:#8796a8;--c2:#4a5869} .lv-card.s-pk{--c:#ff5f9a;--c2:#9a1f52}
+.lv-card.s-gd{--c:var(--gd);--c2:var(--gd-lo)} .lv-card.s-gn{--c:var(--gn);--c2:var(--gn-lo)} .lv-card.s-bl{--c:var(--r-rare);--c2:#1d4f9a} .lv-card.s-or{--c:var(--or);--c2:var(--or-lo)}
+@keyframes lvIn{0%{transform:translateY(30px) scale(.94)}100%{transform:none}}
+.bag-cap{text-align:center;font:900 var(--f-xs)/1 "Nunito",sans-serif;color:var(--tx-3);letter-spacing:.08em;text-transform:uppercase;margin-top:2px}
+
+@media (prefers-reduced-motion: reduce){ .rx-truck.pulse,.rx-plaque.in,.rx-find.in,.rx-radio.in .rx-ava,.rx-radio.in .rx-bub,.lv-card{animation:none} }
+body.rm .rx-truck.pulse,body.rm .rx-plaque.in,body.rm .rx-find.in,body.rm .rx-radio.in .rx-ava,body.rm .rx-radio.in .rx-bub,body.rm .lv-card{animation:none}

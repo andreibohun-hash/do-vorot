@@ -3,6 +3,8 @@
 // подписи в мире, всплывающие числа, тосты и карточки-оверлеи. Действия кнопок уходят в Game.act(act, arg).
 const UCFG = {
   EDGE_PAD: 24,        // отступ указателей от края кадра, px
+  EDGE_TOP: 130,       // сверху указатели ниже HUD (портрет, зона, пикап), px
+  EDGE_BOTTOM: 110,    // снизу — выше рации, рюкзака и расходников, px
   THREAT_R: 15,        // зомби дальше не показываются на краю, м
   THREAT_SECTORS: 12,  // секторов для указателей угрозы
   FLOAT_S: 0.9,        // сколько живёт всплывающая надпись, с
@@ -12,42 +14,66 @@ const ICON_IDS = ['bat', 'disc', 'coil', 'nailgun', 'spring', 'washer', 'lamp', 
   'cloth', 'bolts', 'elec', 'token', 'pneumo', 'axehead', 'axe', 'nailer', 'key_firepost', 'freqlog', 'firebomb', 'stim', 'marta', 'doc', 'jacket',
   'mod_mag', 'mod_nails', 'mod_stone', 'mod_tape', 'mod_weight'];
 // синонимы: id в игре → файл иконки
-const ICON_ALIAS = { coat: 'jacket', slot_grip: 'mod_tape', slot_haft: 'mod_tape', slot_head: 'mod_nails', slot_blade: 'mod_stone', slot_mag: 'mod_mag', slot_barrel: 'mod_weight', tokens: 'token' };
-// Иконки v0.3, которых ещё нет файлом (делает ведущий): читаемая заглушка — цвет и простой знак на плашке.
-// Появился PNG — id добавить в ICON_IDS, заглушка уйдёт сама.
-const ICON_STUB = {
-  cloth: ['#5f87a8', '<path d="M11 13h18l-3 15H14z" fill="#cfe0ee"/><path d="M11 13l9 4 9-4" stroke="#2b2219" stroke-width="2" fill="none"/>'],
-  bolts: ['#8d949b', '<polygon points="20,9 29,14 29,24 20,29 11,24 11,14" fill="#d6dbe0" stroke="#2b2219" stroke-width="2"/><circle cx="20" cy="19" r="4" fill="#5f6870"/>'],
-  elec: ['#d9a12c', '<path d="M22 7l-9 15h6l-3 11 11-16h-7z" fill="#fff4c2" stroke="#2b2219" stroke-width="2" stroke-linejoin="round"/>'],
-  token: ['#b8862f', '<circle cx="20" cy="20" r="11" fill="#f0c45a" stroke="#2b2219" stroke-width="2.5"/><text x="20" y="25" font-size="13" font-weight="900" text-anchor="middle" font-family="sans-serif" fill="#7a5418">Ж</text>'],
-  pneumo: ['#3d6a4a', '<rect x="11" y="12" width="18" height="14" rx="3" fill="#9fd0a8" stroke="#2b2219" stroke-width="2"/><circle cx="16" cy="19" r="3" fill="#2b2219"/><rect x="25" y="9" width="4" height="6" fill="#cfd3d6"/>'],
-  axehead: ['#b8432f', '<path d="M12 11c8 0 14 4 15 10l-15 2z" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/><rect x="18" y="20" width="4" height="12" fill="#8a5a32"/>'],
-  axe: ['#b8432f', '<rect x="19" y="10" width="3.5" height="22" fill="#8a5a32" stroke="#2b2219" stroke-width="1.5"/><path d="M22 10c6 0 9 3 9 8h-9z" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/>'],
-  nailer: ['#e08a2a', '<rect x="9" y="14" width="20" height="8" rx="2" fill="#ffd08a" stroke="#2b2219" stroke-width="2"/><rect x="13" y="21" width="5" height="10" fill="#3a3a3a"/><rect x="29" y="16" width="4" height="4" fill="#cfd3d6"/>'],
-  key_firepost: ['#c43c32', '<circle cx="15" cy="20" r="5" fill="none" stroke="#ffd04a" stroke-width="3"/><path d="M20 20h12M28 20v5M32 20v4" stroke="#ffd04a" stroke-width="3"/>'],
-  freqlog: ['#6a5a8a', '<rect x="12" y="9" width="16" height="22" rx="2" fill="#efe4c8" stroke="#2b2219" stroke-width="2"/><path d="M15 15h10M15 19h10M15 23h6" stroke="#6a5a8a" stroke-width="2"/>'],
-  firebomb: ['#d4503a', '<rect x="16" y="9" width="8" height="5" fill="#cfd3d6"/><path d="M14 14h12l2 16H12z" fill="#ffb06a" stroke="#2b2219" stroke-width="2"/><path d="M20 4c2 3-2 3 0 5" stroke="#ffd04a" stroke-width="2" fill="none"/>'],
-  stim: ['#2aa39a', '<rect x="11" y="17" width="16" height="6" rx="2" fill="#bff0e8" stroke="#2b2219" stroke-width="2"/><path d="M27 20h5M8 20h3" stroke="#2b2219" stroke-width="2"/><rect x="14" y="18" width="6" height="4" fill="#d4503a"/>'],
-  marta: ['#d59b4d', '<circle cx="20" cy="16" r="6" fill="#f4d3b0" stroke="#2b2219" stroke-width="2"/><path d="M9 32c2-7 20-7 22 0z" fill="#7d9a86" stroke="#2b2219" stroke-width="2"/><path d="M13 13c2-6 12-6 14 0" fill="#9c6a3a"/>'],
-  doc: ['#5f87a8', '<circle cx="20" cy="16" r="6" fill="#f4d3b0" stroke="#2b2219" stroke-width="2"/><path d="M9 32c2-7 20-7 22 0z" fill="#f4f4f4" stroke="#2b2219" stroke-width="2"/><rect x="15" y="14" width="10" height="3" fill="#2b2219"/>'],
-  radio: ['#7d858c', '<rect x="9" y="15" width="22" height="14" rx="2" fill="#c9b58f" stroke="#2b2219" stroke-width="2"/><circle cx="15" cy="22" r="3.5" fill="#2b2219"/><path d="M26 15l4-9" stroke="#2b2219" stroke-width="2"/>'],
-  stand: ['#8a5a32', '<rect x="10" y="9" width="20" height="22" rx="2" fill="#d59b4d" stroke="#2b2219" stroke-width="2"/><path d="M14 14l12 12M26 14L14 26" stroke="#5f6870" stroke-width="3"/>'],
-  lab: ['#3d6a4a', '<path d="M17 9h6v7l6 13H11l6-13z" fill="#bff0c4" stroke="#2b2219" stroke-width="2"/><path d="M13 25h14" stroke="#2aa39a" stroke-width="3"/>'],
-  frame: ['#6d6f73', '<rect x="11" y="9" width="18" height="22" rx="2" fill="none" stroke="#e8eef2" stroke-width="3"/><path d="M11 16h18M11 23h18" stroke="#e8eef2" stroke-width="2"/>'],
-  straps: ['#7b5a3b', '<path d="M10 14h20M10 20h20M10 26h20" stroke="#d59b4d" stroke-width="3"/><rect x="17" y="11" width="6" height="18" fill="none" stroke="#2b2219" stroke-width="2"/>'],
-  coat: ['#5f6b7d', '<path d="M12 11l5-2h6l5 2 2 20H10z" fill="#9aa8bb" stroke="#2b2219" stroke-width="2"/><path d="M14 17h12M14 22h12M14 27h12" stroke="#5f6b7d" stroke-width="1.5"/>'],
-  guards: ['#5f6870', '<path d="M13 10h14v14c0 4-3 7-7 7s-7-3-7-7z" fill="#cfd3d6" stroke="#2b2219" stroke-width="2"/><path d="M20 12v17" stroke="#8d949b" stroke-width="2"/>'],
-  drop: ['#2aa39a', '<path d="M20 8c-6 0-9 5-9 9 0 6 9 15 9 15s9-9 9-15c0-4-3-9-9-9z" fill="#fff" stroke="#2b2219" stroke-width="2"/><circle cx="20" cy="17" r="3" fill="#2aa39a"/>'],
+const ICON_ALIAS = { coat: 'jacket', frame: 'rack', slot_grip: 'mod_tape', slot_haft: 'mod_tape', slot_head: 'mod_nails', slot_blade: 'mod_stone', slot_mag: 'mod_mag', slot_barrel: 'mod_weight', tokens: 'token', key: 'key_firepost' };
+// Иконки, которых нет файлом: простые SVG в духе набора — толстая тёмная обводка, крашеные заливки, блик. viewBox 64×64,
+// без подложки: рамку редкости рисует оболочка. Появился PNG — id добавить в ICON_IDS, SVG уйдёт сама.
+const O = 'stroke="#1a140e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const ICON_SVG = {
+  radio: '<rect x="10" y="22" width="44" height="32" rx="6" fill="#6f7d45" ' + O + '/><rect x="15" y="28" width="18" height="14" rx="3" fill="#2b2a22" ' + O + '/><path d="M17 32h14M17 36h14M17 40h10" stroke="#8b9a5a" stroke-width="2"/><circle cx="44" cy="34" r="6" fill="#e0b23c" ' + O + '/><circle cx="44" cy="34" r="2" fill="#1a140e"/><rect x="38" y="44" width="12" height="5" rx="2" fill="#c9cfb6" ' + O + '/><path d="M20 22L40 6" ' + O + ' fill="none"/><circle cx="40" cy="6" r="3" fill="#ff5b4a" ' + O + '/><path d="M13 25h38" stroke="#a9b77a" stroke-width="2" opacity=".7"/>',
+  stand: '<rect x="8" y="10" width="48" height="44" rx="5" fill="#b9773a" ' + O + '/><path d="M12 22h40M12 34h40M12 46h40" stroke="#8a5226" stroke-width="2.5"/><path d="M18 50L44 14" stroke="#1a140e" stroke-width="7" stroke-linecap="round"/><path d="M18 50L44 14" stroke="#d9a35e" stroke-width="3.5" stroke-linecap="round"/><path d="M46 50L22 18" stroke="#1a140e" stroke-width="5" stroke-linecap="round"/><path d="M46 50L22 18" stroke="#8a5226" stroke-width="2" stroke-linecap="round"/><path d="M16 12c8-2 14 2 14 9l-12 3z" fill="#e24a3a" ' + O + '/><circle cx="12" cy="14" r="2" fill="#dfe7ef"/><circle cx="52" cy="14" r="2" fill="#dfe7ef"/>',
+  lab: '<path d="M25 6h14v14l14 28a5 5 0 0 1-5 7H16a5 5 0 0 1-5-7l14-28z" fill="#e8f4f2" ' + O + '/><path d="M18 38h28l5 10a3 3 0 0 1-3 4H16a3 3 0 0 1-3-4z" fill="#7be07a"/><circle cx="27" cy="44" r="3" fill="#c8ffb0"/><circle cx="36" cy="40" r="2" fill="#c8ffb0"/><path d="M25 6h14v14l14 28a5 5 0 0 1-5 7H16a5 5 0 0 1-5-7l14-28z" fill="none" ' + O + '/><rect x="22" y="3" width="20" height="6" rx="2" fill="#b9773a" ' + O + '/><path d="M29 14v8" stroke="#fff" stroke-width="3" opacity=".8"/>',
+  straps: '<path d="M10 18c14-6 30-6 44 0v8c-14-6-30-6-44 0z" fill="#9a6232" ' + O + '/><path d="M10 34c14-6 30-6 44 0v8c-14-6-30-6-44 0z" fill="#9a6232" ' + O + '/><rect x="26" y="13" width="12" height="14" rx="2" fill="none" stroke="#dfe7ef" stroke-width="3"/><rect x="26" y="29" width="12" height="14" rx="2" fill="none" stroke="#dfe7ef" stroke-width="3"/><path d="M14 20c12-4 24-4 36 0" stroke="#c98a4a" stroke-width="2" fill="none"/>',
+  guards: '<path d="M14 8h36v22c0 14-8 22-18 26C22 52 14 44 14 30z" fill="#9aa7b4" ' + O + '/><path d="M20 13h24v17c0 10-5 16-12 19-7-3-12-9-12-19z" fill="#c9d4df"/><path d="M32 14v34" stroke="#7a8796" stroke-width="3"/><circle cx="20" cy="14" r="2.5" fill="#fff"/><circle cx="44" cy="14" r="2.5" fill="#fff"/>',
+  drop: '<path d="M32 4C20 4 12 13 12 24c0 14 20 34 20 34s20-20 20-34C52 13 44 4 32 4z" fill="#2ec4b3" ' + O + '/><circle cx="32" cy="24" r="11" fill="#fff" ' + O + '/><rect x="25" y="20" width="10" height="7" rx="1.5" fill="#1a140e"/><rect x="33" y="22" width="6" height="5" rx="1.5" fill="#1a140e"/>',
+  bp: '<path d="M8 14h40l8 8v32H16l-8-8z" fill="#3f8cf0" ' + O + '/><path d="M16 54V22h40" fill="none" ' + O + '/><path d="M8 14l8 8" ' + O + '/><path d="M24 30h24v18H24z" fill="none" stroke="#dbeaff" stroke-width="2.5"/><path d="M24 38h12v10M36 30v8" stroke="#dbeaff" stroke-width="2"/><path d="M27 33l6 6" stroke="#dbeaff" stroke-width="2"/>',
+  wrench: '<path d="M44 6a14 14 0 0 0-13 19L8 48a5 5 0 0 0 0 7l1 1a5 5 0 0 0 7 0l23-23A14 14 0 0 0 58 20l-9 9-9-3-3-9 9-9a14 14 0 0 0-2-2z" fill="#c9d4df" ' + O + '/><path d="M12 52l22-22" stroke="#fff" stroke-width="2.5" opacity=".7"/><circle cx="12" cy="52" r="2.5" fill="#1a140e"/>',
+  hero: '<path d="M32 6l22 8v16c0 14-10 24-22 28C20 54 10 44 10 30V14z" fill="#3f8cf0" ' + O + '/><path d="M32 12l16 6v12c0 10-7 18-16 21-9-3-16-11-16-21V18z" fill="#6aaaf8"/><path d="M32 20l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#ffd04a" ' + O + '/>',
+  heart: '<path d="M32 56S6 40 6 22c0-8 6-14 13-14 6 0 10 3 13 8 3-5 7-8 13-8 7 0 13 6 13 14 0 18-26 34-26 34z" fill="#ff4a4a" ' + O + '/><path d="M16 18c2-4 6-5 9-3" stroke="#fff" stroke-width="3.5" fill="none" opacity=".8"/>',
+  skull: '<path d="M32 6C18 6 9 15 9 27c0 7 3 12 8 15v10h8v-5h4v5h6v-5h4v5h8V42c5-3 8-8 8-15C55 15 46 6 32 6z" fill="#f2ecdf" ' + O + '/><circle cx="23" cy="28" r="6" fill="#1a140e"/><circle cx="41" cy="28" r="6" fill="#1a140e"/><path d="M32 34l-3 6h6z" fill="#1a140e"/>',
+  truck: '<rect x="4" y="24" width="34" height="18" rx="3" fill="#5aa39a" ' + O + '/><path d="M38 24h10l10 10v8H38z" fill="#2ec4b3" ' + O + '/><path d="M41 27h6l6 7H41z" fill="#cfeff0"/><circle cx="16" cy="46" r="6" fill="#1a140e"/><circle cx="16" cy="46" r="2.5" fill="#c9d4df"/><circle cx="48" cy="46" r="6" fill="#1a140e"/><circle cx="48" cy="46" r="2.5" fill="#c9d4df"/><path d="M7 28h28" stroke="#a6e0d9" stroke-width="2"/>',
+  gate: '<path d="M6 54V18l8-6 8 6v36M42 54V18l8-6 8 6v36" fill="#b9773a" ' + O + '/><path d="M22 24h20v30H22z" fill="#8a5226" ' + O + '/><path d="M22 24l20 30M42 24L22 54" stroke="#1a140e" stroke-width="3"/>',
+  door: '<rect x="14" y="6" width="36" height="52" rx="3" fill="#d4402f" ' + O + '/><rect x="19" y="11" width="26" height="20" rx="2" fill="#a82a1f"/><path d="M28 18c4 3 6 7 3 11-4-2-6-6-3-11z" fill="#ffd04a"/><circle cx="43" cy="38" r="3" fill="#ffd04a" ' + O + '/><rect x="19" y="36" width="12" height="16" rx="2" fill="#a82a1f"/>',
+  lock: '<path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#1a140e" stroke-width="9"/><path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#c9d4df" stroke-width="4"/><rect x="12" y="28" width="40" height="28" rx="6" fill="#ffb02e" ' + O + '/><circle cx="32" cy="40" r="4" fill="#1a140e"/><path d="M32 42v7" stroke="#1a140e" stroke-width="4"/>',
+  bed: '<rect x="8" y="26" width="48" height="24" rx="4" fill="#8a5226" ' + O + '/><path d="M12 30h40v16H12z" fill="#5b3a1c"/><path d="M20 34c0-8 4-12 4-12s4 4 4 12M36 34c0-8 4-12 4-12s4 4 4 12" fill="#79cf43" ' + O + '/>',
+  yard: '<path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" ' + O + ' stroke-width="6"/><path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" stroke="#d9a35e" stroke-width="3"/><path d="M4 32h56M4 44h56" stroke="#1a140e" stroke-width="6"/><path d="M4 32h56M4 44h56" stroke="#b9773a" stroke-width="3"/>',
+  xp: '<path d="M32 4l8 17 18 2-13 12 4 18-17-9-17 9 4-18L6 23l18-2z" fill="#ffd04a" ' + O + '/><path d="M32 14l4 9" stroke="#fff" stroke-width="3" opacity=".8"/>',
+  route: '<circle cx="14" cy="50" r="7" fill="#2ec4b3" ' + O + '/><circle cx="32" cy="28" r="7" fill="#ffd04a" ' + O + '/><circle cx="50" cy="12" r="7" fill="#ff5b4a" ' + O + '/><path d="M19 45l8-12M37 23l8-7" stroke="#1a140e" stroke-width="3" stroke-dasharray="4 3"/>',
 };
-function iconStub(id){
-  const st = ICON_STUB[id] || (/^slot_/.test(id) ? ['#9aa4ad', '<circle cx="20" cy="20" r="8" fill="#e8eef2" stroke="#2b2219" stroke-width="2"/><path d="M20 12v16M12 20h16" stroke="#2b2219" stroke-width="2"/>'] : null);
-  if (st) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="8" fill="' + st[0] + '" stroke="#2b2219" stroke-width="2.5"/>' + st[1] + '</svg>';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="6" y="6" width="28" height="28" rx="6" fill="#d04cc0" stroke="#2b2219" stroke-width="3"/><text x="20" y="27" font-size="18" text-anchor="middle" font-family="sans-serif" fill="#fff">?</text></svg>';
+function iconSvg(id){
+  const body = ICON_SVG[id] || (/^slot_/.test(id) ? '<circle cx="32" cy="32" r="18" fill="#c9d4df" ' + O + '/><path d="M32 18v28M18 32h28" ' + O + '/>' : null);
+  if (body) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' + body + '</svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="12" y="12" width="40" height="40" rx="9" fill="#7f8ea2" ' + O + '/><text x="32" y="42" font-size="26" font-weight="900" text-anchor="middle" font-family="sans-serif" fill="#fff">?</text></svg>';
 }
 function icon(id, cls){
   if (ICON_ALIAS[id]) id = ICON_ALIAS[id];
   if (ICON_IDS.includes(id)) return '<img src="assets/icons/' + id + '.png" alt="" draggable="false"' + (cls ? ' class="' + cls + '"' : '') + '>';
-  return '<img alt="" draggable="false" class="' + (cls || '') + '" src="data:image/svg+xml,' + encodeURIComponent(iconStub(id)) + '">';
+  return '<img alt="" draggable="false" class="' + (cls || '') + '" src="data:image/svg+xml,' + encodeURIComponent(iconSvg(id)) + '">';
+}
+// путь к картинке иконки (для запасного варианта в onerror)
+function iconSrc(id){ const m = icon(id).match(/src="([^"]+)"/); return m ? m[1] : ''; }
+// арт перка: assets/icons/perk_<id>.png (рисует ведущий), пока файла нет — иконка оружия, вещи или ситуации
+const PERK_ART = ['bat_dmg', 'bat_speed', 'bat_arc', 'bat_heavy', 'bat_ram', 'bat_spin', 'axe_dmg', 'axe_exec', 'axe_quake', 'axe_haste', 'nlr_mag', 'nlr_reload', 'nlr_rate', 'nlr_pierce',
+  'nlr_last_spike', 'nlr_last_fan', 'nlr_last_shock', 'line_brace', 'heavy_breaker', 'heavy_stagger', 'lowhp_rage', 'lowhp_leech', 'ring_thorns', 'ring_guard', 'streak_chain', 'streak_heal', 'boots', 'pockets', 'hands', 'levelup'];
+function perkImg(id, fallbackId){
+  if (!PERK_ART.includes(id)) return icon(fallbackId);
+  return '<img alt="" draggable="false" src="assets/icons/perk_' + id + '.png" onerror="this.onerror=null;this.src=\'' + iconSrc(fallbackId).replace(/'/g, '%27') + '\'">';
+}
+// редкость рамки арта по роду вещи: оружие — фиолетовая, оснастка — оранжевая, постройка — синяя, герой — зелёная,
+// рецепт — бирюзовая, деталь и ключ — золотая, ресурс — серая
+const RARITY = { weapon: 'epic', gear: 'leg', build: 'rare', hero: 'unc', recipe: 'teal', part: 'gold', key: 'gold', intel: 'gold', mod: 'rare', res: '' };
+function rarityOf(id, kind){
+  if (kind && RARITY[kind] !== undefined) return RARITY[kind];
+  if (typeof RES !== 'undefined' && RES[id]) return '';
+  const I = typeof ITEMS !== 'undefined' && ITEMS[id];
+  if (I) return RARITY[I.kind] || '';
+  if (typeof WEAPONS !== 'undefined' && WEAPONS[id]) return 'epic';
+  return '';
+}
+// арт в рамке редкости: art('disc', { kind, size: 'sm'|'lg', lock, ok, badge })
+function art(id, o){
+  o = o || {};
+  const r = o.lock ? 'lock' : (o.r !== undefined ? o.r : rarityOf(id, o.kind));
+  return '<span class="art' + (o.size ? ' ' + o.size : '') + (r ? ' ' + r : '') + '">' + icon(id) + (o.badge !== undefined && o.badge !== '' ? '<span class="badge dark">' + o.badge + '</span>' : '') + (o.ok ? '<span class="ok"></span>' : '') + '</span>';
 }
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="#2b2219" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
 const nameOf = id => (ITEMS[id] && ITEMS[id].name) || (RES[id] && RES[id].name) || id;
@@ -69,6 +95,11 @@ const UI = (() => {
     card.addEventListener('pointerup', dragEnd);
     card.addEventListener('pointercancel', dragCancel);
     hud.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) Game.act(b.dataset.act, b.dataset.arg); });
+    // нажатие видно сразу под пальцем (iOS не включает :active без touch-слушателя): класс press на время касания
+    const pressOff = () => { for (const q of frame.querySelectorAll('.press')) q.classList.remove('press'); };
+    frame.addEventListener('pointerdown', e => { const b = e.target.closest('.btn,.tab,.tile,.ccard,.node.drop,.lv-card,.btn-round,.gtab,.lstrip,.step button'); if (b) b.classList.add('press'); }, true);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) frame.addEventListener(ev, pressOff, true);
+    document.addEventListener('touchstart', () => {}, { passive: true });
     // кнопки поверх игрового поля
     bagBtn = el('button', 'btn-round', frame); bagBtn.id = 'bagBtn'; bagBtn.dataset.act = 'bag'; bagBtn.addEventListener('click', () => Game.act('bag'));
     rationEl = el('div', 'chip', frame); rationEl.id = 'ration';
@@ -76,7 +107,7 @@ const UI = (() => {
     truckEl = el('div', 'truckbar', frame); truckEl.innerHTML = '<span>Заводим…</span><div class="bar"><i></i></div>';
     loadEl = el('div', 'loadbar', frame); loadEl.style.display = 'none'; loadEl.innerHTML = '<span>Погрузка</span><div class="bar"><i></i></div>';
     for (let i = 0; i < UCFG.THREAT_SECTORS; i++) edges.push(el('div', 'edge threat', layer));
-    edges.truck = el('div', 'edge truck', layer); edges.truck.innerHTML = truckSvg();
+    edges.truck = el('div', 'edge truck', layer); edges.truck.innerHTML = icon('truck');
     edges.loot = [0, 1, 2].map(() => el('div', 'edge loot', layer));
     edges.warn = [0, 1, 2].map(() => el('div', 'edge threat warn', layer));
   }
@@ -89,27 +120,32 @@ const UI = (() => {
   function setMode(m){
     if (mode === m) return; mode = m; for (const k in cache) delete cache[k];
     if (m === 'raid'){
-      hud.innerHTML = '<div class="col"><div class="bar hp" id="hpBar"><i></i><b></b></div><div style="display:flex;gap:6px;align-items:center"><div class="bar xp" id="xpBar" style="width:118px"><i></i></div><span class="lvl" id="lvl"></span></div><div class="chips" id="cargo"></div></div>' +
-        '<div class="spacer"></div><div class="timer" id="timer"></div><div class="spacer"></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
+      // слева — портрет героя с уровнем, полосы здоровья и опыта, под ними груз столбиком; справа — шестерёнка (зона и пикап — raidx)
+      hud.innerHTML = '<div class="col rh"><div class="rh-hero"><div class="rh-ava"><img src="assets/ui/hero.png" alt="" draggable="false"><span class="rh-lv" id="lvl"></span></div>' +
+        '<div class="rh-bars"><div class="bar hp" id="hpBar"><i></i><b></b></div><div class="bar xp" id="xpBar"><i></i></div></div></div><div class="chips cargo" id="cargo"></div></div>' +
+        '<div class="spacer"></div><span class="timer" id="timer"></span><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
     } else if (m === 'farm'){
-      hud.innerHTML = '<div class="col" style="flex:1;min-width:0"><div class="chips store" id="store"></div></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
+      hud.innerHTML = '<div class="chips store" id="store"></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
     } else hud.innerHTML = '';
     show(bagBtn, m === 'raid'); show(rationEl, m === 'raid' || m === 'farm'); show(truckEl, false); show(loadEl, false);
+    frame.classList.toggle('m-raid', m === 'raid'); frame.classList.toggle('m-farm', m === 'farm');
     hint('');
     for (const e of edges) show(e, false); show(edges.truck, false); for (const e of edges.loot) show(e, false); for (const e of edges.warn) show(e, false);
     for (const l of labels) show(l, false);
   }
-  function hint(t){ if (cache.hint !== t){ cache.hint = t; hintEl.textContent = t; } }
+  // цель двора: «Ремонт рации · нужно …» → жирное начало до первой точки-разделителя
+  function hint(t){ if (cache.hint !== t){ cache.hint = t; const i = t.indexOf(' · '); hintEl.innerHTML = i > 0 ? '<span><b>' + esc(t.slice(0, i)) + '</b> · ' + esc(t.slice(i + 3)) + '</span>' : '<span>' + esc(t) + '</span>'; if (!t) hintEl.innerHTML = ''; } }
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
   // --- HUD рейда ---
   function raid(R, vt){
     const H = R.hero, hpK = Math.max(0, H.hp / H.hpMax);
     const hp = document.getElementById('hpBar'); if (!hp) return;
     const hpS = Math.round(hpK * 100);
-    if (cache.hp !== hpS){ cache.hp = hpS; hp.firstChild.style.width = hpS + '%'; hp.lastChild.textContent = Math.max(0, Math.ceil(H.hp)) + ' / ' + H.hpMax; hp.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05); vig.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05 && R.phase === 'play'); }
+    if (cache.hp !== hpS){ cache.hp = hpS; hp.firstChild.style.width = hpS + '%'; hp.lastChild.textContent = Math.max(0, Math.ceil(H.hp)) + '/' + H.hpMax; hp.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05); vig.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05 && R.phase === 'play'); }
     const xpS = Math.round(Math.min(1, H.xp / H.xpNext) * 100);
     if (cache.xp !== xpS){ cache.xp = xpS; document.getElementById('xpBar').firstChild.style.width = xpS + '%'; }
-    set(document.getElementById('lvl'), 'lvl', 'Ур. ' + H.level);
+    set(document.getElementById('lvl'), 'lvl', String(H.level));
     const sec = Math.floor(R.t); set(document.getElementById('timer'), 'timer', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
     // груз — главное, что читается в рейде: все ресурсы ядра (v0.3 — пять), детали, ключ, сведения; стартовое снаряжение не считаем
     const kitItems = (typeof KITS !== 'undefined' && H.kit && KITS[H.kit] && KITS[H.kit].items) || [];
@@ -118,12 +154,12 @@ const UI = (() => {
     let nRes = 0; for (const k in res) nRes += res[k];
     const r0 = MAPS[R.mapId].res || Object.keys(RES)[0];
     const cg = Object.keys(RES).filter(k => res[k]).map(k => '<span class="chip"' + (k === 'wood' ? ' data-r="wood"' : '') + '>' + icon(k) + res[k] + '</span>').join('') +
-      items.map(id => '<span class="chip' + (ITEMS[id] && (ITEMS[id].part || ITEMS[id].kind === 'part' || ITEMS[id].kind === 'key') ? ' rare' : '') + '">' + icon(id) + '</span>').join('') +
-      (!nRes && !items.length ? '<span class="chip" style="opacity:.75">' + icon(r0) + '0</span>' : '');
+      items.map(id => '<span class="chip rare">' + icon(id) + '</span>').join('') +
+      (!nRes && !items.length ? '<span class="chip zero">' + icon(r0) + '0</span>' : '');
     const cgEl = document.getElementById('cargo');
     if (cache.cargo !== cg){ const grew = cache.cargoN !== undefined && nRes + items.length > cache.cargoN; cache.cargo = cg; cgEl.innerHTML = cg; cache.cargoN = nRes + items.length; if (grew && cgEl.firstChild) cgEl.firstChild.classList.add('pulse'); }
     const used = R.bag.items.reduce((a, it) => a + it.cells.length, 0), total = R.bag.cols * R.bag.rows;
-    set(bagBtn, 'bag', icon('rack') + used + '/' + total);
+    set(bagBtn, 'bag', icon('rack') + '<span class="badge' + (used >= total ? '' : ' dark') + '">' + used + '/' + total + '</span>');
     set(rationEl, 'ration', icon('ration') + '×' + (H.rations || 0));
     // погрузка
     const T = R.truck;
@@ -140,7 +176,7 @@ const UI = (() => {
     const s = Render.size(), pad = UCFG.EDGE_PAD, cx = s.w / 2, cy = s.h / 2;
     // луч из центра кадра к точке, обрезанный рамкой
     let vx = p.sx - cx, vy = p.sy - cy; if (p.z > 1){ vx = -vx; vy = -vy; }
-    const kx = vx ? ((vx > 0 ? s.w - pad : pad) - cx) / vx : 1e9, ky = vy ? ((vy > 0 ? s.h - pad - 70 : pad + 70) - cy) / vy : 1e9;
+    const kx = vx ? ((vx > 0 ? s.w - pad : pad) - cx) / vx : 1e9, ky = vy ? ((vy > 0 ? s.h - pad - UCFG.EDGE_BOTTOM : pad + UCFG.EDGE_TOP) - cy) / vy : 1e9;
     const k = Math.min(Math.abs(kx), Math.abs(ky));
     const x = cx + vx * k, y = cy + vy * k, a = Math.atan2(vy, vx);
     e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
@@ -182,17 +218,27 @@ const UI = (() => {
     for (; n < edges.loot.length; n++) edges.loot[n].style.display = 'none';
   }
   // --- подписи в мире: [{ x, y, h, html, cls }] ---
-  function worldLabels(list){
+  // подписи не налезают друг на друга: следующая, задевшая уже поставленную, поднимается над ней; рядом с героем — прозрачнее
+  function worldLabels(list, avoid){
     while (labels.length < list.length) labels.push(el('div', 'wl', layer));
+    const placed = [], sw = Render.size().w, hp = avoid ? Render.project(avoid.x, avoid.y, 1) : null;
     for (let i = 0; i < labels.length; i++){
       const L = list[i], e = labels[i];
       if (!L){ show(e, false); continue; }
       const p = Render.project(L.x, L.y, L.h || 2);
       show(e, p.on); if (!p.on) continue;
       if (cache['wl' + i] !== L.html){ set(e, 'wl' + i, L.html); e._w = 0; } const cls = 'wl' + (L.cls ? ' ' + L.cls : ''); if (e.className !== cls){ e.className = cls; e._w = 0; }
-      if (!e._w) e._w = e.offsetWidth || 80;   // ширину меряем только при смене текста — без пересчёта раскладки каждый кадр
-      const half = e._w / 2, sw = Render.size().w, x = Math.max(half + 4, Math.min(sw - half - 4, p.sx));
-      e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + p.sy.toFixed(1) + 'px) translate(-50%,-100%)';
+      if (!e._w){ e._w = e.offsetWidth || 80; e._h = e.offsetHeight || 30; }   // размер меряем только при смене текста — без пересчёта раскладки каждый кадр
+      const half = e._w / 2, x = Math.max(half + 4, Math.min(sw - half - 4, p.sx));
+      let y = p.sy;
+      for (let k = 0; k < 3; k++){
+        const hit = placed.find(q => Math.abs(q.x - x) < (q.w + e._w) / 2 + 2 && Math.abs(q.y - y) < (q.h + e._h) / 2 + 2);
+        if (!hit) break; y = hit.y - (hit.h + e._h) / 2 - 3;
+      }
+      placed.push({ x, y, w: e._w, h: e._h });
+      const near = hp && Math.abs(hp.sx - x) < half + 12 && hp.sy < y + 40 && hp.sy > y - e._h - 50;
+      const op = near ? '0.45' : ''; if (e.style.opacity !== op) e.style.opacity = op;
+      e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
     }
   }
   // --- всплывающие надписи (+3 доски) ---
@@ -211,7 +257,12 @@ const UI = (() => {
   }
   function clearFloats(){ for (const f of floats){ f.on = false; f.e.style.display = 'none'; } }
   let toastT = 0;
-  function toast(msg, ms){ toastEl.innerHTML = msg; toastEl.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { toastEl.style.display = 'none'; }, ms || UCFG.TOAST_MS); }
+  // тост: короткая строка сверху; bad — красная кромка (отказ). Появление — «прыжок» от видимого состояния.
+  function toast(msg, ms, bad){
+    toastEl.innerHTML = msg; toastEl.style.display = 'block'; toastEl.classList.toggle('bad', !!bad);
+    toastEl.classList.remove('go'); void toastEl.offsetWidth; toastEl.classList.add('go');
+    clearTimeout(toastT); toastT = setTimeout(() => { toastEl.style.display = 'none'; }, ms || UCFG.TOAST_MS);
+  }
   // крупная надпись по центру (вывоз): стартует видимой, гаснет сама
   let bannerEl = null, bannerT = 0;
   function banner(text, ms){
@@ -236,11 +287,56 @@ const UI = (() => {
   }
 
   // --- оверлеи ---
-  let openKey = null;
-  function open(html){ card.innerHTML = html; overlay.classList.add('on'); card.scrollTop = 0; openKey = null; }
+  // Режим листа по ключу экрана: sheet — нижний лист базы под полосой ресурсов, dlg — диалог по центру, lvl — карточки уровня
+  // поверх рейда, raid — лист рюкзака в рейде. Тело .sb прокручивается, низ .sf — главная кнопка под большим пальцем.
+  let openKey = null, closeT = 0;
+  const MODE = { levelup: 'lvl', bag: 'raidsheet', bagfull: 'raidsheet', settings: 'dlg', result: 'dlg' };
+  const TAB_ORDER = ['bench-bp', 'bench-make', 'bench-start', 'hero', 'map-sawmill', 'map-depot'];
+  function setOverlayMode(key){
+    const m = MODE[key] || 'sheet';
+    overlay.className = 'on ' + (m === 'raidsheet' ? '' : m);
+  }
+  function scrollEl(){ return card.querySelector('.sb') || card; }
+  function show_(html, key, keepScroll){
+    clearTimeout(closeT);
+    const was = overlay.classList.contains('on') && !overlay.classList.contains('closing'), same = was && key && key === openKey;
+    const sc = same && keepScroll ? scrollEl().scrollTop : 0;
+    setOverlayMode(key); card.innerHTML = html; card.scrollTop = 0;
+    const sb = scrollEl(); sb.scrollTop = sc;
+    // появление листа — только при открытии, не при перерисовке; соседняя вкладка — сдвиг тела в сторону вкладки
+    card.classList.remove('go');
+    if (!was){ void card.offsetWidth; card.classList.add('go'); }
+    else if (!same && key && openKey && TAB_ORDER.includes(key) && TAB_ORDER.includes(openKey) && sb !== card){ sb.classList.add(TAB_ORDER.indexOf(key) > TAB_ORDER.indexOf(openKey) ? 'tabin-r' : 'tabin-l'); }
+    openKey = key || null;
+    countUp(card);
+  }
+  function open(html, key){ show_(html, key, false); }
   // экран базы: тот же key — перерисовка на месте (прокрутка сохраняется), новый — сверху
-  function openHtml(html, key){ const keep = key && key === openKey && overlay.classList.contains('on') ? card.scrollTop : 0; card.innerHTML = html; overlay.classList.add('on'); card.scrollTop = keep; openKey = key || null; }
-  function close(){ overlay.classList.remove('on'); card.innerHTML = ''; openKey = null; }
+  function openHtml(html, key){ show_(html, key, true); }
+  function close(){
+    openKey = null;
+    const rm = document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (rm || !overlay.classList.contains('on')){ overlay.className = ''; card.innerHTML = ''; return; }
+    overlay.classList.add('closing'); clearTimeout(closeT);
+    closeT = setTimeout(() => { overlay.className = ''; card.innerHTML = ''; }, 140);
+  }
+  // счётчики: [data-count="18"] — число растёт от 0 до значения (итог рейда); без анимации — сразу итог
+  function countUp(root){
+    const els = root.querySelectorAll('[data-count]'); if (!els.length) return;
+    if (document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    els.forEach((e, i) => {
+      const to = +e.dataset.count, pre = e.dataset.pre || '', t0 = performance.now() + 120 + i * 140, dur = 520;
+      if (!(to > 1)) return;
+      e.textContent = pre + '0';
+      const tick = now => { const k = Math.min(1, Math.max(0, (now - t0) / dur)); e.textContent = pre + Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1 && e.isConnected) requestAnimationFrame(tick); else if (k >= 1){ e.parentNode && e.parentNode.classList.add('landed'); if (typeof Base !== 'undefined') Base.sfx('tick'); } };
+      requestAnimationFrame(tick);
+    });
+  }
+  // лист: шапка-шильдик, вкладки, прокручиваемое тело, низ с главной кнопкой
+  function sheet(o){
+    return '<div class="sh"><div class="plq' + (o.plq ? ' ' + o.plq : '') + (String(o.title).length > 11 ? ' long' : '') + '">' + (o.icon || '') + '<span class="h-l">' + o.title + '</span></div></div>' +
+      (o.tabs || '') + '<div class="sb">' + (o.sub ? '<p class="sub">' + o.sub + '</p>' : '') + o.body + '</div>' + (o.foot ? '<div class="sf">' + o.foot + '</div>' : '');
+  }
   function shapeHtml(id){
     const I = ITEMS[id]; if (!I || !I.shape || !I.shape.length) return '';
     let w = 1, h = 1; for (const [x, y] of I.shape){ w = Math.max(w, x + 1); h = Math.max(h, y + 1); }
@@ -248,13 +344,14 @@ const UI = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) s += '<i class="' + (I.shape.some(c => c[0] === x && c[1] === y) ? 'on' : '') + '"></i>';
     return s + '</span>';
   }
-  const KIND_TARGET = { weapon: 'Цель: сама бьёт ближайших', mod: 'Цель: соседние вещи в рюкзаке', gear: 'Цель: работает из рюкзака, пока лежит' };
+  const KIND_TARGET = { weapon: 'сама бьёт ближайших', mod: 'усиливает соседей в рюкзаке', gear: 'работает, пока лежит в рюкзаке' };
   function itemInfo(id, n, affects){
     const I = ITEMS[id], isRes = !!RES[id];
-    const d = isRes ? 'Стройматериал. До ' + CFG.STACK + ' в клетке. Вывези — ляжет на склад фермы.' : (I ? I.desc : '');
-    const cells = isRes ? 1 : I ? I.cells : 1, tgt = isRes ? 'Цель: грядка и постройки дома' : I && I.target ? 'Цель: ' + I.target : I && KIND_TARGET[I.kind] || '';
-    const aff = affects && affects.length ? '<div class="d"><b>Действует на:</b> ' + affects.map(nameOf).join(', ') + '</div>' : '';
-    return '<div class="info">' + icon(id) + '<div><div class="t">' + nameOf(id) + (n > 1 ? ' ×' + n : '') + '</div><div class="d">' + d + '</div>' + (tgt ? '<div class="d">' + tgt + '</div>' : '') + aff + '<div class="d">Клеток: ' + cells + ' ' + shapeHtml(id) + '</div></div></div>';
+    const d = isRes ? 'Стройматериал: вывези — ляжет на склад.' : (I ? I.desc : '');
+    const cells = isRes ? 1 : I ? I.cells : 1, tgt = isRes ? 'до ' + CFG.STACK + ' в клетке' : I && I.target ? I.target : I && KIND_TARGET[I.kind] || '';
+    const tags = (tgt ? '<span class="tag">' + tgt + '</span>' : '') + '<span class="tag">' + shapeHtml(id) + ' ' + cells + ' кл.</span>' +
+      (affects && affects.length ? '<span class="tag" style="color:var(--tl-hi)">→ ' + affects.map(nameOf).join(', ') + '</span>' : '');
+    return '<div class="info">' + art(id, { size: 'sm', r: isRes ? '' : undefined }) + '<div style="min-width:0"><div class="t">' + nameOf(id) + (n > 1 ? ' ×' + n : '') + '</div><div class="d">' + d + '</div><div class="tags">' + tags + '</div></div></div>';
   }
   // bagAffects(R, uid) ядра 3A: какие вещи получат эффект выбранной. До сведения функции может не быть.
   function affectsOf(R, uid){ try { if (typeof bagAffects === 'function'){ const a = bagAffects(R, uid) || []; return a.map(x => typeof x === 'object' ? x.uid : x); } } catch (e) {} return []; }
@@ -267,7 +364,8 @@ const UI = (() => {
       const xs = it.cells.map(c => c % B.cols), ys = it.cells.map(c => Math.floor(c / B.cols));
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const aff = opts && opts.aff && opts.aff.includes(it.uid);
-      h += '<div class="it' + (sel === it.uid ? ' sel' : '') + (aff ? ' aff' : '') + '" data-uid="' + it.uid + '" data-act="' + ((opts && opts.act) || 'bagSel') + '" data-arg="' + it.uid + '" style="grid-column:' + (x0 + 1) + '/' + (x1 + 2) + ';grid-row:' + (y0 + 1) + '/' + (y1 + 2) + '">' + icon(it.id) + (RES[it.id] ? '<b>' + it.n + '</b>' : '') + '</div>';
+      const kd = RES[it.id] ? 'res' : (ITEMS[it.id] && ITEMS[it.id].kind) || '';
+      h += '<div class="it ' + kd + (sel === it.uid ? ' sel' : '') + (aff ? ' aff' : '') + '" data-uid="' + it.uid + '" data-act="' + ((opts && opts.act) || 'bagSel') + '" data-arg="' + it.uid + '" style="grid-column:' + (x0 + 1) + '/' + (x1 + 2) + ';grid-row:' + (y0 + 1) + '/' + (y1 + 2) + '">' + icon(it.id) + (RES[it.id] ? '<b>' + it.n + '</b>' : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -314,44 +412,59 @@ const UI = (() => {
     if (moved){ drag.moved = true; if (target !== null) Game.bagMove(uid, target, rot); else Game.log('input', 'bagDropOutside', String(uid)); }
   }
   function dragCancel(e){ if (e.pointerId !== drag.pid) return; drag.uid = null; drag.moved = false; if (drag.el){ drag.el.classList.remove('drag'); drag.el.style.transform = ''; } for (const c of card.querySelectorAll('.hl')) c.remove(); }
+  // ситуация перка (tag ядра) → чип на карточке уровня
+  const SIT = { weapon: ['оружие', 'or'], line: ['линия', 'rd'], surround: ['кольцо', 'pu'], heavy: ['тяжёлый', 'st'], lowhp: ['на грани', 'pk'], streak: ['серия', 'gd'], util: ['польза', 'gn'], item: ['вещь', 'bl'] };
   const CARDS = {
     levelup(R){
-      const ch = Array.isArray(R.choice) ? R.choice : [];
-      return '<h2>Уровень ' + R.hero.level + '</h2><p class="sub">Бой на паузе. Выбери одно — до конца вылазки.</p>' +
-        ch.map((u, i) => '<div class="opt" data-act="upgrade" data-arg="' + i + '">' + icon(u.icon || upgradeIcon(u)) + '<div><div class="t">' + (u.name || u.id) + '</div><div class="d">' + (u.desc || '') + '</div></div></div>').join('');
+      const ch = Array.isArray(R.choice) ? R.choice : [], lv = R.upLv || {};
+      return '<div class="lv-top"><div class="plq gold">' + perkImg('levelup', 'xp') + '<span class="h-l">Новый уровень</span><span class="lv-n">' + R.hero.level + '</span></div><p class="sub">Бой на паузе — выбери одно до конца вылазки</p></div>' +
+        '<div class="lv-list n' + ch.length + '">' + ch.map((u, i) => {
+          const sit = SIT[u.tag] || ['перк', 'or'], now = lv[u.id] || 0, max = u.max || 1;
+          let pips = ''; for (let k = 0; k < max; k++) pips += '<i class="' + (k < now ? 'on' : k === now ? 'nx' : '') + '"></i>';
+          return '<div class="lv-card s-' + sit[1] + '" data-act="upgrade" data-arg="' + i + '" style="--i:' + i + '"><span class="lv-chip">' + sit[0] + '</span>' +
+            '<span class="art">' + perkImg(u.id, u.icon || upgradeIcon(u)) + '</span><div class="lv-b"><div class="t">' + (u.name || u.id) + '</div>' + (max > 1 ? '<div class="lv-pips">' + pips + '</div>' : '') + '<div class="d">' + (u.desc || '') + '</div></div></div>';
+        }).join('') + '</div>';
     },
     bag(R, sel){
       const it = R.bag.items.find(q => q.uid === sel), aff = it ? affectsOf(R, it.uid) : [];
       const affIds = aff.map(u => (R.bag.items.find(q => q.uid === u) || {}).id).filter(Boolean);
-      return '<h2>Рюкзак</h2><p class="sub">Бой на паузе · ' + R.bag.cols + '×' + R.bag.rows + ' · тяни вещь, чтобы переложить</p>' + bagGrid(R, sel, { aff }) +
-        (it ? itemInfo(it.id, it.n, affIds) + '<div class="row">' + (it.cells.length > 1 ? '<button class="btn ghost" data-act="rotate" data-arg="' + it.uid + '">Повернуть</button>' : '') + '<button class="btn ghost" data-act="drop" data-arg="' + it.uid + '">Выбросить</button></div>' : '<p class="sub" style="margin-top:8px">Нажми на вещь — покажу, что она делает.</p>') +
-        '<button class="btn teal" data-act="closeBag">В бой</button>';
+      const used = R.bag.items.reduce((a, q) => a + q.cells.length, 0);
+      return sheet({ title: 'Рюкзак', icon: icon('rack'), sub: it ? '' : 'Бой на паузе · тяни вещь — переложить, тап — что делает',
+        body: bagGrid(R, sel, { aff }) + '<div class="bag-cap">' + used + ' / ' + R.bag.cols * R.bag.rows + ' клеток</div>' +
+          (it ? itemInfo(it.id, it.n, affIds) + '<div class="row" style="margin-top:8px">' + (it.cells.length > 1 ? '<button class="btn steel small" data-act="rotate" data-arg="' + it.uid + '">⟳ Повернуть</button>' : '') + '<button class="btn steel small" data-act="drop" data-arg="' + it.uid + '">Выбросить</button></div>' : ''),
+        foot: '<button class="btn teal big" data-act="closeBag">В бой</button>' });
     },
     bagfull(R, sel){
       const ch = R.choice || {}, p = ch.pickup || ch.item || ch;
       const fid = p.item || p.res || p.id || '?', n = p.n || 1;
       const it = R.bag.items.find(q => q.uid === sel);
-      return '<h2>Рюкзак полон</h2><p class="sub">Бой на паузе. Находка:</p>' + itemInfo(fid, n) +
-        '<p class="sub" style="margin:10px 0 0">…или вынь своё — выброшенное останется на земле:</p>' + bagGrid(R, sel, { act: 'bagfullSel' }) +
-        (it ? '<button class="btn green" data-act="swap" data-arg="' + it.uid + '">Вынуть «' + nameOf(it.id) + '», взять находку</button>' : '') +
-        '<button class="btn ghost" data-act="leave">Оставить находку на земле</button>';
+      return sheet({ title: 'Рюкзак полон', plq: 'red', icon: icon('rack'),
+        body: '<div class="sect">Находка</div>' + itemInfo(fid, n) + '<div class="sect">Освободить место — тапни свою вещь</div>' + bagGrid(R, sel, { act: 'bagfullSel' }) +
+          '<p class="sub" style="margin-top:6px">Выброшенное останется на земле</p>',
+        foot: '<button class="btn steel back" data-act="leave">Оставить</button>' + (it ? '<button class="btn green" data-act="swap" data-arg="' + it.uid + '">Взять вместо «' + nameOf(it.id) + '»</button>' : '') });
     },
     settings(G){
       const s = G.settings, inRaid = !!(G.R && G.base === 'raid');
-      return '<h2>Настройки</h2>' +
-        '<div class="toggle"><span>Звук</span><button class="btn ' + (s.muted ? 'ghost' : 'green') + '" data-act="mute">' + (s.muted ? 'выкл' : 'вкл') + '</button></div>' +
-        '<div class="toggle"><span>Меньше движения</span><button class="btn ' + (s.reducedMotion ? 'green' : 'ghost') + '" data-act="rm">' + (s.reducedMotion ? 'вкл' : 'выкл') + '</button></div>' +
-        '<p class="sub" style="margin:12px 0 0">Для плейтеста</p>' +
-        '<button class="btn dash" data-act="demo">Демо-рейд: диск в первой мастерской</button>' +
-        '<button class="btn dash" data-act="give">+10 каждого ресурса, +20 жетонов</button>' +
-        '<button class="btn dash" data-act="unlock">' + (G.M && G.M.unlockAll ? 'Всё открыто ✓ (ещё раз)' : 'Открыть всё: чертежи, высадки, двери') + '</button>' +
-        (inRaid ? '<button class="btn dash" data-act="abandon">Бросить вылазку (как гибель)</button>' : '') +
-        '<button class="btn dash" data-act="reset">' + (G.resetArm ? 'Точно сбросить? Нажми ещё раз' : 'Сбросить прогресс') + '</button>' +
-        '<button class="btn teal" data-act="closeSettings">Назад</button>' +
-        '<p class="sub" id="ver" style="margin:10px 0 0;text-align:center">До ворот · ' + (typeof APP !== 'undefined' && APP.VERSION ? APP.VERSION : '') + '</p>';
+      return sheet({ title: 'Настройки', icon: GEAR_SVG.replace('width="24" height="24"', 'class="gear"'),
+        body: '<div class="toggle"><span>Звук</span><button class="sw' + (s.muted ? '' : ' on') + '" data-act="mute" aria-label="Звук"></button></div>' +
+          '<div class="toggle"><span>Меньше движения</span><button class="sw' + (s.reducedMotion ? ' on' : '') + '" data-act="rm" aria-label="Меньше движения"></button></div>' +
+          '<div class="sect">Для плейтеста</div><div class="cheats">' +
+          '<button class="btn dash" data-act="demo">Демо-рейд: диск в первой мастерской</button>' +
+          '<button class="btn dash" data-act="give">+10 каждого ресурса, +20 жетонов</button>' +
+          '<button class="btn dash" data-act="unlock">' + (G.M && G.M.unlockAll ? 'Всё открыто ✓ (ещё раз)' : 'Открыть всё: чертежи, высадки, двери') + '</button>' +
+          (inRaid ? '<button class="btn dash" data-act="abandon">Бросить вылазку (как гибель)</button>' : '') +
+          '<button class="btn dash' + (G.resetArm ? ' armed' : '') + '" data-act="reset">' + (G.resetArm ? 'Точно сбросить? Нажми ещё раз' : 'Сбросить прогресс') + '</button></div>' +
+          '<p class="sub" id="ver" style="margin:12px 0 0">До ворот · ' + (typeof APP !== 'undefined' && APP.VERSION ? APP.VERSION : '') + '</p>',
+        foot: '<button class="btn teal" data-act="closeSettings">Назад</button>' });
     },
   };
-  function upgradeIcon(u){ const id = (u && u.id) || ''; if (id.startsWith('bat')) return 'bat'; if (id.startsWith('disc')) return 'disc'; if (id.startsWith('coil')) return 'coil'; if (id.startsWith('hero')) return 'ration'; return 'rack'; }
+  // картинка перка: оружие, вещь рюкзака или ситуация
+  function upgradeIcon(u){
+    const id = (u && u.id) || '', nd = u && u.needs;
+    if (nd) return nd; if (u && u.weapon) return u.weapon === 'nailer' ? 'nailer' : u.weapon;
+    const by = { hero_hp: 'jacket', boots: 'straps', pockets: 'rack', hands: 'mod_tape' }; if (by[id]) return by[id];
+    return { line: 'mod_nails', surround: 'guards', heavy: 'mod_weight', lowhp: 'heart', streak: 'spring', util: 'ration', item: 'rack' }[u && u.tag] || 'rack';
+  }
   // ближайшая постройка под этот ресурс: «Грядка — ещё 4 доски»
   function nearestNeed(M, res){
     for (const id in BUILDS){
@@ -362,6 +475,6 @@ const UI = (() => {
     }
     return '';
   }
-  function card_(name, ...a){ open(CARDS[name](...a)); }
-  return { init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, show, get overlayOn(){ return overlay.classList.contains('on'); } };
+  function card_(name, ...a){ open(CARDS[name](...a), name); }
+  return { init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, art, sheet, show, rarityOf, get overlayOn(){ return overlay.classList.contains('on'); } };
 })();

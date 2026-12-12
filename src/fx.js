@@ -48,9 +48,12 @@ const FX = (() => {
     r.m.material.color.setHex(color); r.m.position.set(x, 0.06, -y); r.m.visible = true; r.r0 = r0; r.r1 = r1; r.at = vt; r.until = vt + dur;
   }
   // --- дуга замаха: сектор биты на земле, ярче на сильном ударе ---
-  function swingArc(x, y, aim, heavy, hit){
-    const a = arcs.find(q => vt - q.at > FXCFG.ARC_S) || arcs[0];
-    a.g.position.set(x, 0.07, -y); a.g.rotation.y = aim; a.g.visible = true; a.at = vt; a.heavy = heavy;
+  // Дуга удара под вариант взмаха (render.js S.swingVar): 0/1 — широкая (справа налево / слева направо), 2 — сверху (узкая,
+  // длиннее), 3 — тычок (узкий клин вперёд), −1 — сильный и топор (полная). Ширина — масштаб поперёк прицела.
+  const ARC_SHAPE = { '-1': [1, 1], 0: [1, 1], 1: [1, 1], 2: [1.12, 0.45], 3: [1.2, 0.26] };
+  function swingArc(x, y, aim, heavy, hit, variant){
+    const a = arcs.find(q => vt - q.at > FXCFG.ARC_S) || arcs[0], sh = ARC_SHAPE[variant === undefined ? -1 : variant] || ARC_SHAPE[-1];
+    a.g.position.set(x, 0.07, -y); a.g.rotation.y = aim; a.g.visible = true; a.at = vt; a.heavy = heavy; a.sx = sh[0]; a.sz = sh[1];
     a.m.material.color.setHex(heavy ? 0xffe28a : 0xffffff); a.base = heavy ? 0.65 : hit ? 0.42 : 0.22;
   }
   // --- кольцо прогресса тайника: 32 шага, геометрии закэшированы ---
@@ -242,7 +245,7 @@ const FX = (() => {
     for (const a of arcs){
       if (!a.g.visible) continue; const u = (vt - a.at) / FXCFG.ARC_S;
       if (u >= 1 || u < 0){ a.g.visible = false; continue; }
-      a.g.scale.setScalar(0.85 + 0.15 * u); a.m.material.opacity = a.base * (1 - u);
+      const k = 0.85 + 0.15 * u; a.g.scale.set(k * (a.sx || 1), 1, k * (a.sz || 1)); a.m.material.opacity = a.base * (1 - u);
     }
     // разряды искр
     for (let i = zaps.length - 1; i >= 0; i--){ const z = zaps[i], u = (vt - z.at) / z.dur; if (u >= 1 || u < 0){ pathFree(z.pt); zaps.splice(i, 1); } else z.pt.m.material.opacity = 0.95 * (1 - u); }
