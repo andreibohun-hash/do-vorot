@@ -41,10 +41,10 @@ function story(r){
   if(!r.flags.doctor){
     const m=r.survivors.marta;
     if(m.state==='follow'){
-      if(dist(m,r.hero)>9)return g(2,'Дождись Марты',m,'Вернись за ней или открой дверь','person');
-      return g(2,'Проводи Марту',CFG.gate,'Идите вместе до ворот','home');
+      if(dist(m,r.hero)>9)return g(2,'Дождись Марты',m,'Вернись за ней или открой дверь','marta');
+      return g(2,'Проводи Марту',CFG.gate,'Идите вместе до ворот','marta');
     }
-    return r.belt.kit?g(2,'Найди Марту',m,'Аптека · отдай сумку','person'):get(2,'kit','ambulance');
+    return r.belt.kit?g(2,'Найди Марту',m,'Аптека · отдай сумку','marta'):get(2,'kit','ambulance');
   }
   if(!r.flags.power)return r.belt.fuse?g(3,'Включи рубильник',fixtures.power,'Подстанция · будет шумно','switch'):get(3,'fuse','garage');
   if(!r.belt.key&&!r.tram)return get(4,'key','key');
@@ -59,21 +59,21 @@ function actions(r){
     return list;
   }
   const op=C.opportunity(r);
-  if(op.ok)add('finish',op.first.id,op.second?'Двое':op.quiet?'Тихо снять':op.first.kind==='loader'?'Схватка':'Перехват','fist',op.first,10,op.two?'Два касания':'Одно касание');
+  if(op.ok)add('finish',op.first.id,op.second?'Связка':op.quiet?'Тихо снять':'Добить','fist',op.first,10,op.two?'Три движения':'Два движения');
   const g=story(r);
   if(dist(h,CFG.gate)<2.4)add('home','home','В укрытие','home',CFG.gate,11);
   if(mark(CFG.stop,r)&&!r.flags.won&&(!r.tram||r.t>=r.tram.at))
     add(!r.tram?'tram':'boardTram','tram',!r.tram?'Вызвать':'Уехать','tram',CFG.stop,11);
   for(const z of Object.values(r.survivors)){
-    if(z.state==='wait'&&mark(z,r))add('talk',z.id,z.id==='marta'?'Марта':'Лев','person',z,7);
+    if(z.state==='wait'&&mark(z,r))add('talk',z.id,z.id==='marta'?'Марта':'Лев',z.id==='marta'?'kit':'person',z,7);
   }
   if(!r.flags.power&&mark(fixtures.power,r))add('power','switch','Включить','switch',fixtures.power,7);
   for(const l of r.loot){
-    if((!l.open||count(l.goods))&&mark(l,r))add('search',l.id,l.open?'Забрать':'Обыскать','search',l,l.id===g.target.id?7:4,l.name);
+    if((!l.open||C.contents(l))&&mark(l,r))add('search',l.id,l.open?'Забрать':'Обыскать','search',l,l.id===g.target.id?7:4,l.name);
   }
   for(const a of rooms){
     const d=r.doors[a.id];
-    if(dist(h,a.door)<=CFG.USE&&!d.broken&&!d.boards&&Math.abs(h.x-a.cx)<=1.95){
+    if(dist(h,a.door)<=CFG.USE&&!d.broken&&!d.boards&&Math.abs(C.local(a,h).x-a.cx)<=1.95){
       add('door',a.id,d.open?'Закрыть':'Открыть','door',a.door,d.open?1:6);
       if(!d.open&&room(h)===a&&r.bag.plank>0)add('board',a.id,'Укрепить','plank',a.door,4);
     }
@@ -102,14 +102,19 @@ function useOne(bag,id,n=1){
 function take(r,id){
   const a=r.loot.find(l=>l.id===r.browse);
   if(!a||r.phase!=='loot')return false;
+  if(id==='ammo'){
+    const n=Math.min(a.goods.ammo||0,CFG.melee.maxAmmo-r.ammo);
+    if(!n)return false;r.ammo+=n;useOne(a.goods,id,n);emit(r,'taken',{id,n,x:a.x,y:a.y});return true;
+  }
   const n=add(r,r.bag,id,a.goods[id]||0);if(!n)return false;
   useOne(a.goods,id,n);emit(r,'taken',{id,n,x:a.x,y:a.y});
-  if(r.pin?.id===a.id&&!count(a.goods))r.pin=null;
+  if(r.pin?.id===a.id&&!C.contents(a))r.pin=null;
   return true;
 }
 function takeAll(r){
   const l=r.loot.find(l=>l.id===r.browse);if(!l)return false;
   let got=false;for(const id of Object.keys(l.goods))if(take(r,id))got=true;
+  for(const a of [...(l.weapons||[])])if(!r.arms[1]&&C.takeArm(r,a.uid,true))got=true;
   return got;
 }
 function browse(r,l){
@@ -167,6 +172,7 @@ function home(r){
   const far=Object.values(r.survivors).find(a=>a.state==='follow'&&dist(a,CFG.gate)>6.3);
   if(far)return notice(r,far.name+' ещё в пути');
   if(r.pin?.id==='home')r.pin=null;
+  C.resupply(r);
   const log={bag:{...r.bag},rescued:[],news:[],clock:r.clock,kills:r.stats.kills-(r.lastKills||0),quiet:r.stats.quiet-(r.lastQuiet||0)};
   if(r.belt.battery&&!r.flags.radio){
     useOne(r.belt,'battery');r.flags.radio=true;r.trick='ear';r.pin=null;
@@ -281,7 +287,7 @@ function manage(r,c){
   if(c.type==='mark'){
     const a=k==='home'?CFG.gate:k==='tram'?CFG.stop:
       Object.values(r.survivors).find(v=>v.id===k&&v.state==='wait')||
-      r.loot.find(v=>v.id===k&&(!v.open||count(v.goods)));
+      r.loot.find(v=>v.id===k&&(!v.open||C.contents(v)));
     if(!a)return false;
     r.pin={id:a.id,name:a.name,x:a.x,y:a.y};return true;
   }
@@ -295,7 +301,7 @@ function manage(r,c){
     if(c.type==='take')return k?take(r,k):takeAll(r);
     if(c.type==='close'){
       r.phase='play';r.browse=null;emit(r,'close');
-      r.loot=r.loot.filter(l=>!(l.dropped||l.delivery)||count(l.goods));return true;
+      r.loot=r.loot.filter(l=>!(l.dropped||l.delivery)||C.contents(l));return true;
     }
   }
   if(r.phase==='home'){
@@ -332,7 +338,7 @@ function manage(r,c){
     case 'home':return home(r);
     case 'search':{
       const a=r.loot.find(l=>l.id===k);
-      if(!a||!mark(a,r)||a.open&&!count(a.goods))return false;
+      if(!a||!mark(a,r)||a.open&&!C.contents(a))return false;
       if(a.open){browse(r,a);return true;}
       C.noise(r,h,c.fast?12:2,'search');
       return task(r,'search',a,c.fast?CFG.rushTime:CFG.takeTime,!!c.fast);
@@ -375,9 +381,12 @@ function lose(r,why){
   r.stats.loss++;r.phase='dead';r.why=why;r.task=null;r.fight=null;r.browse=null;
   const to=C.closestPoint(r,r.hero)||CFG.gate;
   const goods={...r.bag,...r.belt};
+  if(r.ammo)goods.ammo=r.ammo;
+  const weapons=r.arms.filter(Boolean);r.arms=[null,null];r.ammo=0;
+  r.hero.swing=r.hero.nextSwing=null;
   r.lastBag=null;
-  if(count(goods)>0){
-    const l={x:to.x,y:to.y,id:'drop'+ ++r.uid,dropped:true,goods,name:'Потерянная сумка',open:false};
+  if(count(goods)>0||weapons.length){
+    const l={x:to.x,y:to.y,id:'drop'+ ++r.uid,dropped:true,goods,weapons,name:'Потерянная сумка',open:false};
     r.loot.push(l);r.lastBag=l.id;
   }
   r.bag={};r.belt={};r.pin=null;
@@ -394,16 +403,18 @@ function partner(r,a){
   const from=room(a),to=room(h);
   if(a.cross){
     const k=clamp((r.t-a.cross.at)/CFG.vault);
-    a.x=a.cross.x+(a.cross.tx-a.cross.x)*k;a.y=a.cross.y;
+    a.x=a.cross.x+(a.cross.tx-a.cross.x)*k;a.y=a.cross.y+(a.cross.ty-a.cross.y)*k;
     if(k>=1)a.cross=null;
     return;
   }
   if(from!==to){
     const b=from||to;
     if(b&&!r.doors[b.id].open){
-      const w=b.win,tx=w.x+(from?-1:1)*b.side*.94;
-      p={x:tx,y:w.y};
-      if(dist(p,a)<.35){a.cross={x:a.x,y:w.y,tx:2*w.x-tx,at:r.t};return;}
+      p=C.portal(b,true,!!from,.94);
+      if(dist(p,a)<.35){
+        const q=C.portal(b,true,!from,.94);
+        a.cross={x:a.x,y:a.y,tx:q.x,ty:q.y,at:r.t};a.a=angle(a,q);return;
+      }
     }
   }
   if(dist(h,a)<1.5&&see(r,h,a)){a.cv=0;return;}
@@ -414,11 +425,16 @@ function life(r){
   const time=r.clock%24;
   r.weather=time>=19&&time<21||day(r)%2===0&&time>11&&time<16?'rain':time<5.7||time>=20?'night':time>16.5?'dusk':'day';
   const factor=h.gait==='run'&&h.still<.1?1.52:1;
-  h.food=Math.max(0,h.food-dt*100/CFG.hungry*factor);
-  h.water=Math.max(0,h.water-dt*100/CFG.thirsty*factor);
-  if((h.food<=0||h.water<=0)&&(!h.starve||h.starve<=r.t)){
-    h.starve=r.t+8;C.hurt(r,5,'hunger',null,true);
-  }
+  const drain=r.settings.hard?CFG.oneLife:CFG,empty=r.settings.hard?CFG.oneLife:CFG.needs;
+  h.food=Math.max(0,h.food-dt*100/drain.hungry*factor);
+  h.water=Math.max(0,h.water-dt*100/drain.thirsty*factor);
+  if(h.food<=0||h.water<=0){
+    if(!h.starve){
+      h.starve=r.t+empty.grace;
+      emit(r,'empty',{id:h.water<=0?'water':'ration'});
+    }
+    if(h.starve<=r.t){h.starve=r.t+empty.period;C.hurt(r,empty.hp,'hunger',null,true);}
+  }else if(h.starve)h.starve=0;
   if(h.bleed&&h.bleed<=r.t){h.bleed+=CFG.bleed;C.hurt(r,3,'bleed',null,true);}
   if(r.phase!=='play')return;
   for(const a of Object.values(r.survivors))partner(r,a);
@@ -452,16 +468,18 @@ function load(s){
        !Array.isArray(r.notes)||!Array.isArray(r.journal)||!Array.isArray(r.alarms)||!Array.isArray(r.sound))return null;
     if(!Array.isArray(r.zombies)||r.zombies.some(z=>!C.family[z.kind]||!Number.isFinite(z.x+z.y+z.a)))return null;
     if(r.phase==='fight'&&(!r.fight||r.fight.shots.some(s=>!C.byId(r,s.id))||!C.current(r)))return null;
+    if(r.fight)r.fight.holdAt=null;
     if(r.phase==='loot'&&!r.loot.some(l=>l.id===r.browse))return null;
     if(!rooms.every(d=>typeof r.doors[d.id].open==='boolean'))return null;
     if(!['battery','ambulance','garage','key'].every(id=>r.loot.some(l=>l.id===id)))return null;
     for(const bag of [r.stored,r.bag,r.belt,...r.loot.map(l=>l.goods)])
       for(const [k,n] of Object.entries(bag))if(!item[k]||!Number.isSafeInteger(n)||n<0)return null;
+    if(!C.validArms(r))return null;
     if(count(r.bag)>capacity(r)||!['sneak','walk','run'].includes(r.hero.gait))return null;
     if(r.trick!==null&&!Object.hasOwn(tricks,r.trick))return null;
     r.events=[];return r;
   }catch{return null;}
 }
-Object.assign(C,{builds,tricks,day,count,capacity,available,story,actions,manage,complete,life,lose,save,load,notice,mark});
+Object.assign(C,{spend,builds,tricks,day,count,capacity,available,story,actions,manage,complete,life,lose,save,load,notice,mark});
 })();
 /* КОНЕЦ ЯДРА */

@@ -9,29 +9,35 @@ const pad=n=>String(Math.floor(n)).padStart(2,'0');
 const time=v=>pad(v%24)+':'+pad((v*60)%60);
 const icon=(id,i,label,cls='')=>'<button class="tool '+cls+'" data-do="'+id+'" aria-label="'+label+'">'+I(i,24)+'</button>';
 const pace={sneak:'Тихо',walk:'Шаг',run:'Бег'};
-const clips={turn:'Тихий захват',toss:'Переброс',sweep:'Подсечка',counter:'Перехват',cross:'В развороте',brace:'Громила'};
+const clips={turn:'Тихий захват',toss:'Переброс',sweep:'Подсечка',counter:'Перехват',cross:'В развороте',brace:'Сбить с шага'};
 const esc=txt=>String(txt).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function actions(r,G){
+  const list=C.actions(r);
+  return G.spar?list.filter(a=>a.type!=='home'):list;
+}
 function create(scene,G){
   const frame=$('frame'),hud=$('hud'),film=$('film'),joy=$('joy'),sheet=$('sheet'),world=$('world'),flash=$('flash'),toast=$('toast');
   const get=id=>document.getElementById(id);
   hud.innerHTML='<div id="status">'+
     '<button data-do="health" id="portrait" aria-label="Состояние и припасы"><img src="assets/ui/hero.png" alt=""></button>'+
-    '<div class="vital"><div class="meter red">'+I('hp',15)+'<u><b id="hp"></b></u><em id="hpN"></em></div>'+
-    '<div class="meter mint">'+I('energy',15)+'<u><b id="energy"></b></u><em id="energyN"></em></div></div>'+
+    '<button data-do="health" class="vital" aria-label="Здоровье, силы, еда и вода"><span class="meter red">'+I('hp',15)+'<u><b id="hp"></b></u><em id="hpN"></em></span>'+
+    '<span class="meter mint">'+I('energy',15)+'<u><b id="energy"></b></u><em id="energyN"></em></span>'+
+    '<span class="needs">'+[['food','Сытость','ration'],['water','Вода','sip']].map(([key,title,icon])=>'<span class="meter '+key+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="'+title+'">'+I(icon,15)+'<u><b id="'+key+'"></b></u></span>').join('')+'</span></button>'+
     '<div id="clock"></div>'+icon('pause','pause','Пауза')+'</div>'+
     '<div id="route"><button data-do="map" id="goal"><b id="goalIcon"></b><span><strong id="goalTitle"></strong><small id="goalSub"></small></span></button>'+
-    icon('map','map','Карта района','cart')+'</div><div id="conditions"></div>'+
+    icon('map','map','Карта района','cart')+'</div><div id="infoBar"><div id="conditions"></div><div id="sound">'+I('ear',16)+'<div>'+[1,2,3,4,5].map(()=>'<i></i>').join('')+'</div></div></div>'+
     '<div id="help"></div><div id="progress"></div><div id="verbs"></div>'+
     '<div id="bottom"><div id="pace">'+Object.keys(pace).map(k=>'<button data-do="gait" data-id="'+k+'">'+I(k,25)+'<small>'+pace[k]+'</small></button>').join('')+
-    '</div><div id="sound">'+I('ear',19)+'<div>'+[1,2,3,4,5].map(()=>'<i></i>').join('')+'</div></div>'+
+    '</div><button data-do="hand" id="hand" aria-label="Оружие"></button>'+
     '<button data-do="arm" id="jar" aria-label="Бросить банку">'+I('jar',26)+'<b></b></button>'+
     '<button data-do="bag" id="bag" aria-label="Рюкзак">'+I('pack',26)+'<b></b></button></div>';
   film.innerHTML='<div class="bar top"></div><div class="bar base"></div>'+icon('pause','pause','Приостановить схватку')+
-    '<div id="takeName"></div><div id="cue"><svg viewBox="0 0 100 100"><circle class="cueGuide" cx="50" cy="50" r="44"/><circle id="timer" cx="50" cy="50" r="44" pathLength="100"/></svg>'+
-    '<div class="touchTarget">'+I('hand',39)+'</div></div><div id="cuePrompt"></div>';
+    '<div id="takeName"></div><div id="swipeGuide" hidden><i></i><b></b></div><div id="cue"><svg viewBox="0 0 100 100"><circle class="cueGuide" cx="50" cy="50" r="44"/><circle id="timer" cx="50" cy="50" r="44" pathLength="100"/></svg>'+
+    '<div class="touchTarget"></div><svg id="holdArc" viewBox="0 0 100 100"><circle cx="50" cy="50" r="37" pathLength="100"/></svg></div><div id="cuePrompt"></div>';
   const flightName=get('takeName'),cursor=get('cue'),timer=get('timer'),caption=get('cuePrompt'),help=get('help'),verbs=get('verbs'),task=get('progress');
   const hName=get('goalTitle'),hSub=get('goalSub'),hIcon=get('goalIcon'),lClock=get('clock'),conditions=get('conditions');
   const paceButtons=[...get('pace').children],bars=[...get('sound').querySelectorAll('i')],jar=get('jar'),bag=get('bag');
+  const arrow=get('swipeGuide'),press=get('holdArc'),touch=cursor.querySelector('.touchTarget'),hand=get('hand');
   const visible=new Map();
   let hold=0,previous=null,route=null,routeAt=0,weather='',lastVerb='',shotKey='',msgAt=0,W=0,H=0;
   let panelKey='',renderedSheet='',mini='',guideKey='',helpText='',effect=null,filmMode=false;
@@ -52,11 +58,16 @@ function create(scene,G){
     if(text[e.type])show(text[e.type],['hurt','alarm','power'].includes(e.type)?'bad':'',e.type==='hurt'?1.5:2.55);
     if(e.type==='noise'&&e.kind==='glass'&&e.here&&e.radius>3)show('Хруст стекла. Тебя слышно','bad',1.65);
     if(e.type==='bang'&&e.broke&&dist(e,r.hero)<9)show('Дверь выломали','bad');
-    if(e.type==='slip')show('В светлый круг','brief',.61);
+    if(e.type==='slip')show(e.gesture==='swipe'?'Веди от круга к стрелке':e.gesture==='hold'?'Зажми круг':'Коснись круга','brief',.61);
+    if(e.type==='push'&&e.perfect)show('Вовремя! Можно добить','brief',1.14);
+    if(e.type==='equip')show((e.spare?'В запасе · ':'В руке · ')+C.weapons[e.id].name,'brief',1.16);
+    if(e.type==='empty')show(e.id==='water'?'Фил хочет пить · нажми на шкалы':'Фил голоден · нажми на шкалы','bad',3);
+    if(e.type==='mended')show('Восстановлено · '+e.left+'/'+C.weapons[e.id].life,'brief',1.12);
+    if(e.type==='breakArm')show(C.weapons[e.id].name+' · износ. Теперь '+C.weapon(r).name.toLowerCase(),'bad',1.94);
     if(['fight','beat','won','dead','home','loot'].includes(e.type)){toast.hidden=true;stick(null);effect=null;}
     if(e.type==='impact'||e.type==='hurt')effect={at:r.real,hurt:e.type==='hurt'};
     if(['door','power','leave','retry','enter','taken','follow','called','return','loot'].includes(e.type))routeAt=0;
-    if(e.type==='return'&&!e.miss&&e.n===2&&!G.lesson)show(e.heavy?'Громила повержен':'Двое подряд','brief',1.06);
+    if(e.type==='return'&&!e.miss&&(e.pair||e.heavy)&&!G.lesson)show(e.heavy?'Громила повержен':'Двое подряд','brief',1.06);
   }
   function labels(r,guide,op,acts,ear,lure){
     const h=r.hero,mark=new Set(),pending=[];
@@ -87,18 +98,19 @@ function create(scene,G){
       }
       if(danger||hold||alert||z.kind!=='walker'){
         const s=hold?'✦':hot?'!!':danger?'!':alert?'?':z.kind==='runner'?'Бегун':z.kind==='loader'?'Громила':'Крикун';
-        const gauge=!danger&&!hold&&z.sense>.04?'<i style="width:'+Math.ceil(24*z.sense)+'px"></i>':'';
-        field('z'+z.id,z,z.kind==='walker'?2.41:2.65,s+gauge,'enemyMark '+(hold?'stun':danger?'red':alert?'gold':'sage'),4,15,s.length>3?63:25);
+        const gauge=z.hp<z.max&&dist(h,z)<5?'<i class="life" style="--remaining:'+Math.max(1,Math.round(100*z.hp/z.max))+'%"></i>':!danger&&!hold&&z.sense>.04?'<i style="width:'+Math.ceil(24*z.sense)+'px"></i>':'';
+        field('z'+z.id,z,z.kind==='walker'?2.41:2.65,s+gauge,'enemyMark '+(hold?'stun':hot&&z.wind-r.t<=CFG.melee.parry?'counter':danger?'red':alert?'gold':'sage'),4,15,s.length>3?63:25);
       }
     }
     for(const n of Object.values(r.survivors)){
       if(n.state==='safe'||!scene.cast.ids.has(n.id))continue;
-      field('n'+n.id,n,n.state==='wait'?2.22:2.58,I('person',14)+n.name,'npcMark',3,13,63);
+      const doc=n.id==='marta',name=n.name+(doc&&n.state==='wait'?' · врач':'');
+      field('n'+n.id,n,2.63,I(doc?'kit':'person',15)+name,'npcMark',7,13,doc&&n.state==='wait'?111:63);
     }
     const a=guide.line[0]||guide.button;
     let v=scene.project(a.x,a.y,1.08);
     const same=dist(a,guide.button)<.54,close=dist(h,a)<1.9;
-    if(!G.arm&&!r.task&&(!close||!same&&dist(h,a)>1.35)){
+    if(!G.spar&&!G.arm&&!r.task&&(!close||!same&&dist(h,a)>1.35)){
       const l=21,u=H<630?128:151,R=W-l,b=H-(H<630?152:171);
       const screen=scene.project(h.x,h.y,.88);
       const dx=v.x-screen.x,dy=v.y-screen.y;
@@ -108,7 +120,7 @@ function create(scene,G){
       tag('destination',screen.x+k*dx,screen.y+k*dy,icon,'waypoint '+(aim?'edge':''),6,34,36);
     }
     for(const l of r.loot){
-      if(l.id===guide.dest.id||l.open&&!C.count(l.goods)||dist(l,h)<1.54||dist(l,h)>8.3||!C.see(r,h,l))continue;
+      if(l.id===guide.dest.id||l.open&&!C.contents(l)||dist(l,h)<1.54||dist(l,h)>8.3||!C.see(r,h,l))continue;
       field('l'+l.id,l,1.47,I(l.dropped?'pack':'search',15),'itemMark',2,9);
     }
     for(const a of C.rooms){
@@ -133,10 +145,17 @@ function create(scene,G){
     if(G.bot)return 'Автопилот · '+({idle:'ожидание',random:'наугад',miss:'промахи',rush:'бег',careful:'через двери',ghost:'через окна',family:'спасти обоих'}[G.bot.policy]||'по цели');
     if(G.arm)return G.aim?(C.aim(r,G.aim.target)?(lure.length?'Услышат · '+lure.length+' · отпусти для броска':'Отпусти для броска · к Филу для отмены'):'Выбери свободное место ближе'):'Укажи на дороге место для броска';
     if(r.task)return '';
+    if(first?.type==='talk'&&first.id==='marta')return r.belt.kit?'Марта · «Фил, ты нашёл мою сумку!»':'Марта · «Моя сумка у скорой»';
     if(h.bleed>0)return 'Кровотечение · открой рюкзак';
-    if(op.why==='crowd')return 'Стая! Оттолкни и беги';
+    if(C.weapon(r).ranged&&!r.ammo)return 'Заряды кончились · смени оружие';
+    if(op.n&&h.energy<C.strikeCost(r))return 'Отступи и переведи дух';
+    if(op.why==='crowd')return h.swing?'Стая · держи дистанцию':'Зажми «'+(C.weapon(r).ranged?'Огонь':'Бить')+'» и тяни для отхода';
     if(op.why==='energy'&&op.n)return 'Мало сил · отступи';
-    if(first?.type==='finish'&&!r.flags.fought)return op.quiet&&!op.two?'Подкрался сзади. Жми «Тихо снять»':'Жми «'+first.label+'» · '+(op.two?'два касания':'одно касание');
+    if(first?.type==='finish'&&!r.flags.fought)return op.quiet&&!op.two?'За спиной · можно снять тихо':'Добивание · '+(op.two?'три движения':'два движения');
+    if(op.first&&op.first.wind>r.t&&op.first.wind-r.t<=CFG.melee.parry)return 'Сейчас · толкни в ответ!';
+    if(op.n&&seen&&op.why==='fight')return 'Удерживай удар или толкни в ответ';
+    if(!op.n&&h.water<25)return r.bag.water?'Жажда · нажми на шкалы, чтобы выпить':'Ищи воду в домах';
+    if(!op.n&&h.food<25)return r.bag.ration?'Голод · нажми на шкалы, чтобы поесть':'Ищи консервы в домах';
     if(ear.length)return ear.some(q=>q.close)?'Совсем рядом слышны шаги':'Кто-то есть за укрытием';
     if(first?.type==='door'&&r.stats.search===0)return 'Открой дверь или залезь в окно сбоку';
     if(first?.type==='search'&&r.stats.search===0)return 'Стой на месте во время обыска';
@@ -159,7 +178,7 @@ function create(scene,G){
     return '';
   }
   function game(r){
-    const h=r.hero,ops=C.opportunity(r),act=C.actions(r),first=act[0],goal=C.goal(r);
+    const h=r.hero,ops=C.opportunity(r),act=actions(r,G),first=act[0],goal=C.goal(r);
     const key=(r.pin?.id||'')+' '+goal.i+goal.target.id;
     if(!route||routeAt<r.t||routeAt===0||key!==guideKey){
       route=C.guide(r);routeAt=r.t+.17;guideKey=key;
@@ -171,18 +190,39 @@ function create(scene,G){
     for(const k of ['hp','energy']){
       const n=Math.ceil(h[k]);get(k).style.transform='scaleX('+clamp(h[k]/100)+')';str(get(k+'N'),String(n));
     }
+    for(const k of ['food','water']){
+      const bar=get(k),n=Math.ceil(h[k]),line=bar.closest('.meter');
+      bar.style.transform='scaleX('+clamp(h[k]/100)+')';
+      if(line.getAttribute('aria-valuenow')!==String(n))line.setAttribute('aria-valuenow',n);
+      line.classList.toggle('low',n<25);
+    }
+    const w=C.weapon(r),spare=r.arms[1],active=r.arms[0];
+    const kit=w.id+':'+(spare?.id||'')+':'+(active?.left||0)+':'+r.ammo;
+    if(hand.dataset.key!==kit){
+      hand.dataset.key=kit;
+      const ratio=active?active.left/w.life:1;
+      hand.className=ratio<.26?'worn':'';
+      hand.setAttribute('aria-label',w.name+(active?' · '+active.left+' из '+w.life:'')+(spare?' · сменить на '+C.weapons[spare.id].name:' · оружие'));
+      hand.innerHTML=I(w.id,27)+(spare?'<span class="spare">'+I(spare.id,15)+'</span>':'')+
+        (w.ranged?'<em>'+r.ammo+'</em>':'')+(active?'<u><b style="width:'+ratio*100+'%"></b></u>':'');
+    }
     const status=time(r.clock)+r.weather+C.day(r);
     if(weather!==status){
       weather=status;lClock.innerHTML=I(r.weather,23)+'<div><em>'+time(r.clock)+'</em><small>День '+C.day(r)+'</small></div>';
     }
-    str(hName,route.title);
-    str(hSub,(r.tram&&!r.tram.ready?'До прибытия '+Math.ceil(Math.max(0,r.tram.at-r.t))+' с':route.hint)+' · '+Math.round(route.distance)+' м');
-    if(hIcon.dataset.i!==route.icon){hIcon.dataset.i=route.icon;hIcon.innerHTML=art(route.icon,36);}
-    const small=(h.bleed?'<span class="red">'+I('band',15)+'Рана</span>':'')+(h.water<40?'<span>'+I('water',15)+'Жажда</span>':'')+
-      (h.food<40?'<span>'+I('ration',15)+'Голод</span>':'')+(h.hidden||seen?'<span class="'+(seen?'red':'mint')+'">'+I(seen?'eye':'eyeOff',16)+(seen?'Видят':'В тени')+'</span>':'');
+    if(G.spar){
+      str(hName,'Шесть ходоков');str(hSub,'Побеждено '+r.stats.kills+' из '+G.spar.count);
+      if(hIcon.dataset.i!==w.id){hIcon.dataset.i=w.id;hIcon.innerHTML=art(w.id,36);}
+    }else{
+      str(hName,route.title);
+      str(hSub,(r.tram&&!r.tram.ready?'До прибытия '+Math.ceil(Math.max(0,r.tram.at-r.t))+' с':route.hint)+' · '+Math.round(route.distance)+' м');
+      if(hIcon.dataset.i!==route.icon){hIcon.dataset.i=route.icon;hIcon.innerHTML=art(route.icon,36);}
+    }
+    const small=(h.bleed?'<span class="red">'+I('band',15)+'Рана</span>':'')+(h.hidden||seen?'<span class="'+(seen?'red':'mint')+'">'+I(seen?'eye':'eyeOff',16)+(seen?'Видят':'В тени')+'</span>':'');
     if(small!==mini){conditions.innerHTML=small;mini=small;}
     for(const p of paceButtons)p.classList.toggle('on',p.dataset.id===h.gait);
     const level=Math.ceil(h.noise/2.39);
+    get('sound').hidden=!level;
     bars.forEach((v,i)=>v.classList.toggle('on',i<level));
     jar.classList.toggle('on',G.arm);str(jar.querySelector('b'),String(r.bag.jar||0));str(bag.querySelector('b'),C.count(r.bag)+'/'+C.capacity(r));
     const s=hint(r,ops,act,seen,ear,lure);
@@ -200,36 +240,65 @@ function create(scene,G){
       }
       task.querySelector('b').style.transform='scaleX('+k+')';
     }
-    const shove=ops.first&&dist(ops.first,h)<=2.88&&!r.task&&h.energy>=C.pushCost(r)&&r.t-h.push>=CFG.pushCD;
-    const second=act[1];
-    let html='';
-    const keyVerb=(a,kind)=>'<button data-do="'+kind+'" class="verb '+(a.type==='finish'?'finish ':'')+(kind==='main'?'primary':'')+'">'+
-      I(a.icon,kind==='main'?29:21)+'<span>'+a.label+'</span></button>';
-    if(G.arm)html=keyVerb({type:'cancelArm',icon:'close',label:'Отмена'},'arm');
+    const counter=ops.first&&C.nearby(r,2.88).some(z=>z.wind>r.t&&z.wind-r.t<=CFG.melee.parry);
+    const shove=ops.first&&dist(ops.first,h)<=2.88&&!r.task&&!h.swing&&(counter||h.energy>=C.pushCost(r))&&r.t-h.push>=CFG.pushCD;
+    const canFight=!r.task&&(h.swing||G.attack!=null||ops.n||C.targets(r,w,Math.max(CFG.melee.ready,w.reach)).length);
+    // Палец, который держит удар, остаётся на месте, даже если появился добивающий приём.
+    const opList=[];
+    const verb=(action,icon,label,cls='')=>opList.push({action,icon,label,cls});
+    const add=(a,key)=>{if(a)verb(key,a.icon,a.label,(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''));};
+    if(G.arm)verb('arm','close','Отмена','primary');
     else{
-      if(first)html+=keyVerb(first,'main');
-      if(shove)html+=keyVerb({type:'push',icon:'push',label:C.pushCost(r)?'Толкнуть':'Отпор'},'push');
-      if(second)html+=keyVerb(second,'alt');
+      if(canFight)verb('strike',w.id,w.ranged?'Огонь':'Бить','primary strike');
+      if(!h.swing)add(first,'main');
+      if(shove)verb('push',counter?'shield':'push',counter?'Ответить':C.pushCost(r)?'Толкнуть':'Отпор',counter?'counter':'');
+      if(!h.swing&&opList.length<3)add(act[1],'alt');
     }
-    if(lastVerb!==html){verbs.innerHTML=html;lastVerb=html;}
+    const verbKey=opList.map(x=>x.action+x.label+x.icon+x.cls).join('|');
+    if(lastVerb!==verbKey){
+      for(const [i,v] of opList.entries()){
+        let b=verbs.children[i];
+        if(!b){b=document.createElement('button');verbs.append(b);}
+        b.dataset.do=v.action;b.className='verb '+v.cls;
+        put(b,I(v.icon,i===0?29:22)+'<span>'+v.label+'</span>');
+      }
+      while(verbs.children.length>opList.length)verbs.lastChild.remove();
+      lastVerb=verbKey;
+    }
+    if(canFight&&!G.arm){
+      const swing=h.swing,button=verbs.firstChild,k=swing?clamp((r.t-swing.at)/(swing.end-swing.at)):1;
+      button.style.setProperty('--ready',k);
+      button.classList.toggle('held',G.attack!=null);
+      button.classList.toggle('empty',w.ranged&&!r.ammo||!swing&&h.energy<C.strikeCost(r));
+    }
   }
   function cinematic(r){
     const f=r.fight,c=C.cue(r),k=f.stage,shock=r.real-f.at;
     film.style.setProperty('--take',String(k==='intro'?Stage.smooth(shock/CFG.cue.intro):1));
     const clip=f.shots[f.i].clip;
-    const cache=clip+k+f.i+f.shots.length+(c?.flash?'f':'');
+    const cache=clip+k+f.i+f.shots.length+(c?.flash?'f':'')+(c?.gesture||'')+f.quiet;
     if(shotKey!==cache){
       shotKey=cache;
       const badges=f.shots.map((_,i)=>'<b class="'+(i<f.i||i===f.i&&k==='move'?'done':i===f.i?'now':'')+'"></b>').join('');
-      flightName.innerHTML='<span>'+badges+'</span><strong>'+clips[clip]+'</strong>';
-      caption.textContent=k==='cue'?(f.i?'Ещё раз!':'Коснись круга'):k==='miss'?'Ускользнул':k==='move'&&f.perfect?'Точно!':'';
-      cursor.hidden=!c;
+      const title=f.shots[f.i].soft&&clip==='turn'?'Перехват':clip==='brace'&&f.heavy?'Громила':clips[clip];
+      flightName.innerHTML='<span>'+badges+'</span><strong>'+title+'</strong>';
+      const label={tap:'Коснись круга',swipe:'Проведи от круга по стрелке',hold:'Удерживай круг'};
+      caption.textContent=c?label[c.gesture]:k==='miss'?'Вырвался':k==='move'&&f.perfect?'Точно!':'';
+      cursor.hidden=!c;arrow.hidden=c?.gesture!=='swipe';press.toggleAttribute('hidden',c?.gesture!=='hold');
+      touch.innerHTML=I(c?.gesture==='swipe'?'next':c?.gesture==='hold'?'hold':'hand',39);
       caption.className=k;
     }
     if(c){
       cursor.style.left=c.x*100+'%';cursor.style.top=c.y*100+'%';
       cursor.style.width=2*clamp(W*.14,48,61)+'px';
-      cursor.className=(c.flash?'slip ':'')+(c.left<.65?'late':'');
+      cursor.className=c.gesture+(c.flash?' slip':'')+(c.left<.65?' late':'');
+      if(c.gesture==='swipe'){
+        const dx=(c.toX-c.x)*W,dy=(c.toY-c.y)*H,angle=Math.atan2(dy,dx);
+        arrow.style.left=c.x*100+'%';arrow.style.top=c.y*100+'%';
+        arrow.style.width=Math.hypot(dx,dy)+'px';arrow.style.transform='rotate('+angle+'rad)';
+        touch.style.rotate=angle+'rad';
+      }else touch.style.rotate='';
+      if(c.gesture==='hold')press.style.strokeDashoffset=String(100-100*c.progress);
       timer.style.strokeDashoffset=String(100-100*c.left/c.duration);
     }
   }
@@ -242,6 +311,8 @@ function create(scene,G){
     const inFight=r.phase==='fight',mode=!overlay&&!inFight&&!leaving;
     world.hidden=hud.hidden=!mode;film.hidden=!inFight||!!overlay;
     sheet.hidden=!overlay;
+    sheet.classList.toggle('portrait',overlay==='medic');
+    if(overlay==='sparResult')toast.hidden=true;
     if(overlay){
       const id=overlay+'|'+G.revision+'|'+r.event;
       if(panelKey!==id){
@@ -257,7 +328,7 @@ function create(scene,G){
     }
     const fade=effect?clamp(1-(r.real-effect.at)/(effect.hurt?.48:.245)):0;
     if(fade>0&&effect){
-      flash.className=effect.hurt?'damage':'hit';flash.style.opacity=String(fade**2*(r.settings.calm?.21:.73));
+      flash.className=effect.hurt?'damage':'hit';flash.style.opacity=String(fade**2*(r.settings.calm?.14:effect.hurt?.69:r.fight?.35:.5));
     }else flash.style.opacity='0';
     if(inFight!==filmMode){filmMode=inFight;frame.classList.toggle('cinema',inFight);}
     frame.classList.toggle('calm',r.settings.calm);
@@ -268,5 +339,5 @@ function create(scene,G){
   resize();
   return {draw,resize,show,stick,react,refresh};
 }
-return {create,time,esc};
+return {create,time,esc,actions};
 })();

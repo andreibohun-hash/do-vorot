@@ -20,7 +20,7 @@ const message=(name,text)=>'<blockquote><strong>'+esc(name)+'</strong>'+esc(text
 const hero=(r)=>{
   const h=r.hero;
   return '<div class="health">'+[['hp','Здоровье'],['energy','Силы'],['food','Сытость'],['water','Вода']].map(([id,name])=>
-    '<div class="'+id+'">'+I(id==='food'?'ration':id,16)+'<b>'+Math.ceil(h[id])+'</b><small>'+name+'</small></div>').join('')+'</div>'+
+    '<div class="'+id+'">'+I(id==='food'?'ration':id,16)+'<b>'+Math.ceil(h[id])+'</b><small>'+name+'</small><u><i style="width:'+clamp(h[id],0,100)+'%"></i></u></div>').join('')+'</div>'+
     (h.bleed?'<p class="red">Рана кровоточит. Используй бинт или лекарства.</p>':'');
 };
 function objective(r){
@@ -51,30 +51,40 @@ function entrances(r,guide){
 function atlas(r){
   const g=C.goal(r),guide=C.guide(r),h=r.hero,M=C.map;
   const X=x=>+x.toFixed(2),Y=y=>+(CFG.H-y).toFixed(2);
-  const paths=arr=>arr.join('');
+  const rotate=(a,x,y,body)=>'<g transform="rotate('+X(-a*180/Math.PI)+' '+X(x)+' '+Y(y)+')">'+body+'</g>';
+  const stroke=(list,w,c,d='')=>'<polyline points="'+list.filter((a,i)=>!(i%3)||i===list.length-1)
+    .map(([x,y])=>X(x)+','+Y(y)).join(' ')+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="'+(d||'none')+'"/>';
   const rect=(x,y,w,d,c,b='none',s=.27)=>'<rect x="'+X(x)+'" y="'+Y(y+d)+'" width="'+w+'" height="'+d+'" fill="'+c+'" stroke="'+b+'" stroke-width="'+s+'"/>';
   const spot=(a,r,c,b='#122224')=>'<circle cx="'+X(a.x)+'" cy="'+Y(a.y)+'" r="'+r+'" fill="'+c+'" stroke="'+b+'" stroke-width=".37"/>';
   const title=(x,y,t,c='#e1ddc2')=>'<text x="'+X(x)+'" y="'+Y(y)+'" text-anchor="middle" fill="'+c+'" stroke="#182d2d" stroke-width=".85" paint-order="stroke" font-size="3.15" font-weight="950">'+t+'</text>';
   const line=arr=>'<polyline points="'+arr.map(a=>X(a.x)+','+Y(a.y)).join(' ')+'" fill="none" stroke="#ffcd75" stroke-width=".62" stroke-linecap="round" stroke-dasharray=".68 1.4"/>';
   let drawing='<svg viewBox="0 0 84 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
-  for(let i=0;i<96;i+=4)drawing+=rect(i,0,.082,96,'#3a514a')+rect(0,i,84,.082,'#3a514a');
-  for(const yy of [16.4,37.1,61])drawing+=rect(0,yy-4.1,84,8.2,'#192e33');
-  for(const xx of [29,55])drawing+=rect(xx-3.5,0,7,96,'#192e33');
+  drawing+=rect(0,0,84,96,'#2c4841');
+  for(const a of M.paths)drawing+=stroke(a,1.56,'#607264');
+  for(const a of M.roads)drawing+=stroke(a.line,a.w+1,'#66776a');
+  for(const a of M.roads)drawing+=stroke(a.line,a.w,'#192e33');
+  for(const a of M.roads)if(a.w>5)drawing+=stroke(a.line,.2,'#89908a','1 2.4');
+  drawing+=stroke(M.canal,M.channel+.78,'#b1ac85')+stroke(M.canal,M.channel,'#397e92')+stroke(M.canal,.21,'#84bbc0','1.8 2.41');
+  for(const b of M.bridges){
+    drawing+=rect(b.x-b.w*.5,b.y-3.05,b.w,6.1,b.walk?'#bd9861':'#253539');
+    for(const s of [-1,1])drawing+=rect(b.x+(b.w*.5-.16)*s-.126,b.y-3,.252,6,'#ffe8b1');
+  }
   for(const x of [40.7,43.3])drawing+=rect(x,82,.35,14,'#738474');
   const short={flat:'Кв. 7',power:'Ток',cafe:'Кафе',garage:'Сервис',laundry:'Стирка',shop:'Магазин'};
   for(const p of M.rooms){
     const dark=r.visited[p.id];
-    drawing+=rect(p.x,p.y,p.w,p.h,dark?'#254238':'#46584d',dark?'#64b6a0':'#aea98a',.43);
-    drawing+=rect(p.cx-1.6,p.y-.5,3.2,1.1,'#eab368')+rect(p.win.x-.65,p.cy-1.53,1.3,3.06,'#91d7ce');
+    drawing+=rotate(p.theta,p.cx,p.cy,
+      rect(p.x,p.y,p.w,p.h,dark?'#254238':'#46584d',dark?'#64b6a0':'#aea98a',.43)+
+      rect(p.cx-1.6,p.y-.5,3.2,1.1,'#eab368')+rect(p.wx-.65,p.cy-1.53,1.3,3.06,'#91d7ce'));
     drawing+=title(p.cx,p.cy-1,short[p.id]||p.name,dark?'#a2e8c7':'#f6ebc9');
   }
   for(const p of M.props.filter(o=>!o.owner)){
-    drawing+=rect(p.x,p.y,p.w,p.h,p.kind==='ambulance'?'#ff8b67':p.kind==='tram'?'#edb75f':p.kind==='fence'?'#a29276':'#6e7466');
+    drawing+=rotate(p.angle,p.x0,p.y0,rect(p.x,p.y,p.w,p.h,p.kind==='ambulance'?'#ff8b67':p.kind==='tram'?'#edb75f':p.kind==='fence'?'#a29276':'#6e7466'));
   }
   for(const [x,y,d] of M.shadows)drawing+=spot({x,y},d*.76,'#4e7656','#709166');
   for(const a of r.loot){
-    if(a.dropped&&count(a.goods))drawing+=spot(a,1.44,'#ef7a60');
-    else if(a.open&&count(a.goods))drawing+=spot(a,.83,'#f1e5bf');
+    if(a.dropped&&C.contents(a))drawing+=spot(a,1.44,'#ef7a60');
+    else if(a.open&&C.contents(a))drawing+=spot(a,.83,a.weapons?.length?'#ffae5d':'#f1e5bf');
   }
   drawing+=title(42,1.46,'Убежище')+title(53,91,r.tram?.ready?'Вагон':'Перрон')+title(6,89,'↑ С');
   drawing+=line([h,...guide.line]);
@@ -85,10 +95,48 @@ function atlas(r){
   return '<div class="mapintro">'+I(guide.icon,23)+'<div><h2>'+esc(guide.title)+'</h2><p>'+esc(guide.hint)+' · '+Math.round(guide.distance)+' м</p></div></div>'+entrances(r,guide)+
     '<button data-do="pin" id="atlas" aria-label="Поставить метку на карте">'+drawing+'</button>'+
     '<div class="legend"><span>Ты</span><span>Цель</span><span>Окно</span><span>Угроза</span></div>'+
-    para('Коснись карты, чтобы поставить метку. Пунктир ведёт до выбранного входа или цели.')+
+    para('Коснись карты, чтобы поставить метку. Пунктир ведёт к цели. Через канал есть четыре моста.')+
     (r.phase==='play'&&guide.dest.id!=='home'?row('mark','К воротам','home','home'):'')+
-    r.loot.filter(a=>a.dropped&&count(a.goods)).map(a=>row('findbag',a.name+' · '+Math.round(dist(a,h))+' м','pack',a.id)).join('')+
+    r.loot.filter(a=>a.dropped&&C.contents(a)).map(a=>row('findbag',a.name+' · '+Math.round(dist(a,h))+' м','pack',a.id)).join('')+
     (r.pin?objective(r):'');
+}
+function handTools(r){
+  const [a,b]=r.arms,w=C.weapon(r);
+  return '<button class="handTools" data-do="arms"><b class="tile">'+art(w.id,47)+'</b>'+
+    '<span><strong>'+w.name+(a?' · '+a.left+'/'+w.life:'')+'</strong><small>'+
+    (b?'В запасе · '+C.weapons[b.id].name:r.phase==='home'?'Запас и восстановление':'Оружие · запас свободен')+
+    (r.ammo?' · '+r.ammo+' зар.':'')+'</small></span>'+I('right',18)+'</button>';
+}
+function quickSupplies(r){
+  if(r.task||r.hero.swing)return '';
+  const row=[['water','water','Выпить'],['ration','food','Поесть']].map(([id,k,t])=>{
+    const n=available(r,id);return n&&r.hero[k]<99?button('quickUse',t+' ×'+n,id,'short',id):'';
+  }).join('');
+  return row?'<div class="tools">'+row+'</div>':'';
+}
+function weaponCard(r,a,place){
+  const slot=place==='active'?'В руке':place==='reserve'?'Запас':place==='rack'?'В убежище':'';
+  const w=C.weapons[a.id],isHome=r.phase==='home',held=['reserve','active'].includes(place),max=CFG.melee;
+  const durability=Math.round(100*a.left/w.life);
+  const title=(slot?slot+' · ':'')+w.name;
+  const busy=r.hero.swing||r.task;
+  const hp='<div class="durability '+(durability<26?'worn':'')+'"><u><i style="width:'+durability+'%"></i></u><small>'+a.left+' / '+w.life+(w.ranged?' · заряды '+r.ammo:'')+'</small></div>';
+  const main=!held?tab(a.uid,'takeArm',r.arms[1]?'Обменять':'В руку','switchArm'):place==='reserve'?tab(a.uid,'switchArm','В руку','switchArm'):'';
+  const mayRepair=isHome&&a.left<w.life;
+  const line=mayRepair?'<div class="mend">'+button('mend','Восстановить до '+Math.min(w.life,a.left+Math.ceil(max.repair*w.life))+' · '+max.parts+' дет.', 'parts','short',a.uid,available(r,'parts')<max.parts)+'</div>':'';
+  const off=isHome&&held?tab(a.uid,'shelve','На стену','home'):'';
+  const swap=!held&&r.arms[1]?para((isHome?'На стену':'Здесь')+' взамен · '+C.weapon(r).name.toLowerCase()):'';
+  return unit(w.id,title,w.hint,hp+swap+(!busy&&(main||off)?'<div class="tools">'+main+off+'</div>':'')+line,place==='active'?'equipped':'');
+}
+function arms(r){
+  const [a,b]=r.arms,home=r.phase==='home',busy=r.hero.swing||r.task;
+  const right=a?weaponCard(r,a,'active'):unit('bare','Кулаки',C.weapons.bare.hint);
+  const spare=b?weaponCard(r,b,'reserve'):para('Запасное место свободно.');
+  const wall=home?subtitle('На стене · '+r.rack.length+'   /   Детали · '+available(r,'parts'))+
+    (r.rack.length?r.rack.map(a=>weaponCard(r,a,'rack')).join(''):para('Оставь здесь запас. После гибели сможешь взять его дома.')):'';
+  return body('arms',home?'Убежище':'С собой','Оружие',
+    (busy?para('Закончи действие, чтобы сменить оружие.'):'')+right+spare+wall+
+    para('Попадания изнашивают оружие. При поломке Фил возьмёт запасное. Если погибнет, снаряжение останется вместе с сумкой.'),action('back','Готово','check'));
 }
 function storage(r,G){
   const atHome=r.phase==='home';
@@ -113,7 +161,7 @@ function storage(r,G){
       can?tab(id,'drop','Оставить','minus'):'');
     return unit(id,it.name+(atHome?' · '+(where==='stored'?'склад':'с собой'):''),it.desc,tools?'<div class="tools">'+tools+'</div>':'','picked');
   }
-  return hero(r)+(belt.length?'<div class="belt"><strong>На поясе</strong>'+belt.map(([k])=>'<span>'+art(k,28)+item[k].name+'</span>').join('')+'</div>':'')+
+  return hero(r)+quickSupplies(r)+handTools(r)+(belt.length?'<div class="belt"><strong>На поясе</strong>'+belt.map(([k])=>'<span>'+art(k,28)+item[k].name+'</span>').join('')+'</div>':'')+
     subtitle('С собой · '+count(r.bag)+' из '+capacity(r))+items('bag')+
     (where==='bag'?inspect():'')+
     (atHome?subtitle('Склад · '+count(r.stored))+items('stored')+(where==='stored'?inspect():''):'')+
@@ -125,9 +173,13 @@ function loot(r){
   const bonus={battery:'battery',ambulance:'kit',garage:'fuse',parcel:'fuse',key:'key'}[a.id];
   const taken=bonus&&r.belt[bonus]?unit(bonus,item[bonus].name,'Уже на поясе · место свободно','','mission'):'';
   const story=a.note&&C.notes[a.note]?message(...C.notes[a.note]):'';
-  return body('loot','Обыск · время остановлено',a.name,taken+(n===max&&main.length?row('bag','Освободить место','pack'):'')+
-    (items||para('Здесь больше ничего нет.'))+story,
-    button('bag',n+'/'+max,'pack','mini')+(main.length&&n<max?action('take','Взять всё','plus'):action('close','Дальше','next')),'close');
+  const arms=(a.weapons||[]).map(o=>weaponCard(r,o,'loot')).join('');
+  const canTake=main.some(([id])=>id==='ammo'?r.ammo<CFG.melee.maxAmmo:n<max);
+  const spare=arms&&!r.arms[1];
+  const title=arms&&!spare||main.length&&n>=max?'Взять что влезет':'Взять всё';
+  return body('loot','Обыск · время остановлено',a.name,taken+(n===max&&main.some(([k])=>k!=='ammo')?row('bag','Освободить место','pack'):'')+
+    (arms||items?arms+items:para('Здесь больше ничего нет.'))+story,
+    button('bag',n+'/'+max,'pack','mini')+(canTake||spare?action('take',title,'plus'):action('close','Дальше','next')),'close');
 }
 function home(r){
   const log=r.returned,doc=r.flags.doctor;
@@ -141,7 +193,7 @@ function home(r){
     '<div>'+Object.entries(C.tricks).map(([id,it])=>'<button data-do="trick" data-id="'+id+'" aria-pressed="'+(pick===id)+'">'+I(it.icon,22)+it.name+'</button>').join('')+
     '</div>'+para(C.tricks[pick].desc)+'</div>';
   const unseen=log?.stealth?'<div class="quiet">'+I('eyeOff',20)+'Тебя не заметили · +1 банка</div>':'';
-  return body('home','День '+C.day(r)+' · '+time(r.clock),'Убежище',recent+unseen+hero(r)+tricks+
+  return body('home','День '+C.day(r)+' · '+time(r.clock),'Убежище',recent+unseen+hero(r)+quickSupplies(r)+handTools(r)+tricks+
     '<div class="tiles">'+row('storehouse','Склад','box')+row('build','Мастерская','build')+row('diary','Записи','diary')+row('map','Карта','map')+'</div>'+
     (doc&&(r.hero.hp<100||r.hero.bleed)?action('heal','К Марте · вылечиться','kit'):'')+
     row('sleep','До утра · вода и консервы','bed')+
@@ -182,8 +234,9 @@ function record(r){
 function details(r,G,k){
   const s=r.settings,g=C.goal(r),d=C.day(r),clock='День '+d+' · '+time(r.clock),h=r.hero;
   switch(k){
-    case 'map':return body(k,clock,'Северный район',atlas(r),(r.pin?row('track','Снять метку','close'):row('diary','Записи','diary'))+action('back','Готово','check'));
+    case 'map':return body(k,clock,C.district(r.hero),atlas(r),(r.pin?row('track','Снять метку','close'):row('diary','Записи','diary'))+action('back','Готово','check'));
     case 'bag':case 'storehouse':return body(k,clock,k==='storehouse'?'Склад':'Рюкзак',storage(r,G),action('back','Готово','check'));
+    case 'arms':return arms(r);
     case 'supplies':return supplies(r,G);
     case 'build':return workshop(r);
     case 'home':return home(r);
@@ -194,30 +247,56 @@ function details(r,G,k){
       (r.journal.length?subtitle('Записи')+r.journal.map(m=>message(time(m.time)+' · '+m.title,m.body)).join(''):para('Записки из домов и разговоры по рации появятся здесь.'))+
       subtitle('За смену')+record(r)+para('Пройдено '+Math.round(r.stats.meters)+' м · Осмотрено зданий '+Object.keys(r.visited).length+' из 9.')+
       para('Возвращений без тревоги '+(r.stats.undetected||0)+'. Если тебя не заметят за всю вылазку к новой находке, дома получишь банку.'),row('back','Назад','back'));
+    case 'medic':return body(k,'Аптека · Пробная смена','Марта, врач',
+      para('«Фил, ты нашёл мою сумку! Проводи меня до ворот. В убежище я смогу тебя лечить».'),
+      row('rejoin','К игре','home')+action('escort','Идём','next'),'');
+    case 'spar':{
+      const w=C.weapon(r),spare=C.weapons[r.arms[1].id];
+      const choices=['bat','pan','axe','flare'].map(id=>{
+        const pick=w.id===id;
+        return '<button data-do="sparKit" data-id="'+id+'" aria-pressed="'+pick+'">'+art(id,39)+'<span>'+C.weapons[id].name+'</span></button>';
+      }).join('');
+      return body(k,'Тренировка · 6 ходоков','Драка у ворот',
+        '<div class="sparChoice">'+choices+'</div>'+para(w.hint)+
+        unit(w.id,'Удерживай «'+(w.ranged?'Огонь':'Бить')+'»','Тяни палец назад, чтобы пятиться. Когда останутся один или двое, их можно оглушить и добить.')+
+        unit(spare.id,'В запасе · '+spare.name,'Для смены коснись значка оружия внизу.'),
+        row('rejoin','К игре','home')+action('begin','Начать','play'),'');
+    }
+    case 'sparResult':{
+      const win=r.phase!=='dead',name=C.weapons[G.spar.id].name;
+      const note=win?'Потеря здоровья за бой · '+Math.ceil(100-r.hero.hp):'Пятясь, можно продолжать бить. Если зажали, толкни ходоков и отступи.';
+      return body(k,'Тренировка · '+name,win?'Двор свободен':'Окружили',
+        unit(G.spar.id,'Побеждено '+r.stats.kills+' из '+G.spar.count,note)+
+        '<div class="sparStats"><span>Время<b>'+(G.spar.wonAt??r.real).toFixed(1).replace('.',',')+' с</b></span>'+
+        '<span>Попадания<b>'+r.stats.struck+'</b></span><span>Добивания<b>'+(r.stats.kills-r.stats.regular)+'</b></span></div>'+
+        row('lesson','Попробовать добивания','fist'),
+        row('rejoin','К игре','home')+action('fightAgain','Ещё раз','play'),'');
+    }
     case 'training':{
-      const a=G.lesson,help=!a.done?a.body:a.miss?(r.stats.kills?'Второй вырвался. Попробуй нажать на следующий круг пораньше.':'Коснись круга, пока горит его ободок.'):
+      const a=G.lesson,help=!a.done?a.body:a.miss?(r.stats.kills?'Второй вырвался. Проведи от круга по стрелке и дождись последнего касания.':'Следи за жестом и светлым ободком. Можно включить медленный режим в настройках.'):
         a.i===0?'Оба повержены. Теперь попробуй остановить громилу.':
-        a.i===1?'Громила повержен. В тихом захвате достаточно одного касания.':'Получилось! Попробуй ещё один приём.';
+        a.i===1?'Громила повержен. Теперь подойдём к одиночке со спины.':'Получилось! Попробуй ещё один приём.';
       return body(k,'Тренировка · '+(a.i+1)+' из '+a.count,a.title,para(help),
         row('rejoin','К игре','home')+(!a.done?action('begin','Начать','play'):a.miss?
           action('lessonRetry','Повторить','play'):action('lessonNext',a.i===a.count-1?'Ещё круг':'Дальше','next')),'');
     }
-    case 'learn':return body(k,'Памятка Фила','Как выжить',row('lesson','Попробовать приёмы','fist')+[
+    case 'learn':return body(k,'Памятка Фила','Как выжить',row('fightAgain','Драка с толпой','bat')+row('lesson','Попробовать добивания','fist')+row('meetMarta','Проводить Марту','kit')+[
       ['sneak','Веди пальцем','Начни движение в любом месте. Крадись у ходоков, иди шагом на свободной улице, беги от стаи. Бег слышен издалека.'],
       ['eyeOff','Исчезни из виду','Избегай оранжевого сектора. После погони сверни за угол и смени направление. В кустах присядь, стекло обходи.'],
       ['ear','Прислушайся','В режиме «Тихо» остановись на секунду у стены. Значок уха подскажет, с какой стороны слышны шаги. В дождь звук тише.'],
       ['jar','Вымани из прохода','Нажми банку и подержи палец на дороге. Значок покажет, кто услышит звон. Отпусти палец и крадись, пока ходоки отвлечены. Для отмены верни палец к Филу.'],
       ['noise','Сигнализация','У машины можно включить сигнал с задержкой в 3 секунды. Если за тобой гонятся, сначала скройся с глаз.'],
-      ['fist','Один или двое','Подкрадись со спины и нажми «Тихо снять». В крупном плане коснись светлого круга. Для двоих и громилы нужно два касания подряд. Быстрый ответ вернёт силы.'],
-      ['push','Если окружили','Оттолкни стаю и уходи. Чтобы начать схватку, придётся отделить одного или двоих.'],
+      ['bat','Бить на ходу','Зажми «Бить» и тяни палец в сторону, чтобы идти. Бита задевает двоих. Сковорода оглушает, топор наносит сильный удар. Следи за полоской износа. Значок оружия меняет его на запасное.'],
+      ['fist','Один или двое','Подкрадись со спины или оглуши противника. Выбери добивание. Касайся круга, зажимай его или веди по стрелке. Быстрый ответ вернёт силы.'],
+      ['push','Если окружили','Здесь время продолжает идти. Толкни стаю и отступи. Точный ответ на замах врага не тратит сил и даёт шанс добить.'],
       ['window','Второй вход','У каждого здания есть окно сбоку. Зомби через него не лезут. Закрой за собой дверь и укрепи её доской изнутри.'],
       ['search','Обыск','Остановись рядом и нажми «Обыскать». Движение прервёт поиск. Ускорение шумит. Важные вещи сами попадут на пояс.'],
       ['home','До ворот','Склад, постройки и спасённые люди останутся. Если упадёшь, сумка останется на улице. Её можно забрать. В режиме одной жизни придётся начать заново.']
-    ].map(a=>unit(...a)).join('')+para('Клавиатура · WASD или стрелки, 1–3 темп, пробел действие и касание, Q второе действие, F толчок, R банка, M карта, B рюкзак, Esc пауза.'),row('back','Понятно','check'));
+    ].map(a=>unit(...a)).join('')+para('Клавиатура · WASD или стрелки, 1–3 темп, X удар, T смена оружия, пробел действие, касание и удержание, стрелки влево и вправо для взмаха, Q второе действие, F толчок, R банка, M карта, B рюкзак, Esc пауза.'),row('back','Понятно','check'));
     case 'settings':return body(k,'До ворот · Ночная смена','Настройки',
       feature('mute',s.mute,'Без звука','Шаги, шум улицы и музыка.')+
       feature('vibrate',s.vibrate,'Вибрация','На устройствах с поддержкой вибрации.')+
-      feature('slow',s.slow,'Больше времени','На 65% дольше для каждого касания.')+
+      feature('slow',s.slow,'Больше времени','На 65% дольше для каждого жеста.')+
       feature('calm',s.calm,'Спокойная камера','Меньше движения и вспышек в схватках.')+
       feature('low',s.low,'Лёгкая графика','Уменьшает разрешение и убирает тени.')+
       row('learn','Как выжить','eye')+
@@ -242,7 +321,7 @@ function details(r,G,k){
         subtitle('Спаслись')+para(rescued.join(' · '))+record(r)+para('Дней в районе '+d+' · Записок найдено '+r.notes.length+' из 6.')+
         row('diary','Полевой журнал','diary')+row('new','Начать заново','play'),action('stay','Вернуться в район','home'),'');
     }
-    case 'dev':return body(k,'Версия 0.5','Проверка',para('Скорость ×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
+    case 'dev':return body(k,'Версия 0.6','Проверка',para('Скорость ×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
       '<div class="tiles">'+[.5,1,2,4].map(v=>row('speed','×'+v,'time',v)).join('')+'</div>'+
       row('god','Бессмертие '+(G.invincible?'вкл.':'выкл.'),'shield')+
       row('bot',G.bot?'Остановить бота':'Автопилот','play','careful')+
@@ -257,7 +336,7 @@ function view(r,G,k){
   switch(k){
     case 'pause':return body(k,G.preview?'Пробная смена':'До ворот · Ночная смена','Пауза',(G.preview?row('rejoin','К моей смене','home'):'')+
       row('map','Карта района','map')+row('bag','Рюкзак','pack')+row('diary','Записи','diary')+
-      row('learn','Как выжить','eye')+row('settings','Настройки','parts'),action('resume','Продолжить','play'),'resume');
+      row('fightAgain','Драка со стаей','bat')+row('lesson','Тренировка добиваний','fist')+row('learn','Как выжить','eye')+row('settings','Настройки','parts'),action('resume','Продолжить','play'),'resume');
     default:return details(r,G,k);
   }
 }

@@ -27,10 +27,11 @@ function wear(rig,part,kind,tint){
 }
 function makeActor(scene,kind,variant,id,shadow){
   const survivor=kind==='marta'||kind==='teacher',human=kind==='hero'||survivor;
-  const root=new T.Group(),pivot=new T.Group(),model=Assets.spawn(human?'hero':'zombie_'+kind)||new T.Group();
+  const guest=survivor?People.create(kind):null;
+  const root=new T.Group(),pivot=new T.Group(),model=guest?.model||Assets.spawn(human?'hero':'zombie_'+kind)||new T.Group();
   scene.add(root);root.add(pivot);pivot.add(model);
-  const rig=Assets.rig(model);model.userData.seed=typeof id==='number'?id+3:8;
-  const fallback=!rig;
+  const rig=guest?null:Assets.rig(model);model.userData.seed=typeof id==='number'?id+3:8;
+  const fallback=!rig&&!guest;
   if(fallback){
     const b=new Town.Batch();
     b.add('bush',0,0,1.52,.62,.75,.7,human?0xd89a62:0x9cad66)
@@ -38,22 +39,17 @@ function makeActor(scene,kind,variant,id,shadow){
     for(const s of [-1,1])b.box(0,s*.14,.38,.28,.21,.76,0x374245);
     b.build(model);
   }
-  if(rig){
-    if(human){
-      if(kind==='teacher')wear(rig,'Head','hat',0x345874);
-      if(kind==='marta'){wear(rig,'Spine1','vest',0xf3edcd);wear(rig,'Head','hat',0xf4e8ca);}
-    }else{
-      const dim=[{}, {hunch:.135,sh:.16,arm:1.04},{hunch:-.06,belly:.21,head:1.04},{hunch:.22,head:.94,sh:.08}][variant%4];
-      rig.look(dim);
-      if(variant%5===3)wear(rig,'Head','hat',variant%2?0x875531:0x413b32);
-    }
+  if(rig&&!human){
+    const dim=[{}, {hunch:.135,sh:.16,arm:1.04},{hunch:-.06,belly:.21,head:1.04},{hunch:.22,head:.94,sh:.08}][variant%4];
+    rig.look(dim);
+    if(variant%5===3)wear(rig,'Head','hat',variant%2?0x875531:0x413b32);
   }
   const mats=[];
   model.traverse(o=>{
     if(!o.isSkinnedMesh)return;
     const m=o.material=o.material.clone();
     m.roughness=.82;m.metalness=.02;m.envMapIntensity=.28;
-    const tint=human?(survivor?kind==='teacher'?0x98caff:0xb8ffd5:0xfff0d9):[0xfff6df,0xb0ddec,0xf2bb92,0xb7e6ac,0xe6aadd][variant%5];
+    const tint=human?0xfff0d9:[0xfff6df,0xb0ddec,0xf2bb92,0xb7e6ac,0xe6aadd][variant%5];
     m.color.multiply(new T.Color(tint));
     m.emissive=new T.Color(0);m.emissiveIntensity=0;
     // Портретное освещение силуэта в сумерках. Контровой свет на краях формы.
@@ -66,16 +62,21 @@ function makeActor(scene,kind,variant,id,shadow){
   });
   const blob=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false,opacity:.84,color:0x050c13}));
   blob.rotation.x=-Math.PI*.5;scene.add(blob);
-  const size=kind==='loader'?1.09:kind==='teacher'?1.01:kind==='marta'?.93:kind==='hero'?1:1+(variant%5-2)*.018;
+  const size=kind==='loader'?1.09:kind==='teacher'?1.01:kind==='marta'?.976:kind==='hero'?1:1+(variant%5-2)*.018;
   root.scale.setScalar(size);
   const mid=kind==='loader'||kind==='runner'?.89:.82;
   model.position.y=-mid;
-  return {root,pivot,model,rig,id,kind,blob,mats,mid,human,survivor,fallback};
+  const actor={root,pivot,model,rig,id,kind,blob,mats,mid,human,survivor,fallback,guest,role:guest?.role};
+  if(rig&&!survivor){
+    Kinetics.init(actor);
+    if(kind==='hero')actor.gear=Gear.create(actor,scene);
+  }
+  return actor;
 }
 function setVisible(a,value){a.root.visible=value;a.blob.visible=value;}
 function set(a,x,y,az,tilt=0,air=0){
   a.root.rotation.y=az;pos(a.root,x,y,0);
-  a.pivot.rotation.z=tilt;
+  a.pivot.rotation.set(0,0,tilt,'ZYX');
   const u=Math.abs(Math.sin(tilt));
   a.pivot.position.y=a.mid*Math.abs(Math.cos(tilt))+.278*u+air;
   pos(a.blob,x,y,.041);a.blob.rotation.z=az;a.blob.scale.set(1.55+1.04*u,1.17+.28*u,1);
@@ -92,12 +93,22 @@ function hero(a,h,r,s,dt){
   const rig=a.rig,t=r.real;
   if(s){
     const p=s.h;set(a,p.x,p.y,p.a,p.tilt,p.air);
-    rig?.pose(p.p);flare(a,s.shock*.32);return;
+    if(rig){rig.pose(p.p);Kinetics.duel(a,p);Gear.attach(a,r,null,true);}
+    flare(a,s.shock*.19);return;
   }
   const dead=r.phase==='dead',stow=r.task&&r.task.kind!=='vault',hop=r.task?.kind==='vault';
+  if(h.swing&&rig&&!dead){
+    const sw=h.swing,k=Stage.swing(h,sw,r.t,Shift.weapons[sw.id]);
+    // Короткий перенос веса. Задняя стопа сохраняет точку опоры.
+    const delta=.081*k.step;
+    set(a,h.x+delta*Math.cos(h.a),h.y+delta*Math.sin(h.a),h.a);
+    rig.pose(k.p);Kinetics.action(a,k,sw.id);Gear.attach(a,r,k);
+    flare(a,Math.max(0,1-7*(r.t-h.hurt))*.49,0xff4630);return;
+  }
   const elapsed=r.t-(r.task?.at||0),k=r.task?clamp(elapsed/r.task.duration):0;
   let height=0,tilt=0,x=h.x,y=h.y,az=h.a;
-  const v=Math.hypot(h.vx||0,h.vy||0),amp=clamp(v/6.1),pushT=(r.t-h.push)/.52,throwT=(r.t-h.threw)/.68;
+  const v=h.still>.034?0:Math.hypot(h.vx||0,h.vy||0),amp=clamp(v/6.1),pushT=(r.t-h.push)/.52,throwT=(r.t-h.threw)/.68;
+  const stowed=!!(dead||hop||stow||pushT<1||throwT<1);
   if(dead){tilt=-1.52;rig?.pose({rl:.14,ll:.58,ro:.26,lo:.41,cr:.42,hx:.12});}
   else if(hop){
     height=.87*arc(k);
@@ -118,20 +129,41 @@ function hero(a,h,r,s,dt){
     const low=h.gait==='sneak'?(h.hidden?1.17:1):0;
     a.crouch=(a.crouch??low)+(low-(a.crouch??low))*(1-Math.exp(-dt*12));
     if(a.crouch>.015)rig?.pose(mix({},Crouch,a.crouch),true);
-    if(h.hp<29)rig?.pose({sx:.23,sz:Math.sin(h.step)*.12,hy:.13,ll:.43,lf:1,ly:-.62},true);
+    const aim=Shift.targets(r,Shift.weapon(r),Shift.CFG.melee.ready)[0];
+    const target=aim?clamp((5.1-dist(h,aim))*.58):0;
+    const blend=1-Math.exp(-dt*13);
+    a.ready=(a.ready??target)+(target-(a.ready??target))*blend;
+    const look=aim?wrap(angle(h,aim)-h.a):0;
+    a.gaze=(a.gaze||0)+(clamp(look,-1,1)*a.ready-(a.gaze||0))*blend;
+    const tired=clamp(1-h.energy/32),breath=Math.sin(t*5.7);
+    rig?.pose({hyw:a.gaze*.68,sy:a.gaze*.19,sx:tired*(.27+.041*breath),hx:-tired*.104,
+      sz:(h.hp<29?.125:.02)*Math.sin(h.step),st:a.ready*.17*(1-amp),lo:a.ready*.17},true);
+    if(h.hp<29)rig?.pose({sx:.23,hy:.13,ll:.43,lf:1,ly:-.62},true);
+    if(time<.4&&Number.isFinite(h.hitFrom)){
+      const pull=arc(time/.4),rel=h.hitFrom-h.a;
+      rig?.pose({sx:-Math.cos(rel)*.37*pull,sz:-Math.sin(rel)*.31*pull,hx:.225*pull,sy:.33*pull,cr:.3*pull},true);
+    }
   }
   set(a,x,y,az,tilt,height);
-  flare(a,Math.max(0,1-7*(r.t-h.hurt))*.92,0xff4630);
+  if(rig){
+    if(!stowed)Gear.carry(a,r,a.ready);
+    Gear.attach(a,r,null,stowed);
+  }
+  flare(a,Math.max(0,1-7*(r.t-h.hurt))*.49,0xff4630);
 }
 function animateZombie(a,z,r,s,outro=0){
   const t=r.t,staged=s?.foe.id===z.id;
   const rig=a.rig;
   if(staged){
-    const b=s.foe;set(a,b.x,b.y,b.a,b.tilt,b.air);rig?.pose(b.p);flare(a,s.shock*.48,0xffcc88);
+    const b=s.foe;set(a,b.x,b.y,b.a,b.tilt,b.air);rig?.pose(b.p);
+    if(rig&&b.grounded)Kinetics.ground(a,b,z);
+    flare(a,s.shock*.28,0xffcc88);
   }else if(z.down>=0){
-    const k=clamp((t-z.down-7)/3),b=Stage.remains(z);set(a,b.x,b.y,b.a,b.tilt,-k*.68);
+    const k=clamp((t-z.down-7)/3);
+    const b=Stage.fall(z,Math.max(0,r.real-z.dropAt-(z.rest?.normal?0:.049)));
+    set(a,b.x,b.y,b.a,b.tilt,(b.air||0)-k*.68);
     a.blob.material.opacity=.78*(1-k);
-    rig?.pose(b.p);flare(a,0);
+    rig?.pose(b.p);if(rig)Kinetics.ground(a,b,z,k*.68);flare(a,0);
   }else{
     const swinging=z.wind>t?1-clamp((z.wind-t)/.65):0,shout=z.shouting>t?1-clamp((z.shouting-t)/1.55):0;
     const stun=z.stun>t;let x=z.x,y=z.y,az=z.a,tilt=0;
@@ -148,11 +180,16 @@ function animateZombie(a,z,r,s,outro=0){
       cast:shout?'scream':'',castK:shout,calm:r.settings.calm});
     if(swinging||lunge)rig?.pose({sy:-.54*swinging+.58*lunge,rl:.88*swinging+.53*lunge,ro:.56*swinging,ll:.43*lunge,sx:-.12*swinging+.38*lunge,st:.22*lunge},true);
     if(stun)rig?.pose({cr:.84,sx:.55,hx:.13,rf:.62,lf:.46,ro:.24,sz:.14},true);
+    if(z.reaction&&t-z.reaction.at<.5){
+      const f=z.reaction,hit=(t-f.at),k=arc(hit/.32),trail=arc((hit-.061)/.42),side=f.side;
+      rig?.pose({hx:-.37*trail,hy:-.14*k,sy:side*.54*k,sz:-side*.22*trail,hz:.28*side*trail,
+        sx:-.42*k,lo:.41*k,ro:.61*trail,lf:.12*trail,rf:-.33*k},true);
+    }
     if(outro&&z.state==='hunt'){
       const k=Stage.smooth(outro/.592);
       rig?.pose({ll:k*(.7+.26*Math.sin(outro*3+z.phase)),rl:k*.77,sx:k*.17},true);
     }
-    flare(a,Math.max(0,1-(t-z.hit)*7)*.91);
+    flare(a,Math.max(0,1-(t-z.hit)*7)*.42);
   }
 }
 function create(scene,shadow){
@@ -176,15 +213,21 @@ function create(scene,shadow){
     if(d>(s?13:24)||!s&&z.y<h.y-13)return false;
     return see(r,h,z);
   };
-  function update(r,s,dt,outro=0){
+  function update(r,s,dt,outro=0,portraitTime=null){
     const h=r.hero;
     ids.clear();used.clear();
     for(const a of cast)setVisible(a,false);
+    if(portraitTime!==null){
+      const m=r.survivors.marta,b=get(m.id,m.id);
+      setVisible(avatar,false);if(avatar.gear)avatar.gear.sweep.visible=false;
+      set(b,m.x,m.y,angle(m,h));b.guest.pose(m,r,false,0,portraitTime);
+      return;
+    }
     if(r.phase==='won'){
       const p=Stage.depart(r,outro);
       setVisible(avatar,outro>0&&p.y<95.82);avatar.blob.visible=false;
       set(avatar,p.x,p.y,p.a,0,p.air);
-      avatar.rig?.pose(p.p);flare(avatar,0);
+      avatar.rig?.pose(p.p);if(avatar.gear)Gear.attach(avatar,r,null,true);flare(avatar,0);
     }else hero(avatar,h,r,s,dt);
     for(const z of r.zombies){
       if(!visible(r,z,s))continue;
@@ -198,10 +241,10 @@ function create(scene,shadow){
       const atHome=a.state==='safe',x=atHome?(a.id==='marta'?40:44):a.x,y=atHome?5.4:a.y;
       if(dist(h,{x,y})>17||(!atHome&&!see(r,h,{x,y})))continue;
       const hop=a.cross?arc((r.t-a.cross.at)/Shift.CFG.vault):0;
-      const b=get(a.id,a.id);set(b,x,y,atHome?1.51:a.a??-1.6,0,.82*hop);
-      b.rig?.hero({ph:a.step||0,amp:atHome?0:clamp(a.cv/6||0),t:r.real,calm:true});
-      if(a.state==='wait')b.rig?.pose({cr:1.08,sx:.51,lf:.64,ll:.48,hy:.19},true);
-      else if(hop)b.rig?.pose({cr:hop,sx:.52*hop,rl:.75*hop,rk:.95*hop,lk:1.1*hop},true);
+      const b=get(a.id,a.id);
+      const yaw=atHome?1.51:a.state==='wait'||a.cv<.07?angle(a,h):a.a??-1.6;
+      b.look=b.owner===a?b.look+wrap(yaw-b.look)*(1-Math.exp(-11*dt)):yaw;b.owner=a;
+      set(b,x,y,b.look,0,.82*hop);b.guest.pose(a,r,atHome,hop);
     }
   }
   return {avatar,ids,pool,update};

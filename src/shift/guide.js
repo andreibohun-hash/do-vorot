@@ -11,8 +11,7 @@ function guide(r,pin=r.pin,approach=r.approach,quiet=r.hero.gait==='sneak'&&!r.u
     else if(to&&(approach==='window'||!r.doors[to.id].open))via=to;
   }
   const window=!!(via&&(r.doors[via.id].boards>0||approach==='window'));
-  const button=window?{x:via.win.x+via.side*(via===from?-1:1),y:via.win.y,id:via.id}:
-    via?{x:via.cx,y:via.y+(via===from?1:-1),id:via.id}:dest;
+  const button=via?C.portal(via,window,via===from):dest;
   const goal=C.closestPoint(r,button);
   let line=goal?C.route(r,h,goal):[];
   if(quiet&&line.some((p,i)=>C.across(line[i-1]||h,p,C.map.shards))){
@@ -58,7 +57,7 @@ function botInput(r,b){
   if(b.policy==='random')return wander(r,b);
   if(r.phase==='fight'){
     const c=C.cue(r);
-    if(c&&r.real-r.fight.at>.41&&b.policy!=='miss')act(r,{type:'tap',x:c.x,y:c.y});
+    if(c&&r.real-r.fight.at>.41&&b.policy!=='miss'&&r.fight.holdAt==null)act(r,{type:c.gesture,x:c.x,y:c.y,toX:c.toX,toY:c.toY});
     return {};
   }
   if(r.phase==='loot'){
@@ -108,7 +107,7 @@ function botInput(r,b){
   };
   if(ghost&&!r.flags.radio){
     // Увести первого ходока от перехода и пропустить его мимо. Можно пройти без зачистки.
-    if(!b.decoy&&act(r,{type:'throw',x:52.25,y:13.12})){
+    if(!b.decoy&&act(r,{type:'throw',x:54.76,y:14.15})){
       b.decoy=r.t+1.91;return wait();
     }
     if(r.t<b.decoy)return wait();
@@ -123,7 +122,7 @@ function botInput(r,b){
     if(l<=0&&dist(h,CFG.stop)<1.86&&trigger('boardTram'))return {};
     if(l>1.8){
       if(!b.loop)b.loop=0;
-      const path=[[33,84],[31.5,66],[47,65],[52,84],[42,85]];
+      const path=[[33,84],[29,78.8],[48.5,78.4],[52,84],[42,85]];
       if(dist(h,point(...path[b.loop]))<1.6)b.loop=(b.loop+1)%path.length;
       target={...point(...path[b.loop]),id:'safe'+b.loop};
     }
@@ -131,9 +130,12 @@ function botInput(r,b){
   const danger=op.first?.state==='hunt'&&dist(h,op.first)<1.46;
   const cornered=danger&&!r.tram&&(dist(h,target)<3||op.first.wind&&op.first.wind-r.t<=.13);
   if(op.ok&&(ghost?cornered:dist(h,op.first)<1.63||(!fast&&dist(h,op.first)<2.15))&&trigger('finish'))return {};
-  if(op.first&&dist(h,op.first)<1.69&&(op.why==='crowd'||op.why==='rest')&&trigger('push'))return {};
+  const range=op.first?dist(h,op.first):Infinity;
+  if(op.first&&range<1.69&&(op.why==='crowd'||op.first.wind>r.t&&op.first.wind-r.t<=.20)&&trigger('push'))return {};
+  if(r.hero.swing)return wait();
+  if(!fast&&range<=C.weapon(r).reach&&(!ghost&&!r.tram&&h.energy>17||cornered&&range<1.4)&&trigger('strike',op.first.id))return {};
   const house=room(h);
-  if(!fast&&house&&house===room(target)&&r.doors[house.id].open&&dist(h,house.door)<1.72&&h.y>house.y+.65&&trigger('door',house.id))return {};
+  if(!fast&&house&&house===room(target)&&r.doors[house.id].open&&dist(h,house.door)<1.72&&C.local(house,h).y>house.y+.65&&trigger('door',house.id))return {};
   if(!fast&&!r.tram&&h.energy<37&&!op.n&&!r.zombies.some(z=>z.down<0&&z.state==='hunt'&&dist(h,z)<6&&see(r,h,z)))return wait();
   if(b.update<=r.t||b.id!==target.id||!b.path?.length){
     const q=guide(r,target,r.approach,ghost&&!r.tram);b.update=r.t+.53;b.id=target.id;b.path=q.line;

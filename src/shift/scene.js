@@ -107,7 +107,66 @@ function weather(scene){
   };
   return animate;
 }
+// Небольшие знаки около ног. В погоне сектор взгляда уступает место замаху противника.
+function combatSigns(scene,shadow){
+  const marks=[],sweeps={};
+  const aim=groundMesh(scene,new T.RingGeometry(.58,.65,36,1,.21,TAU-.42),flat(amber,.84));
+  const streak=new T.Mesh(Town.geo.cyl,flat(0xffcc88,1,{blending:T.AdditiveBlending}));
+  const flare=new T.Sprite(new T.SpriteMaterial({map:shadow,color:0xff6938,blending:T.AdditiveBlending,depthWrite:false}));
+  const radius=groundMesh(scene,ringGeo,flat(0xff6944,.74)),up=new T.Vector3(0,1,0),d=new T.Vector3();
+  scene.add(streak,flare);
+  const warnGeo=new T.RingGeometry(.55,.65,48,1,-Math.PI/2,TAU);
+  for(const w of Object.values(C.weapons))if(!w.ranged){
+    const g=new T.RingGeometry(w.reach-.06,w.reach,48,1,-w.sector,w.sector*2);
+    sweeps[w.id]=groundMesh(scene,g,flat(0xffdf8c,.56));
+  }
+  return function(r,cast,enabled){
+    const h=r.hero,s=h.swing,w=s?C.weapons[s.id]:C.weapon(r);
+    aim.visible=streak.visible=flare.visible=radius.visible=false;
+    for(const o of Object.values(sweeps))o.visible=false;
+    let n=0;
+    if(enabled){
+      const target=s?C.byId(r,s.target):C.targets(r,w,w.reach+.07)[0];
+      if(target&&cast.ids.has(target.id)&&target.down<0&&dist(h,target)<=w.reach+.08){
+        aim.visible=true;pos(aim,target.x,target.y,.098);aim.rotation.z=angle(target,h);
+        aim.material.color.setHex(target.openUntil>r.t?teal:amber);
+      }
+      if(s&&!w.ranged&&r.t<s.contact+.075){
+        const g=sweeps[w.id];g.visible=true;g.rotation.z=s.a;pos(g,h.x,h.y,.085);
+        g.material.opacity=.6*clamp((s.contact+.08-r.t)/.13);
+      }
+      for(const z of r.zombies){
+        if(!cast.ids.has(z.id)||z.down>=0||z.wind<=r.t||n>=6)continue;
+        if(!marks[n])marks[n]=groundMesh(scene,warnGeo.clone(),flat(red,.9),3);
+        const ring=marks[n++],wait=z.wind-r.t,duration=z.kind==='runner'?.43:z.kind==='loader'?.87:.65;
+        ring.visible=true;pos(ring,z.x,z.y,.106);
+        ring.geometry.setDrawRange(0,Math.ceil(48*clamp(1-wait/duration))*6);
+        ring.material.color.setHex(wait<CFG.melee.parry?0xff492b:0xf4974f);
+        ring.scale.setScalar(1+clamp(1-wait/.23)*.23);
+      }
+      for(let i=r.events.length-1;i>=0;i--){
+        const e=r.events[i],t=r.real-e.at;
+        if(t>1.17)break;
+        if(e.type!=='shot')continue;
+        const k=smooth(t/1.17),dist=Math.hypot(e.tx-e.x,e.ty-e.y);
+        if(t<.145&&dist>.5){
+          const u=clamp(t/.145)*.77;
+          const part=(1-u)*.5;
+          pos(streak,lerp(e.x,e.tx,u+part),lerp(e.y,e.ty,u+part),1.23);
+          streak.visible=true;streak.quaternion.setFromUnitVectors(up,d.set(e.tx-e.x,0,e.y-e.ty).normalize());
+          streak.scale.set(.068,2*part*dist,.068);streak.material.opacity=1-u;
+        }
+        flare.visible=radius.visible=true;pos(flare,e.tx,e.ty,1.3*(1-smooth(t/.4))+.09);pos(radius,e.tx,e.ty,.083);
+        radius.scale.setScalar(CFG.melee.radial*(.1+.9*smooth(t/.23)));radius.material.opacity=.78*(1-k);
+        flare.scale.setScalar(6-3*k);flare.material.opacity=(r.settings.calm?.32:.93)*(1-k);
+        break;
+      }
+    }
+    for(;n<marks.length;n++)marks[n].visible=false;
+  };
+}
 function traces(scene,shadow){
+  const combat=combatSigns(scene,shadow);
   const pointer=groundMesh(scene,new T.RingGeometry(.74,.816,44,1,.48,TAU-.96),flat(teal,.84));
   const arrow=new T.Mesh(new T.ConeGeometry(.15,.42,4),flat(teal,.92));scene.add(arrow);
   const arcs=[],rings=[],bags=new Map();
@@ -120,10 +179,11 @@ function traces(scene,shadow){
   const tmp=new T.Object3D(),hit=new T.Sprite(new T.SpriteMaterial({map:shadow,blending:T.AdditiveBlending,color:0xffb174,depthWrite:false}));scene.add(hit);
   const halo=groundMesh(scene,ringGeo,flat(teal,.7));
   function pop(r,e,l){
-    const t=r.real-e.at,k=clamp(t/l),x=e.x,y=e.y,z=e.type==='impact'?e.clip==='sweep'?.67:1.26:.14;
-    const bright=e.type==='impact',p=t<.045?.5+t*4:1;
-    burst.visible=true;hit.visible=bright;
-    pos(hit,x,y,z);hit.scale.setScalar(1.45+k*.91);hit.material.opacity=.61*Math.exp(-k*8.6);
+    const t=r.real-e.at,k=clamp(t/l),x=e.x,y=e.y,z=e.type==='impact'?e.clip==='sweep'?.67:1.26:e.type==='connect'?1.21:.14;
+    const bright=e.type==='impact'||e.type==='connect',p=t<.045?.5+t*4:1;
+    burst.visible=true;hit.visible=bright;burst.count=e.soft?6:e.type==='connect'?13:22;
+    hit.material.color.setHex(e.type==='connect'&&e.id==='pan'?0xbaffff:0xffb174);
+    pos(hit,x,y,z);hit.scale.setScalar(1.45+k*.91);hit.material.opacity=(e.soft?.18:e.type==='impact'?.39:.54)*Math.exp(-k*8.6);
     burst.material.opacity=.94*(1-k*k);
     for(let i=0;i<26;i++){
       const a=i*2.3999,s=Math.sin(i*4.1)*.5+1,d=s*(bright?.29:.5)*p*(.21+k*3),u=Math.sin(a),v=Math.cos(a);
@@ -168,7 +228,8 @@ function traces(scene,shadow){
       }
     }
     let count=0,n=0;
-    pointer.visible=arrow.visible=!s&&r.phase==='play';
+    pointer.visible=arrow.visible=!s&&r.phase==='play'&&G.panel!=='medic';
+    combat(r,cast,pointer.visible&&!G.arm&&!r.task);
     if(pointer.visible){
       const color=h.hidden?0x5eff88:h.gait==='run'?amber:teal;
       pointer.material.color.setHex(color);arrow.material.color.setHex(color);
@@ -177,7 +238,7 @@ function traces(scene,shadow){
       for(const z of r.zombies){
         if(!cast.ids.has(z.id)||z.down>=0||z.stun>r.t)continue;
         const d=dist(h,z);
-        if(d>13.65||count>=9||z.state==='hunt'&&d>5.4)continue;
+        if(d>13.65||count>=9||z.state==='hunt')continue;
         if(!arcs[count])arcs.push(fading(scene));
         arcs[count++].aim(r,z,d);
       }
@@ -206,8 +267,8 @@ function traces(scene,shadow){
         jar.visible=true;jar.rotation.z=k*18;
         const xyz=C.flight(e,k);pos(jar,xyz.x,xyz.y,xyz.z);
       }
-      if(!spark&&r.real-e.at<.5&&(e.type==='impact'||e.type==='noise'&&['jar','glass'].includes(e.kind))){
-        pop(r,e,.5);spark=true;
+      if(!spark&&r.real-e.at<.5&&(e.type==='impact'||e.type==='connect'&&e.main&&r.real-e.at<.34||e.type==='noise'&&['jar','glass'].includes(e.kind))){
+        pop(r,e,e.type==='connect'?.34:.5);spark=true;
       }
     }
     // Удаляем только собственные буферы экземпляров. Форма и материалы общие с городом.
@@ -222,10 +283,19 @@ function traces(scene,shadow){
     }
     for(const m of bags.values())m.visible=false;
     for(const a of r.loot){
-      if(a.open&&!Object.values(a.goods).some(n=>n>0)||dist(h,a)>18||!C.see(r,h,a))continue;
+      if(a.open&&!C.contents(a)||dist(h,a)>18||!C.see(r,h,a))continue;
       if(!bags.has(a))bags.set(a,parcel(a));
       const b=bags.get(a);b.visible=!s||dist(a,s.focus)>1.8;
       pos(b,a.x,a.y,.02);
+      const id=a.open&&a.weapons?.[0]?.id;
+      if(id!==b.userData.arm){
+        if(b.userData.gear)b.remove(b.userData.gear);
+        b.userData.arm=id;
+        if(id){
+          const g=b.userData.gear=Gear.replica(id);
+          g.position.set(-.31,.758,.095);g.rotation.set(.05,.21,-1.43);b.add(g);
+        }
+      }
     }
   };
 }
@@ -290,12 +360,31 @@ function create(host){
     return {x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t),
       az:a.az+wrap(b.az-a.az)*t,el:lerp(a.el,b.el,t),span:lerp(a.span,b.span,t)};
   }
-  function compose(r,s,dt){
+  function compose(r,s,dt,portrait){
     const h=r.hero,inside=C.room(h),still=r.settings.calm;
     const k=1-Math.exp(-dt*(aiming?29:10.1)),walking=Math.hypot(h.vx,h.vy);
-    const near=inside?13:14.52;
+    const meet=!still&&Object.values(r.survivors).find(p=>p.state==='wait'&&dist(p,h)<4.4&&C.see(r,h,p));
+    const hello=meet?smooth((4.4-dist(meet,h))/2.35):0;
+    // Без остановки мира. При отходе сохраняем обзор, а при сближении виден замах.
+    const threat=!still&&!aiming&&r.phase==='play'?C.nearby(r,4.6):[];
+    const sw=h.swing,weapon=sw?C.weapons[sw.id]:C.weapon(r);
+    const close=threat[0]&&smooth((4.6-dist(h,threat[0]))/2.7)||0;
+    const engaged=close*(threat[0]?.state==='hunt'||sw||h.comboAt>r.t?1:.45);
+    const zoom=weapon.ranged?.27:1;
+    const weight=!still&&!aiming&&h.comboAt>r.t?clamp((h.comboAt-r.t)*2):0;
+    const melee=Math.max(engaged,.92*weight)*zoom;
+    const near=lerp(lerp(inside?13:14.52,threat.length>=3?10.43:8.88,melee),8.35,hello);
     let normal={x:h.x+(still?0:.18*h.vx),y:h.y+1.5+(still?0:.254*h.vy),z:.67,
       span:lerp(near+.4*clamp(walking/6),24.7,aiming),az:-Math.PI*.5,el:inside?1.015:.935};
+    if(melee>0){
+      normal.y+=(-1.16+.11*(threat[0]?clamp(threat[0].y-h.y,-1.1,1.1):0))*melee;
+      normal.z+=.17*melee;normal.el-=.189*melee;
+    }
+    if(meet){
+      normal.y-=.91*hello;normal.x+=(meet.x-h.x)*.39*hello;
+      normal.az+=hello*.31*clamp((h.x-meet.x)/1.46,-1,1)*clamp(1-walking/3.9);
+      normal.el-=hello*.24;
+    }
     if(outro>0&&r.phase==='won'){
       const u=smooth(outro/(still?1.63:.836)),retreat=smooth((outro-1.55)/2.3);
       normal=mixCam(normal,{x:42,y:88.44+5.63*retreat,z:1.48,span:still?11.2:6.37+3.99*retreat,
@@ -309,14 +398,19 @@ function create(host){
       const cinema={...s.focus,az:s.azimuth,el:s.elevation,span:s.span};
       if(s.stage==='link'){
         if(!shot)shot=cut||cinema;
-        cut=mixCam(shot,cinema,smooth(clamp((r.real-r.fight.at)/CFG.cue.link)));
+        cut=mixCam(shot,cinema,smooth(clamp((r.real-r.fight.at)/(r.fight.linkDuration||CFG.cue.link))));
       }else{shot=null;cut=mixCam(follow,cinema,s.take);}
       at=cut;exit=1;stamp=r.real;
     }else if(exit>0&&cut){
       exit=clamp(1-(r.real-stamp)/(still?.34:.53));
       at=mixCam(follow,cut,smooth(exit));if(!exit)cut=null;
     }
-    const sh=still?0:s?s.shock:Math.max(0,1-(r.t-h.hurt)/.29)*.57;
+    if(portrait){
+      const m=r.survivors.marta;
+      at={x:m.x,y:m.y,z:H<650?.39:.472,el:.215,az:angle(m,h)-.447,span:clamp(cam.aspect*3.8,1.72,2.71)};
+    }
+    const impulse=sw?.landed?clamp(1-(r.t-sw.contact)/.144)*(sw.id==='axe'?.55:.31):0;
+    const sh=still?0:s?s.shock:Math.max(impulse,Math.max(0,1-(r.t-h.hurt)/.29)*.57);
     const {x,y,z,az,el}=at;span=at.span;
     const d=span/(2*Math.tan(cam.fov*Math.PI/360)*cam.aspect),rxy=d*Math.cos(el);
     cam.position.set(x+rxy*Math.cos(az),z+d*Math.sin(el),-y-rxy*Math.sin(az));
@@ -348,7 +442,7 @@ function create(host){
     sun.position.set(tx-16,bright?24:16,-ty-11);sun.target.position.set(tx,0,-ty);
     const spot=s?s.focus:h;
     face.position.set(spot.x+Math.cos(a.az)*1.8,2.68,-spot.y-Math.sin(a.az)*1.8);
-    face.intensity=1.3+night*5.45+5.9*take+8.4*(s?.shock||0);
+    face.intensity=1.3+night*5.45+4.7*take+4.4*(s?.shock||0);
     pos(lamp,h.x+.61*Math.cos(h.a),h.y+.61*Math.sin(h.a),.051);
     lamp.visible=night>.16&&!s;lamp.material.opacity=night*.47;
     let close=null,dmin=13;
@@ -369,18 +463,31 @@ function create(host){
     const h=r.hero,camPos={x:cam.position.x,y:-cam.position.z};
     const shot=s?.take>.4||exit>.25&&!s;
     town.arch.visible=dist(h,CFG.gate)>3.94&&!shot;
+    // Камера смотрит с юга. При отходе через ворота дальние кроны выходят
+    // из кадра до того, как закроют героя. При низкой камере оставляем больше места.
+    const treeLine=shot?12:lerp(5.5,9.43,clamp((.935-a.el)/.194));
+    const [west,east,south,north]=town.edges;
+    south.scale.y=.106+.894*smooth((h.y-1.6)/(treeLine+2.6));
+    west.scale.y=.124+.876*smooth((h.x-2.7)/6);
+    east.scale.y=.124+.876*smooth((CFG.W-h.x-2.7)/6);
+    north.scale.y=.124+.876*smooth((CFG.H-h.y-2.7)/6);
     for(const v of town.houses){
       const {x,y,w,h:dy,id,cx,cy}=v.a,d=r.doors[id],vis=Math.abs(h.x-cx)<w*.5+22&&Math.abs(h.y-cy)<dy*.5+28;
-      const inside=C.inside(h,v.a);
-      const near=Math.abs(h.x-cx)<w/2+.24&&h.y>=y-.28&&h.y<y+dy+4.8;
+      const inside=C.inside(h,v.a),p=C.local(v.a,h),view=C.local(v.a,camPos);
+      // Отрезок от плеч Фила до высоты крыши в плане повернутого этажа.
+      // У длинного ската сверху видна часть дома сбоку, даже когда x уже за стеной.
+      const k=clamp((['cafe','flat','school'].includes(id)?4.9:3.37)/Math.max(.15,cam.position.y-.92));
+      const viewRay={x:lerp(p.x,view.x,k),y:lerp(p.y,view.y,k)};
+      const over=vis&&C.intersects(p,viewRay,v.a,.59);
+      const near=over||Math.abs(p.x-cx)<w/2+.24&&p.y>=y-.28&&p.y<y+dy+4.8;
       const peek=(d.open&&dist(h,v.a.door)<4.5)||dist(h,v.a.win)<3.1;
-      const crop=shot&&Math.abs(h.x-cx)<w/2+3.1&&Math.abs(h.y-cy)<dy/2+3.1;
+      const crop=shot&&Math.abs(p.x-cx)<w/2+3.1&&Math.abs(p.y-cy)<dy/2+3.1;
       v.interior.visible=vis&&(inside||near||peek||crop);
       v.loft.visible=vis&&!(inside||near||peek||crop);
       v.heading.visible=v.interior.visible;
-      v.backs.visible=vis&&(h.y<y+dy+.1||Math.abs(h.x-cx)>w*.5+1)&&!(crop&&camPos.y>y+dy);
+      v.backs.visible=vis&&(p.y<y+dy+.1||!over&&Math.abs(p.x-cx)>w*.5+1)&&!(crop&&view.y>y+dy);
       v.boards.visible=d.boards>0;
-      v.door.visible=vis&&!d.broken&&!(inside&&h.y-y<2.6&&!d.open)&&!(shot&&dist(h,v.a.door)<3);
+      v.door.visible=vis&&!d.broken&&!(inside&&p.y-y<2.6&&!d.open)&&!(shot&&dist(h,v.a.door)<3);
       if(v.door.visible){
         const open=d.open?1:0;
         const u=(r.t-d.at)/.38;
@@ -389,12 +496,15 @@ function create(host){
     }
     for(const [g,o] of town.props){
       const dx=h.x-o.x0,dy=h.y-o.y0;
-      const hidden=(dy>=-.33&&dy<o.h*.5+(o.kind==='tree'?4:1.86)&&Math.abs(dx)<o.w*.5+.38);
+      const tree=o.kind==='tree';
+      const hidden=tree?dy>=-o.w*.85&&dy<o.h*.74+5.25&&Math.abs(dx)<o.w*.95+.35:
+        dy>=-.33&&dy<o.h*.5+1.86&&Math.abs(dx)<o.w*.5+.38;
       g.visible=Math.abs(dx)<23+o.w&&Math.abs(dy)<27+o.h;
       if(!g.visible)continue;
-      g.scale.y=!shot&&hidden?o.kind==='tree'?.15:.43:1;
+      const closeToSet=o.scenery&&Math.abs(dy)<o.h*.5+.4&&Math.abs(dx)<o.w*.5+.38;
+      g.scale.y=!shot&&(hidden||closeToSet)?o.kind==='tree'?.15:.43:1;
       if(shot&&Math.abs(dx)<o.w/2+3.1&&Math.abs(dy)<o.h/2+3.1){
-        const m={x:o.x0-o.w*.5,y:o.y0-o.h*.5,w:o.w,h:o.h};
+        const m=o.angle?o:{x:o.x0-o.w*.5,y:o.y0-o.h*.5,w:o.w,h:o.h};
         if(C.intersects(a,camPos,m,.6)||dist({x:o.x0,y:o.y0},h)<1.17)g.visible=false;
       }
     }
@@ -415,8 +525,16 @@ function create(host){
     railcar.visible=train.state!=='away'&&train.y<100;
     pos(railcar,42,train.y,.08);
     signal.material.color.setHex(r.tram?.ready?0x76ffc8:r.tram&&Math.sin(r.t*9)>0?0xffefb8:r.flags.power?0xffb444:0xef5039);
-    const s=Stage.at(r),a=compose(r,s,dt);
-    light(r,s,a);cutaway(r,s,a);cast.update(r,s,dt,outro);fx(r,cast,s,G);air(r,s,outro);
+    const portrait=G.panel==='medic';
+    const portraitTime=portrait?(r.settings.calm?.6:(t-G.meetAt)/1000):null;
+    const s=Stage.at(r),a=compose(r,s,dt,portrait);
+    town.water(r.hero,r.settings.calm?0:r.real);
+    light(r,s,a);cutaway(r,s,a);
+    if(portrait){
+      face.position.set(r.hero.x,2.84,-r.hero.y);face.intensity=6.4;
+      cam.near=Math.max(.15,a.d-1.38);cam.updateProjectionMatrix();
+    }
+    cast.update(r,s,dt,outro,portraitTime);fx(r,cast,s,G);air(r,s,outro);
     renderer.render(scene,cam);
     st++;avg=.972*avg+.028*(performance.now()-t);
   }

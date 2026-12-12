@@ -1,6 +1,14 @@
 // Пиктограммы в едином поле 24×24. Цвет задаёт само действие.
 const glyph=(()=>{
 const paths={
+  bat:'M7 18l-3-3 9-11q4-4 7-1t-2 7zM2 19l3 3m-2-2 3-3m3-7 4 4',
+  pan:'M10 15l-6 7-2-2 7-6M21 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0M14 5a4 4 0 0 0-4 4',
+  axe:'M3 19 14 3 17 5 6 22zM12 5Q15 8 21 9q1.5 5-6 8Q14 12 9 10',
+  flare:'M3 10V6h13v6H9l-2 8H3l2-10zM15 5v8m4-8 2-2m-2 5h3m-3 3 2 2',
+  ammo:'M4 5h5v15H4zM15 5h5v15h-5zM4 9h5m6 0h5M4 17h5m6 0h5',
+  switchArm:'M3 8h17l-5-5M21 16H4l5 5',
+  hold:'M8 6v12m8-12v12M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+  sip:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12zM9 14q0 3 3 3',
   pause:'M8 5v14 M16 5v14',
   play:'M7 4l12 8-12 8z',
   close:'M5 5l14 14M19 5L5 19',
@@ -59,6 +67,6 @@ const paths={
   aim:'M2 12h5m10 0h5M12 2v5m0 10v5M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
   box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 5l9 4'
 };
-const names={ambulance:'kit',throw:'jar',alarm:'noise',searching:'search'};
+const names={marta:'kit',bare:'fist',ambulance:'kit',throw:'jar',alarm:'noise',searching:'search'};
 return (id,s=22,style='')=>'<svg width="'+s+'" height="'+s+'" class="icon '+style+'" viewBox="0 0 24 24" fill="'+(['hp','energy','play'].includes(id)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(id==='pause'?4.2:id==='hp'?1:1.9)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[names[id]||id]||paths.star)+'"/></svg>';
 })();

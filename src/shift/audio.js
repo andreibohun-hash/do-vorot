@@ -65,6 +65,8 @@ function vibe(ms){
 function ev(e,r){
   if(e.type==='impact')vibe(e.quiet?19:[18,21,24]);
   if(e.type==='cue')vibe(12);
+  if(e.type==='connect'&&e.main)vibe(e.id==='axe'?27:e.dead?18:11);
+  if(e.type==='push'&&e.perfect)vibe([10,26,10]);
   if(e.type==='hurt')vibe([19,30,18]);
   if(!ac||settings.mute||!enable)return;
   const h=r.hero,dx=(e.x??h.x)-h.x,dy=(e.y??h.y)-h.y,d=Math.hypot(dx,dy);
@@ -83,16 +85,51 @@ function ev(e,r){
         for(let u of [0,.34]){tone(276,280,.31,.1*v,u,'sawtooth',.021,c);tone(340,342,.31,.075*v,u,'triangle',.02,c);}
       }else if(e.kind==='rush')hiss(760,2300,.48,.29);
       break;
+    case 'swing':{
+      const swing=Shift.weapons[e.id].wind;
+      if(e.id==='flare'){tone(340,484,.068,.064,0,'triangle');break;}
+      hiss(e.id==='axe'?98:233,e.id==='pan'?3450:1790,swing+.094,e.id==='bare'?.2:.36,
+        0,.72,swing*.67,e.side*.48);
+      break;
+    }
+    case 'connect':{
+      if(!e.main){hiss(654,156,.21,.23,.041);break;}
+      const heavy=e.id==='axe';
+      if(e.id==='pan'){
+        // Короткое донце и два призвука. Второй зомби не удваивает громкость.
+        for(const [f,v] of [[414,.193],[1185,.061],[1724,.053]])tone(f,f*.94,.445,v,0,'sine',.003,c);
+      }else if(e.id==='bat'){
+        tone(264,149,.17,.19,0,'triangle',.003,c);hiss(2130,490,.185,.28,0,1.3,.005,c);
+      }else if(heavy){
+        hiss(3200,556,.159,.29,.007,.64,.002,c);tone(126,40,.35,.36,.027,'sine',.007,c);
+      }
+      kick(heavy?.99:.67);hiss(463,141,.164,.325,0,.49,.004,c);
+      if(e.dead){
+        const at=e.kind==='loader'?.54:e.id==='pan'?.405:.48;
+        kick(e.kind==='loader'?.65:.42,at);hiss(736,92,.324,.29,at,.98,.016,c);
+      }
+      break;
+    }
+    case 'shot':
+      tone(445,1352,.34,.12,0,'triangle',.014,c);hiss(2198,298,.623,.53,.012,.39,.002,c);
+      hiss(4360,2668,.992,.123,.064,1.8,.13,c);kick(.74);break;
+    case 'equip':tone(252,387,.072,.062,0,'triangle',.003);hiss(1200,634,.156,.18,.039);break;
+    case 'breakArm':hiss(2230,328,.26,.25,.036,2.1,.005);tone(447,134,.263,.1,.049,'triangle');break;
+    case 'mended':case 'rack':tone(533,525,.174,.14,.026,'triangle',.006);tone(878,882,.212,.074,.22);break;
     case 'fight':hiss(120,1511,.49,.43,0,.45,.279);tone(108,43,.77,.39,.02,'sine',.14);break;
     case 'cue':tone(710,703,.32,.115,0,'sine',.005,c);tone(1052,1027,.34,.047,.03);break;
     case 'beat':hiss(160,3010,.345,.7,.01,.58,.224);tone(357,64,.28,.19,.04,'triangle',.097);break;
     case 'impact':
-      kick(e.quiet?.76:1);hiss(3821,327,.19,.28);
-      hiss(370,132,.51,.41,.38,.72,.023,c);
-      if(!e.quiet)kick(.54,.428);
+      kick(e.soft?.53:e.quiet?.76:1);hiss(3821,327,.19,e.soft?.16:.28);
+      if(!e.soft){
+        hiss(370,132,.51,.41,.49,.72,.023,c);
+        if(!e.quiet)kick(.54,e.clip==='sweep'?.478:.547);
+      }
       break;
     case 'failed':case 'hurt':case 'slip':kick(e.type==='slip'?.29:.86);tone(264,48,.48,.14,0,'triangle');break;
-    case 'push':hiss(127,1364,.34,.47,0,.68,.14);kick(.56,.18);break;
+    case 'push':hiss(127,1364,.34,.47,0,.68,.14);kick(.56,.18);
+      if(e.perfect){tone(483,696,.23,.077,0,'sine',.005);tone(937,933,.25,.056,.065);}
+      break;
     case 'spotted':case 'wind':if(v>.24){hiss(82,314,.65,.38*v,0,1.6,.19,c);tone(131,89,.54,.11*v,0,'sawtooth',.19,c);}break;
     case 'cry':tone(176,824,1.22,.075*v,0,'sawtooth',.31,c);hiss(730,2450,1.27,.41*v,0,3.8,.22,c);break;
     case 'listen':if(v>.24)hiss(134,324,.65,.16*v,.1,2.1,.17,c);break;

@@ -2,19 +2,22 @@
 (()=>{
 'use strict';
 const C=Shift,{CFG,clamp,dist}=C,$=id=>document.getElementById(id);
-const slot='do-vorot.v5',practiceSlot=slot+'.practice',frame=$('frame'),params=new URLSearchParams(location.search);
+const slot='do-vorot.v6',practiceSlot=slot+'.practice',frame=$('frame'),params=new URLSearchParams(location.search);
 const G={panel:'',revision:0,back:[],arm:false,joy:null,bot:null,speed:1,invincible:false,debug:false,
   ready:false,preview:false,practice:false,log:[],outro:0};
 let r=C.create(),scene,ui,seen=0,saveAt=0,last=0,carry=0,sndAt=0,blocked=false;
 let latest=0;
 const keys=new Set();
+// При появлении листа под пальцем браузер может послать click уже в этот лист.
+// Действие принадлежит только тому элементу, на котором действительно началось касание.
+let pressed=null;
 const lessons=[
-  ['pair','Двое в переулке','Дождись круга и коснись его. Второй появится с другой стороны.'],
-  ['heavy','Громила','Первое касание выведет его из равновесия. Дождись второго круга.'],
-  ['turn','Тихий захват','Подкрадись со спины. Одно касание, и остальные ничего не услышат.'],
-  ['counter','Перехват','Если тебя схватили, можно вырваться. Нажми на круг до конца отсчёта.'],
-  ['toss','Переброс','Коснись круга пораньше, чтобы вернуть часть сил.'],
-  ['sweep','Подсечка','Последняя попытка. После этого можно вернуться к своей смене.']
+  ['pair','Двое в переулке','Коснись первого круга. От второго проведи по стрелке. Заверши связку касанием.'],
+  ['heavy','Громила','Коснись круга, зажми следующий до заполнения и проведи по стрелке от последнего.'],
+  ['turn','Тихий захват','Подкрадись со спины. Два тихих движения помогут не поднять тревогу.'],
+  ['counter','Перехват','Если толкнуть в момент замаха зомби, откроется добивание. Касание и взмах.'],
+  ['toss','Переброс','Коснись круга и проведи по стрелке. Ранний ответ вернёт немного сил.'],
+  ['sweep','Подсечка','Последняя связка, затем можно вернуться к своей смене.']
 ];
 function log(kind,name,info={}){
   const line={t:+r.real.toFixed(3),kind,name,info};G.log.push(line);
@@ -35,7 +38,8 @@ function read(key=slot){
   }catch{blocked=true;return null;}
 }
 function stop(){
-  keys.clear();G.joy=null;G.aim=null;ui?.stick(null);
+  if(r.fight?.holdAt!=null)C.act(r,{type:'release'});
+  keys.clear();G.joy=null;G.attack=null;G.gesture=null;G.aim=null;ui?.stick(null);
 }
 function dirty(){G.revision++;ui?.refresh();}
 function enter(id,replace=false){
@@ -53,7 +57,7 @@ function resume(){
 }
 function reset(state,preview=false){
   stop();r=state;G.preview=preview;G.practice=false;G.bot=null;G.arm=false;G.panel='';G.back=[];G.invincible=false;G.outro=0;
-  G.lesson=null;
+  G.lesson=null;G.spar=null;
   seen=r.event;saveAt=r.real+1;last=performance.now();carry=0;
   Sound.control(r.settings,!document.hidden);scene?.quality(r.settings.low?'low':'full');dirty();
 }
@@ -67,7 +71,7 @@ function events(){
     }
     if(e.type==='won')G.outro=.001;
     if(e.type==='leave')G.outro=0;
-    if(['impact','beat','cue','taken','power','build','door','follow','called','arrive','heal','throw','drop','use','sleep'].includes(e.type))must=true;
+    if(['impact','connect','shot','equip','mended','breakArm','beat','cue','taken','power','build','door','follow','called','arrive','heal','throw','drop','use','sleep'].includes(e.type))must=true;
     log(e.type==='noise'?'noise':'world',e.type,e);
     if(!G.bot||G.speed<=1)Sound.ev(e,r);
     ui?.react(e,r);
@@ -83,8 +87,10 @@ function act(c){
   const ok=C.act(r,c);events();
   if(phase!==r.phase){G.back=[];G.panel='';G.arm=false;stop();if(phase==='won')G.outro=0;}
   if(ok){dirty();if(!G.bot)save();}
-  else if(r.event===before&&c.type!=='tap'){
-    const reason={door:'Освободи дверной проём',vault:'Нужны силы, чтобы перелезть',push:'Подпусти ближе и переведи дух',
+  else if(r.event===before&&!['tap','swipe','hold','release'].includes(c.type)){
+    if(r.hero.swing&&c.type==='strike')return ok;
+    const reason={switchArm:'Сначала заверши действие',strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Нужна передышка':'Подпусти ближе',
+      mend:'Нужна деталь',door:'Освободи дверной проём',vault:'Нужны силы, чтобы перелезть',push:'Подпусти ближе и переведи дух',
       pack:'Рюкзак полон',use:'Сейчас это не нужно',build:'Собери нужные материалы',take:'Нет места. Освободи рюкзак',
       throw:'Выбери свободное место в пределах 15 м',make:'Нужно 2 лоскута ткани'};
     ui.show(reason[c.type]||'Подойди ближе','bad',1.71);
@@ -101,7 +107,7 @@ function point(x,y){
   const pin={x:clamp(x,.9,CFG.W-.9),y:clamp(y,.9,CFG.H-.9)};
   const house=C.room(pin);
   let nearest=null,d=3.1;
-  for(const a of [CFG.gate,CFG.stop,...r.loot.filter(l=>l.dropped&&C.count(l.goods)),...Object.values(r.survivors).filter(n=>n.state==='wait')]){
+  for(const a of [CFG.gate,CFG.stop,...r.loot.filter(l=>l.dropped&&C.contents(l)),...Object.values(r.survivors).filter(n=>n.state==='wait')]){
     const len=dist(a,pin);if(len<d){nearest=a;d=len;}
   }
   if(nearest)r.pin={x:nearest.x,y:nearest.y,name:nearest.name,id:nearest.id};
@@ -111,10 +117,26 @@ function point(x,y){
 }
 function choose(id,key,el,x,y){
   const k=key||'',h=r.hero;
-  if(id!=='main'&&id!=='alt'&&id!=='gait')Sound.ev({type:'ui'},r);
+  if(!['main','alt','gait','strike'].includes(id))Sound.ev({type:'ui'},r);
   log('input',id,{key:k});
   switch(id){
-    case 'health':case 'bag':case 'diary':case 'settings':case 'build':case 'map':case 'storehouse':case 'learn':case 'new':case 'dev':
+    case 'quickUse':act({type:'use',id:k});break;
+    case 'hand':{
+      if(r.arms[1]&&!r.hero.swing&&!r.task){G.arm=false;act({type:'switchArm'});}
+      else if(!r.arms[1])enter('arms');
+      else ui.show('Дождись конца движения');
+      break;
+    }
+    case 'fightAgain':{
+      const weapon=G.spar?.id||'bat';
+      goto('streetfight');sparKit(weapon);break;
+    }
+    case 'sparKit':sparKit(k);break;
+    case 'meetMarta':goto('medic');break;
+    case 'escort':
+      if(G.panel==='medic'){resume();act({type:'talk',id:'marta'});}
+      break;
+    case 'arms':case 'health':case 'bag':case 'diary':case 'settings':case 'build':case 'map':case 'storehouse':case 'learn':case 'new':case 'dev':
       if(id==='new')G.newHard=false;
       enter(id==='health'?'bag':id);break;
     case 'back':back();break;
@@ -122,7 +144,7 @@ function choose(id,key,el,x,y){
     case 'pause':enter('pause');break;
     case 'gait':act({type:'gait',mode:k});G.arm=false;break;
     case 'main':case 'alt':{
-      const a=C.actions(r)[id==='main'?0:1];
+      const a=Interface.actions(r,G)[id==='main'?0:1];
       if(a)act({type:a.type,id:a.id});break;
     }
     case 'arm':
@@ -162,6 +184,7 @@ function choose(id,key,el,x,y){
     case 'bot':bot(G.bot?'':k||'careful');resume();break;
     case 'peek':goto(k);break;
     case 'homePreview':goto('home');break;
+    case 'strike':case 'shelve':case 'mend':case 'takeArm':case 'switchArm':
     case 'trick':case 'finish':case 'push':case 'use':case 'drop':case 'take':case 'make':case 'store':case 'pack':case 'leave':case 'retry':case 'heal':case 'stay':case 'sleep':
     case 'craft':case 'close':case 'cancel':act({type:id==='craft'?'build':id,id:k||undefined});break;
     default:log('invalid',id);
@@ -171,11 +194,33 @@ function choose(id,key,el,x,y){
 function input(){
   const vx=+keys.has('KeyD')+keys.has('ArrowRight')-keys.has('KeyA')-keys.has('ArrowLeft');
   const vy=+keys.has('KeyW')+keys.has('ArrowUp')-keys.has('KeyS')-keys.has('ArrowDown');
-  if(vx||vy)return {x:vx,y:vy};
-  const j=G.joy;return j?{x:j.dx/39,y:-j.dy/39}:{};
+  const attack=G.attack!=null||keys.has('KeyX');
+  if(vx||vy)return {x:vx,y:vy,attack};
+  const j=G.joy;return j?{x:j.dx/39,y:-j.dy/39,attack}:{attack};
 }
 const local=e=>{const b=frame.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top,w:b.width,h:b.height};};
+function capture(e){try{frame.setPointerCapture(e.pointerId);}catch{}}
+function gesture(e){
+  const u=G.gesture;if(!u||u.id!==e.pointerId)return false;
+  const c=C.cue(r);
+  if(!c||u.i!==c.i){G.gesture=null;return true;}
+  const p=local(e),end=e.type!=='pointermove',cancel=end&&e.type!=='pointerup';
+  if(u.type==='hold'){
+    if(end||Math.hypot(p.x-c.x*p.w,p.y-c.y*p.h)>clamp(.17*p.w,57,79)){
+      G.gesture=null;C.act(r,{type:'release'});draw();
+    }
+  }else if(!cancel){
+    const x=p.x/p.w,y=p.y/p.h,dx=(x-u.x)*p.w,dy=(y-u.y)*p.h;
+    const vx=(c.toX-c.x)*p.w,vy=(c.toY-c.y)*p.h;
+    if(end||(dx*vx+dy*vy)>=CFG.cue.swipe*Math.hypot(vx,vy)){
+      G.gesture=null;act({...u,toX:x,toY:y});draw();
+    }
+  }
+  if(end)G.gesture=null;
+  return true;
+}
 function advanceJoy(e){
+  if(gesture(e))return;
   if(G.aim?.id===e.pointerId){
     const p=local(e);G.aim.target=scene.ground(p.x,p.y);return;
   }
@@ -188,11 +233,26 @@ function advanceJoy(e){
 function down(e){
   if(!G.ready||e.button>0)return;
   Sound.wake();
-  if(e.target.closest('button,a')||G.panel||!['play','fight'].includes(r.phase))return;
+  const button=e.target.closest('button[data-do]');
+  pressed=button?{button,action:button.dataset.do,key:button.dataset.id}:null;
+  if(G.panel||!['play','fight'].includes(r.phase))return;
+  const el=e.target.closest('button,a'),strike=el?.dataset.do==='strike';
+  if(el&&!strike)return;
   if(e.cancelable)e.preventDefault();
   const p=local(e);
   if(r.phase==='fight'){
-    act({type:'tap',x:p.x/p.w,y:p.y/p.h,width:p.w,height:p.h});draw();return;
+    const c=C.cue(r);if(!c||G.gesture)return;
+    const u={id:e.pointerId,i:c.i,type:c.gesture,x:p.x/p.w,y:p.y/p.h,width:p.w,height:p.h};
+    if(u.type==='tap')act(u);
+    else if(u.type==='swipe'||act(u)){G.gesture=u;capture(e);}
+    draw();return;
+  }
+  if(strike){
+    if(G.attack!=null)return;
+    G.bot=null;G.attack=e.pointerId;G.arm=false;
+    if(!G.joy)G.joy={id:e.pointerId,ox:p.x,oy:p.y,dx:0,dy:0,combat:true};
+    capture(e);log('input','strike');
+    act({type:'strike'});draw();return;
   }
   if(G.arm){
     if(G.aim)return;
@@ -207,6 +267,8 @@ function down(e){
   ui.stick(G.joy);
 }
 function release(e){
+  if(gesture(e))return;
+  if(e.pointerId===G.attack)G.attack=null;
   if(G.aim?.id===e.pointerId){
     const target=G.aim.target;G.aim=null;
     if(e.type==='pointerup'&&G.arm&&target){
@@ -226,7 +288,7 @@ function key(e){
   if(e.target.closest('button,a')&&code==='Enter')return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault();
   if(code==='Escape'||code==='KeyP'){
-    if(G.panel==='training')rejoin();
+    if(['training','spar','sparResult','medic'].includes(G.panel))rejoin();
     else if(G.panel)back();
     else if(r.phase==='loot')act({type:'close'});
     else if(G.arm)G.arm=false;
@@ -234,13 +296,18 @@ function key(e){
     draw();return;
   }
   if(G.panel)return;
-  if(r.phase==='fight'&&(code==='Space'||code==='Enter')){
-    const c=C.cue(r);if(c)act({type:'tap',x:c.x,y:c.y});draw();return;
+  if(r.phase==='fight'){
+    const c=C.cue(r);if(!c)return;
+    if(c.gesture==='swipe'){
+      if(code===(c.toX>c.x?'ArrowRight':'ArrowLeft'))act({type:'swipe',x:c.x,y:c.y,toX:c.toX,toY:c.toY});
+    }else if(code==='Space'||code==='Enter')act({type:c.gesture,x:c.x,y:c.y});
+    draw();return;
   }
   if(r.phase!=='play')return;
+  if(code==='KeyX'){keys.add(code);choose('strike');return;}
   if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(code)){keys.add(code);return;}
   if(['Digit1','Digit2','Digit3'].includes(code))choose('gait',['sneak','walk','run'][+code.at(-1)-1]);
-  const a={Space:'main',KeyE:'main',KeyQ:'alt',KeyF:'push',KeyB:'bag',KeyM:'map',KeyR:'arm',KeyJ:'diary',Backquote:'dev'}[code];
+  const a={Space:'main',KeyT:'hand',KeyE:'main',KeyQ:'alt',KeyF:'push',KeyB:'bag',KeyM:'map',KeyR:'arm',KeyJ:'diary',Backquote:'dev'}[code];
   if(a)choose(a);
 }
 function attach(){
@@ -249,10 +316,15 @@ function attach(){
   for(const event of ['pointerup','pointercancel','lostpointercapture'])frame.addEventListener(event,release);
   frame.addEventListener('click',e=>{
     const a=e.target.closest('button[data-do]');if(!a||!G.ready||a.disabled)return;
+    if(e.detail>0&&(a.dataset.do==='strike'||a!==pressed?.button||a.dataset.do!==pressed.action||a.dataset.id!==pressed.key))return;
+    pressed=null;
     e.preventDefault();choose(a.dataset.do,a.dataset.id,a,e.clientX,e.clientY);
   });
   frame.addEventListener('contextmenu',e=>e.preventDefault());
-  window.addEventListener('keydown',key);window.addEventListener('keyup',e=>keys.delete(e.code));
+  window.addEventListener('keydown',key);window.addEventListener('keyup',e=>{
+    keys.delete(e.code);
+    if(['Space','Enter'].includes(e.code)&&r.fight?.holdAt!=null)C.act(r,{type:'release'});
+  });
   window.addEventListener('blur',stop);
   document.addEventListener('visibilitychange',()=>{
     stop();last=performance.now();carry=0;
@@ -271,6 +343,12 @@ function step(player){
   const p=player||(G.bot?C.botInput(r,G.bot):input());
   if(G.invincible){r.hero.immune=r.t+1;r.hero.hp=100;r.hero.energy=100;}
   C.tick(r,p);events();
+  if(G.spar){
+    if(r.stats.kills>=G.spar.count&&G.spar.wonAt===null)G.spar.wonAt=r.real;
+    if(r.phase==='dead'||(r.phase==='play'&&G.spar.wonAt!==null&&r.real-G.spar.wonAt>.93)){
+      enter('sparResult',true);
+    }
+  }
   if(G.invincible&&r.phase==='play')r.hero.hp=100;
   if(r.real>saveAt&&(!G.preview||G.practice))save();
 }
@@ -293,7 +371,10 @@ function frameLoop(now){
   const elapsed=Math.max(0,(now-last)/1000);last=now;
   if(!document.hidden){
     const active=!G.panel&&(r.phase==='fight'||r.phase==='play'||G.bot&&['loot','home'].includes(r.phase));
-    if(G.outro>0&&G.outro<Stage.endTime&&!G.panel){
+    if(G.panel==='medic'){
+      // Знакомство можно рассмотреть сколько угодно. Двигается только портрет.
+      if(!r.settings.calm&&now-latest>=30)draw(Math.min(.1,(now-latest)/1000));
+    }else if(G.outro>0&&G.outro<Stage.endTime&&!G.panel){
       G.outro+=Math.min(.2,elapsed);draw(elapsed);
     }else if(active&&G.speed>0){
       const seconds=Math.min(elapsed,.5);tick(seconds*G.speed*(G.arm?CFG.aimSpeed:1));
@@ -339,7 +420,9 @@ function grant(){
   r.survivors.marta.state='safe';r.survivors.teacher.state='safe';r.flags.teacher=true;
   for(const k of Object.keys(C.builds))r.up[k]=true;
   for(const k of Object.keys(C.item))if(!C.item[k].key)r.stored[k]=20;
-  r.bag={band:2,water:2,jar:4,ration:2};dirty();
+  r.bag={band:2,water:2,jar:4,ration:2};r.ammo=10;
+  r.arms=[C.newArm(r,'bat'),C.newArm(r,'pan')];
+  r.rack=['axe','flare'].map(id=>C.newArm(r,id));dirty();
 }
 function lesson(i,wait=false){
   const [name,title,body]=lessons[i],settings={...r.settings};
@@ -351,10 +434,21 @@ function lesson(i,wait=false){
   if(wait)enter('training',true);
   last=performance.now();dirty();draw();return state();
 }
+function sparKit(id){
+  if(G.panel!=='spar'||!G.spar||!['bat','axe','pan','flare'].includes(id))return;
+  G.spar.id=id;
+  r.arms=[C.newArm(r,id),C.newArm(r,id==='pan'?'bat':'pan')];
+  dirty();
+}
 function goto(name,seed=CFG.seed){
   if(name==='duel')return lesson(0,true);
+  const settings={...r.settings};
   protect();
   reset(C.create(seed),true);G.debug=true;
+  if(name==='streetfight'||name==='medic'){
+    Object.assign(r.settings,settings);
+    Sound.control(r.settings,!document.hidden);scene?.quality(r.settings.low?'low':'full');
+  }
   const h=r.hero;
   const locate=(x,y)=>{h.x=x;h.y=y;h.still=.1;r.stats.meters=10;};
   const inside=()=>{locate(42.4,26.4);r.doors.shop.open=true;r.visited.shop=true;};
@@ -363,15 +457,42 @@ function goto(name,seed=CFG.seed){
     r.belt.battery=1;packed();locate(42,7.44);C.act(r,{type:'home'});Object.assign(r.stored,{parts:4,plank:3,rag:4,water:1,ration:2});
   };
   if(['double','pair','counter','heavy','finish','turn','toss','sweep','cross'].includes(name)){
-    const z=r.zombies[0];z.x=42;z.y=10.82;
-    if(name==='heavy')z.kind='loader';
-    if(['double','pair','cross'].includes(name))C.spawn(r,'walker',43.53,9.3,3.01);
-    C.startFight(r,name==='counter',z);
-    if(['sweep','toss','turn','cross'].includes(name)){
-      const s=C.current(r);s.clip=name;s.touch=C.touchFor(name,s.side);
+    r.zombies=[];
+    const quiet=['turn','finish'].includes(name);
+    const z=C.spawn(r,name==='heavy'?'loader':'walker',42,10.82,quiet?Math.PI/2:-Math.PI/2);
+    z.openUntil=r.t+2;
+    if(['double','pair'].includes(name))C.spawn(r,'walker',43.53,9.3,3.01);
+    if(C.startFight(r,name==='counter',z)&&['sweep','toss','cross'].includes(name)){
+      const s=r.fight.shots.at(-1);s.clip=name;s.touch=C.touchFor(name,s.side);
     }
   }
+  if(['streetfight','pan','axe','bat','flare','bare'].includes(name)){
+    const demo=name==='streetfight';
+    const id=demo?'bat':name;
+    r.zombies=[];locate(42,13.4);h.gait='walk';h.a=Math.PI/2;
+    r.ammo=5;
+    r.arms=[C.newArm(r,id),C.newArm(r,id==='pan'?'bat':'pan')];
+    const spread=id==='flare'?4.3:0;
+    for(const [x,y] of [[-.45,1.34],[.54,1.43],[-1.54,2.77],[1.62,3.07],[-.42,3.76],[.45,5.08]]){
+      const z=C.spawn(r,'walker',h.x+x,h.y+y+spread,-Math.PI/2);
+      C.wake(r,z,h);
+    }
+    if(demo){
+      G.spar={count:r.zombies.length,wonAt:null,id};enter('spar',true);
+    }
+  }
+  if(name==='hungry'){packed();h.food=13;h.water=21;}
+  if(name==='arms'){
+    home();r.arms[0].left=12;r.arms[1]=C.newArm(r,'pan');
+    r.rack=['axe','flare'].map(id=>C.newArm(r,id));r.ammo=5;enter('arms');
+  }
   if(name==='room')inside();
+  if(['district','bridge','quay','boardwalk','towpath'].includes(name)){
+    const o=C.map.bridges[name==='towpath'?3:name==='quay'?2:name==='boardwalk'?0:1];
+    locate(o.x,o.y-2.85);r.flags.radio=true;r.belt.kit=1;r.clock=name==='quay'?21.72:17.2;
+    r.weather=name==='quay'?'night':'dusk';
+    if(name==='district')enter('map');
+  }
   if(name==='loot'){inside();C.act(r,{type:'search',id:'battery'});for(let i=0;i<150;i++)C.tick(r);}
   if(name==='home'||name==='build'||name==='storehouse'){home();if(name!=='home')enter(name);}
   if(name==='bag'){packed();enter('bag');}
@@ -390,7 +511,10 @@ function goto(name,seed=CFG.seed){
     packed();locate(42,13);C.lose(r,'walker');
   }
   if(name==='unlock')grant();
-  if(name==='marta'){locate(15.8,50.7);r.flags.radio=true;r.belt.kit=1;r.doors.clinic.open=true;}
+  if(name==='marta'||name==='medic'){
+    locate(C.fixtures.clinic.x+.99,C.fixtures.clinic.y-1.45);r.flags.radio=true;r.belt.kit=1;r.doors.clinic.open=true;
+    if(name==='medic'){G.meetAt=performance.now();enter('medic',true);}
+  }
   seen=r.event;dirty();draw();return state();
 }
 function state(){
@@ -399,9 +523,11 @@ function state(){
     unlockAll:!!r.unlockAll,approach:r.approach,pin:r.pin&&{...r.pin},lure:G.aim?C.lureTargets(r,G.aim.target):[],
     x:h.x,y:h.y,hp:h.hp,energy:h.energy,water:h.water,food:h.food,gait:h.gait,noise:h.noise,hidden:h.hidden,
     t:r.t,real:r.real,clock:r.clock,day:C.day(r),weather:r.weather,kills:r.stats.kills,stats:{...r.stats},
+    district:C.district(h),weapon:C.weapon(r).id,arms:r.arms.map(a=>a&&{...a}),rack:r.rack.map(a=>({...a})),ammo:r.ammo,
+    swing:h.swing?{...h.swing}:null,finisher:C.opportunity(r).why,shots:r.fight?.shots.map(q=>q.gesture),
     cue:C.cue(r),fight:r.fight?.stage,clip:C.current(r)?.clip,goal:C.goal(r).title,target:C.goal(r).target,
-    action:C.actions(r)[0]?.type,bag:{...r.bag},belt:{...r.belt},up:{...r.up},flags:{...r.flags},trick:r.trick,
-    train:Stage.rail(r,G.outro).state,speed:G.speed,bot:G.bot?.policy||null,arm:G.arm,aim:C.aim(r,G.aim?.target),hear:C.hear(r),lesson:G.lesson?.i,
+    action:Interface.actions(r,G)[0]?.type,bag:{...r.bag},belt:{...r.belt},up:{...r.up},flags:{...r.flags},trick:r.trick,
+    train:Stage.rail(r,G.outro).state,speed:G.speed,bot:G.bot?.policy||null,arm:G.arm,aim:C.aim(r,G.aim?.target),hear:C.hear(r),lesson:G.lesson?.i,spar:G.spar&&{...G.spar},
     audio:Sound.debug(),saved:!blocked&&!G.preview,...scene?.metrics()};
 }
 window.DO_VOROT={
@@ -437,7 +563,7 @@ async function boot(){
   if(G.recovery)ui.show('Сохранение повреждено. Копия сохранена отдельно','bad',5);
   else if(blocked)ui.show('Запись недоступна на этом устройстве','bad',5);
   if(!was&&!G.preview)save();
-  log('screen','ready',{version:5,seed:r.seed,preview:G.preview});last=performance.now();requestAnimationFrame(frameLoop);
+  log('screen','ready',{version:CFG.V,seed:r.seed,preview:G.preview});last=performance.now();requestAnimationFrame(frameLoop);
   window.addEventListener('hashchange',()=>{if(location.hash)goto(location.hash.slice(1));else location.reload();});
 }
 boot().catch(err=>{

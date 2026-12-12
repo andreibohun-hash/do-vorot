@@ -19,6 +19,25 @@ function tin(c,t){
     oval(48,19,20,4,steel)+oval(46,19,8,2.4,paper)+ln('M24 32Q50 40 72 32M24 68Q49 76 72 68',linen,3),-10);
 }
 const shelf={
+  marta:
+    p('M14 91Q15 69 36 66H61Q81 69 82 91Z',teal,3)+p('M33 67L48 86L62 67L56 61H39Z',milk,2)+
+    oval(68,18,16,15,brown,3)+oval(47,44,32,31,brown,3)+oval(47,49,26,26,'#ffb47d',2)+
+    p('M17 49Q13 17 45 12T77 46L60 30Q46 41 22 42L19 52Z',ochre,2)+
+    p('M16 33Q45 21 78 30L77 17Q45 7 19 21Z',milk,2)+box(41,11,19,19,5,green,2)+
+    ln('M50 15v11m-5-5h10',milk,4)+
+    oval(35,51,3.8,5.3,ink)+oval(56,51,3.8,5.3,ink)+oval(34,49,1.5,1.7,paper)+oval(55,49,1.5,1.7,paper)+
+    ln('M30 43q5-4 11-2m10 0q5-3 10 2',brown,2.3)+ln('M40 62q6 5 12-1',hot,2.4)+
+    oval(27,58,4,2,pink)+oval(66,58,4,2,pink)+ln('M33 78l6 10m20 0l6-10',paper,3),
+  bat:g(ln('M46 83V30',ink,15)+p('M44 76L36 18Q36 4 48 4T60 18L51 76Z',ochre,4)+
+    ln('M43 40L42 15',gold,5)+ln('M39 32h17',hot,6)+ln('M47 61v18',brown,10)+ln('M41 83h12M43 58h9',milk,4),33),
+  pan:g(ln('M49 41v40',ink,17)+ln('M49 64v18',brown,10)+ln('M46 65h6',red,5)+
+    oval(49,33,30,30,grey,4)+oval(49,31,26,26,steel,4)+ln('M32 36Q27 18 48 13',pale,5),38),
+  axe:g(ln('M42 16v68',ink,17)+ln('M42 18v65',ochre,10)+ln('M42 65v17',brown,12)+ln('M39 61h6',paper,5)+
+    p('M21 13h30L77 7q8 17-2 37Q64 33 49 34H21Z',red,4)+p('M65 11L77 7q8 17-2 37L64 36Q71 23 65 11Z',pale,3)+box(33,14,18,20,3,steel,2),27),
+  flare:g(p('M16 24h62v28H49L39 81H17l9-33H16Z',red,4)+box(60,22,17,34,2,grey,3)+box(71,20,9,38,2,steel,3)+
+    box(16,28,12,16,2,gold,2)+box(16,27,34,6,2,pink)+p('M25 51h20l-7 27H19Z',brown,3)+ln('M27 58h12m-14 8h12',ochre,3),-21),
+  ammo:g(box(20,21,24,57,4,red,4)+box(51,21,24,57,4,red,4)+box(20,21,24,14,3,yellow,4)+box(51,21,24,14,3,yellow,4)+
+    ln('M26 40v21m31-21v21',pink,4)+box(18,68,28,11,3,grey,4)+box(49,68,28,11,3,grey,4),15),
   battery:g(
     box(14,29,69,49,7,steel,4)+box(15,35,54,39,4,teal)+box(15,59,54,17,3,green)+
     p('M70 34l11-6v42l-12 6z',steel)+box(21,19,12,12,3,red,3)+box(61,14,12,15,3,pale,3)+

@@ -3,18 +3,24 @@
 const Shift = (() => {
 'use strict';
 const CFG = {
-  V:5, DT:1/60, W:84, H:96, RAD:.34, SAFE:5.7, USE:2.05,
+  V:6, DT:1/60, W:84, H:96, RAD:.34, SAFE:5.7, USE:2.05,
   sneak:2.25, walk:3.85, run:6.25, acceleration:14, tired:7, maxStamina:100,
   pace:{sneak:.76,walk:1.04,run:1.46}, sound:{sneak:1.05,walk:4.7,run:10.8},
   glass:13, mat:.48, door:.55, vault:1.04, push:18, pushCD:1.5, throwRange:15,
   takeTime:2.4, rushTime:.7, jarEcho:1.35, searchTime:5.5, followTime:4.8, forget:11,
   grab:2.28, crowd:4.15, struggle:1.12, chain:3.36, breath:14, combo:22, miss:11, grace:1.4,
-  cue:{intro:.47,first:3.5,window:2.15,next:1.9,relax:1.65,blink:.18,hit:.31,finish:1.03,miss:.72,link:.55},
-  startHour:17.2, hour:78, hungry:525, thirsty:380, bleed:18, recover:12, tramTime:28,
+  cue:{intro:.47,first:3.5,window:2.15,next:2.1,hold:.36,swipe:42,linkSame:.235,quick:.665,relax:1.65,blink:.18,hit:.31,finish:1.09,miss:.72,link:.55},
+  startHour:17.2, hour:78, hungry:700, thirsty:520, bleed:18,
+  needs:{grace:14,period:14,hp:2},oneLife:{hungry:525,thirsty:380,grace:0,period:8,hp:5}, recover:12, tramTime:28,
   maxCarry:8, gate:{x:42,y:6.6,id:'home',name:'Убежище'}, stop:{x:42,y:86.6,id:'tram',name:'Конечная'},
   map:{x:6,y:7}, barricade:4, flashT:3, seed:7471,
   listenAfter:.86, ear:8.4, expertEar:11, quickVault:.55, freeShove:3.2, jarMin:1.6, jarRadius:13.6,
-  focusRange:2.35, focusSeconds:3.3, aimSpeed:.32
+  focusRange:2.35, focusSeconds:3.3, aimSpeed:.32,
+  // Игровые секунды, метры района, очки сил. Обычная драка не останавливает мир.
+  melee:{ready:4.85,queue:.20,windStep:.43,followStep:.70,loose:.23,stepIn:.20,
+    stagger:1.55,parry:.32,finishRest:18,stepOut:.75,dashCost:11,shock:.052,
+    maxAmmo:24,parts:1,repair:.46,carry:2,radial:2.86,flareStun:1.74,
+    hp:{walker:4,runner:3,screamer:5,loader:10}}
 };
 const TAU=Math.PI*2;
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
@@ -37,39 +43,29 @@ const family={
   screamer:{name:'Крикун',v:1.86,vision:12,ear:1.25,damage:11,turn:2.8},
   loader:{name:'Громила',v:1.8,vision:8,ear:.94,damage:24,turn:2.1}
 };
-// Центры дверей совпадают с узлами навигационной сетки. Второй вход в каждый дом — окно.
-const rooms=[
-  ['shop','Продукты',35,20,14,11,0x337265,-1],
-  ['cafe','Закусочная',7,19,16,11,0xb45336,1],
-  ['garage','Автосервис',61,19,14,12,0x436681,-1],
-  ['clinic','Аптека',7,43,16,12,0x267d75,1],
-  ['post','Почта',35,43,14,12,0x426893,-1],
-  ['laundry','Прачечная',60,43,16,12,0x986252,-1],
-  ['school','Школа',6,68,18,13,0x94613c,1],
-  ['flat','Квартира 7',35,68,14,12,0x97633d,1],
-  ['power','Подстанция',61,68,14,12,0xa98132,-1]
-].map(([id,name,x,y,w,h,tint,side])=>({id,name,x,y,w,h,tint,side,cx:x+w/2,cy:y+h/2,
-  door:{id,x:x+w/2,y},win:{id,x:side===1?x+w:x,y:y+h/2}}));
-const roomBy=Object.fromEntries(rooms.map(h=>[h.id,h]));
-const inside=(a,w)=>a.x>w.x&&a.x<w.x+w.w&&a.y>w.y&&a.y<w.y+w.h;
+const {rooms,roomBy,inside,toMap,local,portal,at,roads,paths,bridges,bank,canal,channel,district}=District;
 const room=a=>rooms.find(w=>inside(a,w));
 const barriers=[], slots=[], props=[];
-function block(x,y,w,h,kind,owner='',low=false){
-  const b={x:x-w/2,y:y-h/2,w,h,kind,owner,low,x0:x,y0:y};barriers.push(b);return b;
+// lx,ly для сборки в координатах этажа. x0,y0 и угол нужны столкновениям в мире.
+function block(lx,ly,w,h,kind,owner='',low=false,rot=0){
+  const a=roomBy[owner],p=a?toMap(a,lx,ly):{x:lx,y:ly};
+  const angle=(a?.theta||0)+rot,c=Math.cos(angle),s=Math.sin(angle),x0=p.x,y0=p.y;
+  const b={x:x0-w/2,y:y0-h/2,w,h,kind,owner,low,x0,y0,lx,ly,rot,angle,c,s};
+  barriers.push(b);return b;
 }
 function prop(x,y,w,h,kind,owner='',low=false,rot=0){
-  const b=block(x,y,w,h,kind,owner,low);b.rot=rot;props.push(b);return b;
+  const b=block(x,y,w,h,kind,owner,low,rot);props.push(b);return b;
 }
 for(const a of rooms){
-  const {id,x,y,w,h,cx,cy,win,side}=a, gap=2.54;
+  const {id,x,y,w,h,cx,cy,wx,side}=a, gap=2.54;
   const half=(w-gap)*.5,vertical=(h-gap)*.5;
   for(const s of [-1,1]){
     block(cx+s*(half+gap)*.5,y,half,.28,'wall',id);
-    block(win.x,cy+s*(vertical+gap)*.5,.28,vertical,'wall',id);
+    block(wx,cy+s*(vertical+gap)*.5,.28,vertical,'wall',id);
   }
   block(cx,y+h,w+.26,.28,'wall',id);
   block(cx-w*.5*side,cy,.28,h,'wall',id);
-  block(win.x,win.y,.26,gap,'window',id,true);
+  block(wx,cy,.26,gap,'window',id,true);
   slots.push(block(cx,y,gap,.26,'door',id));
   // Мебель оставляет проход от каждого окна к обеим сторонам комнаты.
   prop(cx-side*3,cy+.25,2.1,1.08,id==='flat'||id==='clinic'?'bed':'shelf',id,true);
@@ -80,31 +76,55 @@ for(const a of rooms){
 // Насыпь на севере, гараж убежища на юге. Ограждения образуют переулки, но не закрывают квартал.
 for(const v of [[42,3,11.8,.4],[36.2,4.6,.38,3.2],[47.8,4.6,.38,3.2],[37.7,6.2,3.45,.42],[46.3,6.2,3.45,.42]])prop(...v,'baseWall');
 prop(42,91,3.15,6.9,'tram');
-for(const v of [[22,9,16,.33],[63,9,15,.33],[10,12,.35,6],[72,12,.35,6],[32.5,26,.28,8],
- [51.5,27,.28,7],[8.5,32,12,.34],[68.5,33.3,9,.34],[26.5,45,.28,7],[56.5,49,.28,10],
- [37,57,9,.33],[70,57,12,.33],[14,63,12,.36],[26,77,.36,9],[58,72,.36,8],
- [10,83,14,.32],[72,82,12,.32],[32,86,8,.35],[52,86,8,.35]])prop(...v,'fence');
+// Кромка воды блокирует движение, оставляя видимость. Ширина проёмов совпадает с настилом.
+for(const b of bridges)for(const side of [-1,1]){
+  block(b.x+side*(b.w*.5-.073),b.y,.24,b.length,'rail','',true);
+}
+const banks=[0,...bridges.flatMap(b=>[b.x-b.w*.5,b.x+b.w*.5]),CFG.W];
+for(let i=0;i<banks.length-1;i+=2){
+  const from=banks[i],to=banks[i+1],n=Math.ceil((to-from)/.75);
+  for(let j=0;j<n;j++){
+    const step=(to-from)/n,x=from+(j+.5)*step;
+    block(x,bank(x),step+.008,channel,'water','',true);
+  }
+}
+for(const [x,y,w,deg] of [
+ [18.5,5.15,15,8],[66,2.4,11,-7],[3.3,17.1,7,84],[77.55,9.3,8.4,12],
+ [32.5,26,8,90],[51.5,27,6.6,81],[11.3,29.67,10,9],[73.65,28.13,8,-17],
+ [21.4,54.98,3.54,11],[34.4,40.5,4.2,12],[56.63,41.28,7.44,78],
+ [62.22,54.1,6.2,-45],[12.5,66.17,6.1,13],[29.21,78.24,6.54,16],[57.28,74.55,8,-76],
+ [10,85.5,10,8],[71.63,84.8,12,-10],[34,88.62,6.87,18],[52.3,87.6,7,-4]
+])prop(x,y,w,.33,'fence','',false,deg*Math.PI/180);
 const cars=[
- [36.8,14.4,0],[50,17.1,.09],[23,14.7,-.06],[62.5,14.65,-.08],[29,24,1.57],
- [27,35.9,.05,'ambulance'],[43,36.5,-.05],[54.1,31.7,1.57],[71.7,38.6,.03],
- [29.2,53.8,1.57],[46,61.1,.12],[19,58.4,.05],[56,64,1.57],
- [63.5,59.7,-.05],[3.3,65,1.57],[31,74,1.57],[55,79.7,1.57],[14.5,87,-.08],[63.7,86.6,.13]];
-for(const [x,y,a,type] of cars) prop(x,y,a===1.57?2.16:type?5.3:4.52,a===1.57?4.7:2.18,type||'car','',false,a);
+ [36.8,14.4,.061],[50,17.1,-.132],[23,11.67,.24],[65.1,7.5,-.17],[27.06,24.3,1.61],
+ [27,35.9,.05,'ambulance'],[44,34.9,-.205],[56.1,25.9,1.21],[71.8,33.6,.19],
+ [29.3,50.1,1.76],[45.9,52.4,-.062],[16.4,63.96,.21],[51.96,65.94,1.35],
+ [63.45,39.7,-.55],[4.12,45.21,1.56],[25.2,73.02,1.54],[51.54,79.7,1.46],[16.4,88.82,-.21],[63.7,87.07,.15]];
+for(const [x,y,a,type] of cars)prop(x,y,type?5.3:4.52,2.18,type||'car','',false,a);
 for(const [x,y,w,h,type] of [
  [31,13,1.5,2.8],[48.5,10,1.1,2],[36,19,1.15,.85],[46.5,19,1.5,.75,'benchPark'],[33,34,2,1.4],
- [19,34.4,1.3,2],[4,23.5,1.5,2],[25,28.6,1.3,2],[59.4,27.5,1.65,1.85],
- [38.5,41,2.6,.85,'benchPark'],[22,41,1.1,1.45],[6,39.7,2.9,1.4],[32.3,47,1.4,2],
- [50.8,48,1.55,2],[74,41,1.8,1.3],[32.5,61,1.2,2.15],[50,62,2,1.4],
- [50.3,77,1.5,1.8],[9,66,2,.8,'benchPark'],[66,66,1.3,1.4],[55,86,.95,1.6],[38.6,85,1.75,1.2]
+ [19,34.4,1.3,2],[2.5,22.4,1.5,2],[24.5,28.6,1.3,2],[59.4,27.5,1.65,1.85],
+ [38.5,41,2.6,.85,'benchPark'],[22,36.98,1.1,1.45],[6,39.7,2.9,1.4],[32.3,47,1.4,2],
+ [56.8,51,1.55,2],[74,39,1.8,1.3],[34.1,59.86,1.2,2.15],[47.39,61.76,2,1.4],
+ [49.3,77,1.5,1.8],[9,66,2,.8,'benchPark'],[66,66,1.3,1.4],[55,86,.95,1.6],[38.6,85,1.75,1.2]
 ])prop(x,y,w,h,type||'bin','',type==='benchPark');
-const shadows=[[32.9,10,2],[47.5,13,1.55],[33,20,1.3],[51,22,1.4],[31,31,2],[48.3,32.4,1.8],[22,31.7,1.8],[10,37,2],[30,40.5,2.1],[54,41,2.15],[24.6,49,1.35],[13.2,41,1.6],[30,58,1.65],[42,56.9,1.4],[58,54,1.7],[73,58.9,1.6],[54,67,2],[31,66,1.95],[26,68,1.7],[35,66,1.5],[21,82.4,1.4],[38,83.5,1.5],[51,82.3,2],[72,83.6,1.6]];
-const shards=[[39.1,16.9,1.45],[49.9,24,1.2],[24.2,35.4,1.35],[34,37,1.5],[52.6,28,1.3],[25,44,1.6],[45,45.2,1.45],[15,56.6,1.5],[64.2,39,1.7],[70,62,1.62],[16,65.1,1.25],[42,65.5,1.7],[65.1,78,1.3],[37,88,1.7]];
+const shadows=[[32.9,10,2],[47.5,13,1.55],[33,20,1.3],[51,22,1.4],[31,31,2],[48.3,32.4,1.8],[22,31.7,1.8],[10,37,2],[30,40.5,2.1],[54,41,2.15],[26.41,47.51,1.35],[13.2,37.57,1.6],[31.8,52.74,1.6],[42,52.65,1.4],[58,54,1.7],[73,58.9,1.6],[54,67,2],[30.27,62.24,1.21],[26,68,1.7],[38.5,59.56,1.4],[21,82.4,1.4],[38,83.5,1.5],[51,82.3,2],[72,83.6,1.6]];
+const shards=[[39.1,16.9,1.45],[49.9,24,1.2],[23.05,34.06,1.25],[34,37,1.5],[52.6,28,1.3],[21.5,39.1,1.24],[44,37.57,1.45],[15,54.1,1.31],[64.2,35.6,1.7],[71,66.1,1.24],[16,65.1,1.25],[42,65.5,1.7],[65.1,78,1.3],[37,88,1.7]];
 function field(a,marks){ return marks.findIndex(([x,y,d])=>(a.x-x)**2+(a.y-y)**2<d*d); }
-const map={rooms,roomBy,barriers,slots,props,cars,shadows,shards};
+const map={rooms,roomBy,barriers,slots,props,cars,shadows,shards,roads,paths,canal,channel,bridges};
 // Статическая сетка для проверок видимости, препятствий и поиска пути.
 const U=5, cols=1+Math.ceil(CFG.W/U), bins=Array.from({length:cols*(2+Math.ceil(CFG.H/U))},()=>[]);
-for(const b of barriers)for(let y=Math.floor(b.y/U);y<=Math.floor((b.y+b.h)/U);y++)
-  for(let x=Math.floor(b.x/U);x<=Math.floor((b.x+b.w)/U);x++)bins[x+y*cols].push(b);
+for(const b of barriers){
+  const dx=Math.abs(b.c)*b.w*.5+Math.abs(b.s)*b.h*.5+(b.angle?.41:0);
+  const dy=Math.abs(b.s)*b.w*.5+Math.abs(b.c)*b.h*.5+(b.angle?.41:0);
+  for(let y=Math.max(0,Math.floor((b.y0-dy)/U));y<=Math.floor((b.y0+dy)/U);y++)
+    for(let x=Math.max(0,Math.floor((b.x0-dx)/U));x<=Math.floor((b.x0+dx)/U);x++)bins[x+y*cols].push(b);
+}
+function blocked(x,y,b,pad){
+  const dx=x-b.x0,dy=y-b.y0;
+  return b.angle?Math.abs(dx*b.c+dy*b.s)<b.w/2+pad&&Math.abs(dy*b.c-dx*b.s)<b.h/2+pad:
+    Math.abs(dx)<b.w/2+pad&&Math.abs(dy)<b.h/2+pad;
+}
 function closed(r,b,pass){return b.kind!=='door'||(!pass&&!r.doors[b.owner].open);}
 function near(x,y,rad){return bins[Math.floor(x/U)+cols*Math.floor(y/U)]||[];}
 function free(r,x,y,pad=CFG.RAD,pass=false){
@@ -112,16 +132,22 @@ function free(r,x,y,pad=CFG.RAD,pass=false){
   for(let j=Math.floor((y-pad)/U);j<=Math.floor((y+pad)/U);j++)
     for(let i=Math.floor((x-pad)/U);i<=Math.floor((x+pad)/U);i++)
       for(const b of bins[j*cols+i]){
-        if(x>b.x-pad&&x<b.x+b.w+pad&&y>b.y-pad&&y<b.y+b.h+pad&&closed(r,b,pass))return false;
+        if(blocked(x,y,b,pad)&&closed(r,b,pass))return false;
       }
   return true;
 }
 function intersects(a,z,b,pad=0){
-  let x=b.x-pad,X=b.x+b.w+pad,y=b.y-pad,Y=b.y+b.h+pad;
-  if((a.x<=x&&z.x<=x)||(a.x>=X&&z.x>=X)||(a.y<=y&&z.y<=y)||(a.y>=Y&&z.y>=Y))return false;
-  const dx=z.x-a.x,dy=z.y-a.y;
+  let x0=a.x,y0=a.y,x1=z.x,y1=z.y,x=b.x-pad,y=b.y-pad;
+  if(b.angle){
+    const u=x0-b.x0,v=y0-b.y0,l=x1-b.x0,t=y1-b.y0;
+    x0=u*b.c+v*b.s;y0=v*b.c-u*b.s;x1=l*b.c+t*b.s;y1=t*b.c-l*b.s;
+    x=-b.w/2-pad;y=-b.h/2-pad;
+  }
+  const X=x+b.w+2*pad,Y=y+b.h+2*pad;
+  if((x0<=x&&x1<=x)||(x0>=X&&x1>=X)||(y0<=y&&y1<=y)||(y0>=Y&&y1>=Y))return false;
+  const dx=x1-x0,dy=y1-y0;
   if(!dx||!dy)return true;
-  const u=(x-a.x)/dx,U=(X-a.x)/dx,v=(y-a.y)/dy,V=(Y-a.y)/dy;
+  const u=(x-x0)/dx,U=(X-x0)/dx,v=(y-y0)/dy,V=(Y-y0)/dy;
   return Math.max(Math.min(u,U),Math.min(v,V),0)<=Math.min(Math.max(u,U),Math.max(v,V),1);
 }
 function trace(r,a,z,pad=0,pass=false,sight=false){
@@ -137,6 +163,14 @@ function slide(r,a,dx,dy,pad=CFG.RAD){
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.18)),x=dx/n,y=dy/n;
   let m=false;
   for(let i=0;i<n;i++){
+    if(free(r,a.x+x,a.y+y,pad)){a.x+=x;a.y+=y;m=true;continue;}
+    const b=trace(r,a,{x:a.x+x,y:a.y+y},pad);
+    if(b?.angle){
+      // Скольжение вдоль стены в её пространстве, иначе у поворота стопорится прямой шаг.
+      const rail=Math.abs((a.y-b.y0)*b.c-(a.x-b.x0)*b.s)>=b.h*.5+pad;
+      const tx=rail?b.c:-b.s,ty=rail?b.s:b.c,s=x*tx+y*ty;
+      if(Math.abs(s)>1e-6&&free(r,a.x+tx*s,a.y+ty*s,pad)){a.x+=tx*s;a.y+=ty*s;m=true;continue;}
+    }
     if(x&&free(r,a.x+x,a.y,pad)){a.x+=x;m=true;}
     if(y&&free(r,a.x,a.y+y,pad)){a.y+=y;m=true;}
   }
@@ -222,6 +256,7 @@ const item={
   kit:{name:'Сумка врача',key:true,desc:'Красный крест на ремне. Марта ждёт в аптеке.'},
   fuse:{name:'Плавкая вставка',key:true,desc:'Вернёт ток на трамвайную линию.'},
   key:{name:'Ключ от кабины',key:true,desc:'Открывает последний вагон.'},
+  ammo:{name:'Заряды',desc:'Для сигнальника. На поясе, места в сумке не занимают.'},
   water:{name:'Вода',desc:'Утоляет жажду на 48 ед.',use:true},
   ration:{name:'Консервы',desc:'Сытность +42, здоровье +5.',use:true},
   band:{name:'Бинт',desc:'Останавливает кровь, здоровье +24.',use:true},
@@ -240,46 +275,47 @@ const notes={
   chart:['История болезни','Больше всего помогает тишина. В дождь удаётся переходить улицу почти не прячась. Звук стекла всё равно выдаёт.'],
   card:['Бумажный журавлик','Из-под крыла тянется нитка. «Если снова поедет трамвай, увидимся у ворот».']
 };
+function spot(id,u,v){const p=at(id,u,v);return [p.x,p.y];}
 const lootSites=[
  ['battery','У кассы',43.2,27.7,{battery:1,water:1},'order'],
  ['cold','Холодильник',37.1,27.8,{ration:2,water:1}],['crate','Под прилавком',46.45,22.2,{rag:2,jar:1}],
- ['coffee','Кофейня',18.5,26.9,{coffee:2,ration:1},'diary'],['kitchen','Кухня',10.1,23.1,{water:2,ration:2,jar:1}],
+ ['coffee','Кофейня',...spot('cafe',3.3,2.4),{coffee:2,ration:1},'diary'],['kitchen','Кухня',...spot('cafe',-4.9,-1.4),{water:2,ration:2,jar:1}],
  ['lobby','Вещевой ящик',26,17.4,{rag:2,jar:1,plank:1}],
  ['car','У бордюра',35,12.5,{band:1,jar:1}],['loading','Кузов',52.8,18,{parts:2,plank:1}],
- ['garage','Стол мастера',69,28.5,{fuse:1,parts:2},'photo'],['hose','Подъёмник',62.8,25.9,{parts:2,plank:2}],
+ ['garage','Стол мастера',...spot('garage',1,3.5),{fuse:1,parts:2},'photo'],['hose','Подъёмник',...spot('garage',-5.2,0.9),{parts:2,plank:2}],
  ['ambulance','Скорая помощь',27,34.1,{kit:1,band:2},'chart'],
- ['firstaid','Витрина',10,47.1,{pills:2,band:1}],['back','Подсобка',20.5,52.4,{rag:2,band:1}],
- ['parcel','Ячейка 15',37.3,51.8,{fuse:1,parts:1},'stub'],['mail','Стол у окна',44.3,45.4,{coffee:1,jar:2}],
- ['linen','Корзина',63,50.5,{rag:3,band:1}],['spout','Синий бак',72.45,52,{water:3,jar:1}],
- ['alley','Старая коляска',54,23,{water:1,parts:1,rag:1}],
+ ['firstaid','Витрина',...spot('clinic',-5,-1.9),{pills:2,band:1}],['back','Подсобка',...spot('clinic',5.5,3.4),{rag:2,band:1}],
+ ['parcel','Ячейка 15',...spot('post',-4.7,2.8),{fuse:1,parts:1},'stub'],['mail','Стол у окна',...spot('post',2.3,-3.6),{coffee:1,jar:2}],
+ ['linen','Корзина',...spot('laundry',-5,1.5),{rag:3,band:1}],['spout','Синий бак',...spot('laundry',4.45,3),{water:3,jar:1}],
+ ['alley','Старая коляска',52.89,23.04,{water:1,parts:1,rag:1}],
  ['kiosk','Киоск',28.4,61.1,{coffee:1,water:1,ration:1}],
- ['locker','Раздевалка',21.6,77.5,{rag:2,band:1},'card'],['canteen','Столовая',9.5,72.1,{ration:2,water:2}],
- ['key','Письменный стол',39.4,77.6,{key:1,coffee:1},'photo'],['box','Под кроватью',47.3,74.9,{jar:2,rag:1}],
- ['spares','Склад',63.1,74.8,{parts:2,plank:1}],['depot','Пост дежурного',65.8,88.4,{water:1,band:2}],
- ['locker2','Чужая сумка',51.6,58.4,{parts:1,rag:2}],['van','Багажник',35,61.6,{jar:2,plank:1}],
+ ['locker','Раздевалка',...spot('school',6.3,3),{rag:2,band:1},'card'],['canteen','Столовая',...spot('school',-5.5,-2.4),{ration:2,water:2}],
+ ['key','Письменный стол',...spot('flat',-2.6,3.6),{key:1,coffee:1},'photo'],['box','Под кроватью',...spot('flat',5.3,0.9),{jar:2,rag:1}],
+ ['spares','Склад',...spot('power',-4.9,0.8),{parts:2,plank:1}],['depot','Пост дежурного',67.81,88.45,{water:1,band:2}],
+ ['locker2','Чужая сумка',57.85,56.23,{parts:1,rag:2}],['van','Багажник',46.28,50.56,{jar:2,plank:1}],
  ['siding','Кабина',29,82.65,{band:1,plank:2,parts:1}]
 ];
 const cast=[
- [42.15,14.4,90],[29,19,75],[56,20,140],[13,16,130],[24.8,22,10],[22,27,178],
- [61,16,180,'runner'],[64.5,23,85],[70,26,250],[58,29,60],[76,18,45],
- [35,31.9,170],[43,34.1,180],[47,34.2,115,'runner'],[29.4,39,180],[25,39.6,75],
- [20.4,37.6,176],[16,39.9,75],[7,42.1,220],[2.5,46,170],[25.5,52,-10,'runner'],
- [31,45,20],[39,42,120,'screamer'],[45.3,51,250],[50.7,44,55],[59,43,265],
+ [42.15,14.4,90],[29,19,75],[56,20,140],[11,11.4,130],[24.8,22,10],[22,27,178],
+ [61,16,180,'runner'],[64.5,23,85],[70,26,250],[58,29,60],[80.5,16.3,45],
+ [35,31.9,170],[43,34.1,180],[47,34.2,115,'runner'],[29.4,39,180],[13.1,32.2,197],
+ [20.4,37.6,176],[8,36.1,150],[7,42.1,220],[2.5,46,170],[17.45,54.65,131,'runner'],
+ [32.5,51.25,44],[45.7,38,120,'screamer'],[45.3,51,250],[50.7,44,55],[59,43,265],
  [70,40.5,350],[65.1,50.6,120],[74.1,46,160],[79.2,50,160,'runner'],
- [42,58,25],[28,55.8,120,'loader'],[21.5,60.9,60],[23.6,61.1,100],[8,60,195,'runner'],
- [40,63.4,235],[44,64.7,70],[45.7,64.9,60],[30.9,68,335],[11.3,66.8,140],
+ [42,58,25],[32.64,52.52,120,'loader'],[21.5,60.9,60],[23.6,61.1,100],[8,60,195,'runner'],
+ [40,63.4,235],[44,64.7,70],[45.7,64.9,60],[23.88,62.2,335],[11.3,66.8,140],
  [17,69.3,295],[22.7,69,250],[18,82.6,210],[35,75,90],[38.8,71.8,55],
  [50.5,71,180,'runner'],[53,75.2,140],[51.8,82.9,320],[36.3,83,115,'loader'],
  [63,55.9,25],[67.7,61.3,180,'runner'],[72,63,110],[62,66.4,165,'screamer'],
- [69,65.4,135],[71,66.5,180],[70.7,70,65],[72.7,76.4,35,'loader'],[80,73.2,250],
+ [69,65.4,135],[71,66.5,180],[73.27,73.75,65],[77.77,83.5,35,'loader'],[80,73.2,250],
  [23.8,84.2,30],[29.5,86.2,10],[33.5,89.3,235],[44.2,89.9,90],[49.8,89.2,220],
  [55.6,85.3,120,'runner'],[67,84.8,160],[75.2,83.5,130]];
 const fixtures={
-  clinic:{id:'marta',x:15.8,y:52,name:'Марта'}, teacher:{id:'teacher',x:14.5,y:77.7,name:'Лев'},
-  power:{id:'switch',x:66.8,y:77.1,name:'Рубильник'}
+  clinic:{id:'marta',...at('clinic',.8,3),name:'Марта'}, teacher:{id:'teacher',...at('school',-.5,3.2),name:'Лев'},
+  power:{id:'switch',...at('power',-1.2,3.1),name:'Рубильник'}
 };
 function spawn(r,kind,x,y,a,patrol=false){
-  const z={id:++r.uid,kind,x,y,a,ox:x,oy:y,oa:a,pace:1,patrol,phase:rand(r)*TAU,
+  const z={id:++r.uid,kind,hp:CFG.melee.hp[kind],max:CFG.melee.hp[kind],x,y,a,ox:x,oy:y,oa:a,pace:1,patrol,phase:rand(r)*TAU,
     state:'idle',sense:0,seen:-20,heard:-20,facing:a,tx:x,ty:y,next:1+3*rand(r),step:0,
     turnAt:0,cv:0,alert:0,lost:0,wind:0,attack:0,stun:0,shout:0,hit:-10,down:-1,run:0};
   r.zombies.push(z);return z;
@@ -306,6 +342,7 @@ function create(seed=CFG.seed,options={}){
     if(!free(r,px,py,.4))continue;
     spawn(r,k||'walker',px,py,i===0?a*Math.PI/180:a*Math.PI/180+rand(r)*.62-.31,i>0&&i%3===0&&!room({x,y}));
   }
+  Shift.initArms(r);
   return r;
 }
 function goal(r){
@@ -313,9 +350,9 @@ function goal(r){
 }
 function interactDoor(r,h,cmd){
   const a=roomBy[cmd.id],d=a&&r.doors[a.id];
-  if(!a||!d||d.broken||d.boards>0||dist(h,a.door)>CFG.USE||Math.abs(h.x-a.cx)>1.95)return false;
+  if(!a||!d||d.broken||d.boards>0||dist(h,a.door)>CFG.USE||Math.abs(local(a,h).x-a.cx)>1.95)return false;
   const b=slots.find(b=>b.owner===a.id);
-  if(d.open&&[h,...r.zombies,...Object.values(r.survivors)].some(t=>t.down!==undefined&&t.down>=0?false:Math.abs(t.x-b.x0)<b.w/2+.34&&Math.abs(t.y-b.y0)<.5))return false;
+  if(d.open&&[h,...r.zombies,...Object.values(r.survivors)].some(t=>t.down!==undefined&&t.down>=0?false:blocked(t.x,t.y,b,.37)))return false;
   d.open=!d.open; d.at=r.t;
   emit(r,'door',{...a.door,open:d.open});
   Shift.noise?.(r,a.door,h.gait==='sneak'?2:5,'door');return true;
@@ -323,7 +360,7 @@ function interactDoor(r,h,cmd){
 function vault(r,h,id){
   const a=roomBy[id];
   if(!a||dist(h,a.win)>CFG.USE||h.energy<6)return false;
-  const dest={x:a.win.x+(h.x<a.win.x?1:-1)*1.08,y:a.win.y};
+  const dest=portal(a,true,!inside(h,a),1.08);
   if(!free(r,dest.x,dest.y))return false;
   r.task={kind:'vault',at:r.t,duration:r.trick==='vault'?CFG.quickVault:CFG.vault,id,x:h.x,y:h.y,to:dest};
   h.vx=h.vy=0;h.a=angle(h,dest);h.energy-=6;
@@ -334,6 +371,8 @@ function vault(r,h,id){
 function act(r,c){
   if(!c||!c.type)return false;
   if(r.fight)return Shift.fightAct(r,c);
+  const handled=Shift.armCommand(r,c);if(handled!==undefined)return handled;
+  if(r.hero.swing&&!['gait','cancel','approach','mark'].includes(c.type))return false;
   if(r.phase==='play'&&!r.task){
     if(c.type==='door')return interactDoor(r,r.hero,c);
     if(c.type==='vault')return vault(r,r.hero,c.id);
@@ -348,14 +387,16 @@ function stepHero(r,inp){
   if(!Number.isFinite(len)){len=0;x=y=0;}
   if(len>1){x/=len;y/=len;}
   if(h.gait==='run'&&h.energy<=1){h.gait='walk';emit(r,'tired');}
-  const sp=CFG[h.gait]*(h.hp<29?.78:1)*(h.gait==='sneak'&&r.up.sole?1.18:1);
+  const swing=h.swing,moveScale=swing?(swing.hit?CFG.melee.followStep:CFG.melee.windStep):1;
+  const sp=moveScale*CFG[h.gait]*(h.hp<29?.78:1)*(h.gait==='sneak'&&r.up.sole?1.18:1);
   const a=1-Math.exp(-CFG.acceleration*dt);
   h.vx+=(x*sp-h.vx)*a;h.vy+=(y*sp-h.vy)*a;
   const x0=h.x,y0=h.y;
   if(Math.abs(h.vx)+Math.abs(h.vy)>.006)slide(r,h,h.vx*dt,h.vy*dt);
   const d=Math.hypot(h.x-x0,h.y-y0);
   h.still=d>.001?0:h.still+dt;
-  if(len>.01)h.a+=wrap(Math.atan2(y,x)-h.a)*.29;
+  if(swing)h.a+=wrap(swing.a-h.a)*.45;
+  else if(len>.01)h.a+=wrap(Math.atan2(y,x)-h.a)*.29;
   h.step+=d*(h.gait==='sneak'?4.5:h.gait==='run'?2.9:3.58);r.stats.meters+=d;
   h.hidden=h.gait==='sneak'&&field(h,shadows)>=0;
   h.light=!!r.flags.power&&Math.abs(h.x-42)<3;
@@ -369,7 +410,7 @@ function stepHero(r,inp){
     Shift.noise?.(r,h,rad,'step');
   }
   const sprint=h.gait==='run'&&d>.002;
-  h.energy=clamp(h.energy+dt*(sprint?(h.coffee>r.t?-6:-10):h.still>.22?14:h.gait==='sneak'?8:4.7),0,100);
+  if(!swing)h.energy=clamp(h.energy+dt*(sprint?(h.coffee>r.t?-6:-10):h.still>.22?14:h.gait==='sneak'?8:4.7),0,100);
 }
 function tick(r,inp={}){
   const dt=CFG.DT;
@@ -385,11 +426,12 @@ function tick(r,inp={}){
     if(r.task&&(Math.hypot(inp.x||0,inp.y||0)>.2)){emit(r,'cancel',{id:r.task.id});r.task=null;}
     if(!r.task)stepHero(r,inp);
   }
+  Shift.brawlTick(r,inp);
   Shift.people?.(r);
   if(r.phase==='play')Shift.life?.(r);
   if(r.phase==='play'&&r.task&&r.task.kind!=='vault'&&r.t-r.task.at+1e-8>=r.task.duration)Shift.complete(r);
 }
-return {CFG,map,rooms,roomBy,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
+return {CFG,map,rooms,roomBy,toMap,local,portal,bank,district,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
   free,see,clear,trace,route,slide,intersects,create,goal,emit,spawn,act,tick};
 })();
 /* КОНЕЦ ЯДРА */

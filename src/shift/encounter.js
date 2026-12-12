@@ -112,6 +112,7 @@ function hurt(r,n,why,from,force=false){
   const dmg=Math.ceil(n*(r.up.jacket?.72:1));
   h.hp=Math.max(0,h.hp-dmg);h.hurt=r.t;h.immune=r.t+CFG.grace;
   if(why!=='hunger'&&!h.bleed&&h.hp<76&&rand(r)<.43)h.bleed=r.t+CFG.bleed;
+  if(from){h.hitFrom=angle(h,from);h.nextSwing=null;}
   if(from&&r.task?.kind!=='vault')slide(r,h,Math.cos(angle(from,h))*.66,Math.sin(angle(from,h))*.66);
   if(r.task?.kind!=='vault')r.task=null;
   r.stats.hits++;
@@ -136,7 +137,7 @@ function zombie(r,z,dt){
     if(r.t>=z.wind){
       z.wind=0;z.attack=r.t+1.08;
       if(d<1.54&&!safe&&h.immune<=r.t&&r.task?.kind!=='vault'&&clear(r,h,z,.04)){
-        if((h.catchAt||0)<=r.t&&startFight(r,true,z))return;
+        // Захват не включает постановку. Момент выбирает сам игрок.
         hurt(r,kind.damage,'claw',z);
       }else emit(r,'dodge',{x:z.x,y:z.y});
     }
@@ -227,22 +228,26 @@ function opportunity(r,from){
   const second=all.find(z=>z!==first&&dist(h,z)<=CFG.chain);
   const two=!!second||first.kind==='loader';
   const cost=(two?CFG.combo:CFG.breath)*(r.up.gloves?.7:1);
-  const quiet=!second&&first.state!=='hunt'&&(Math.abs(wrap(angle(first,h)-first.a))>1.3||first.stun>r.t)&&h.gait==='sneak';
-  const why=h.energy<cost?'energy':(h.catchAt||0)>r.t?'rest':'';
+  const back=z=>z.state!=='hunt'&&Math.abs(wrap(angle(z,h)-z.a))>1.3&&h.gait==='sneak';
+  const quiet=!second&&back(first);
+  const opening=quiet||second&&back(first)&&back(second)||first.openUntil>r.t||second?.openUntil>r.t;
+  const why=h.swing?'busy':(h.finishAt||0)>r.t?'rest':!opening?'fight':h.energy<cost?'energy':(h.catchAt||0)>r.t?'rest':'';
   return {n,two,cost,first,second,quiet,why,ok:!why};
 }
 const pushCost=r=>r.hero.repelUntil>r.t?0:CFG.push;
 function push(r){
   const h=r.hero,v=nearby(r,2.88);
-  const cost=pushCost(r);
+  const perfect=v.some(z=>z.wind>r.t&&z.wind-r.t<=CFG.melee.parry);
+  const cost=perfect?0:pushCost(r);
   if(!v.length||h.energy<cost||r.t-h.push<CFG.pushCD)return false;
   h.push=r.t;h.energy-=cost;h.repelUntil=0;h.a=angle(h,v[0]);h.immune=r.t+.45;
   for(const z of v){
     z.stun=r.t+(z.kind==='loader'?.68:1.55);z.shouting=z.wind=0;z.hit=r.t;
-    const a=angle(h,z),d=z.kind==='loader'?.75:2;
+    if(perfect)z.openUntil=r.t+CFG.melee.stagger;
+    const a=angle(h,z),d=perfect?.47:z.kind==='loader'?.75:2;
     z.shoved={x:z.x,y:z.y};slide(r,z,d*Math.cos(a),d*Math.sin(a),.32);wake(r,z,h);z.shouting=0;
   }
-  emit(r,'push',{x:h.x,y:h.y,n:v.length});noise(r,h,6.8,'push');return true;
+  if(perfect){r.stats.parries++;h.energy=Math.min(100,h.energy+6);}emit(r,'push',{x:h.x,y:h.y,n:v.length,perfect});noise(r,h,6.8,'push');return true;
 }
 // По звуку за стеной можно отличить близкое движение. Направление огрублено до 8 секторов.
 function hear(r){
@@ -295,21 +300,30 @@ function startFight(r,caught=false,from=null){
   const {first,second}=o;
   const quiet=o.quiet&&!caught;
   const variant=r.stats.kills%3;
-  const desc=(z,clip,side,soft=false)=>{
-    const a=angle(h,z),x=h.x+Math.cos(a)*1.17,y=h.y+Math.sin(a)*1.17;
+  const desc=(z,clip,side,gesture,soft=false)=>{
+    const a=angle(h,z),stand=z.kind==='loader'?1.305:1.088;
+    const x=h.x+Math.cos(a)*stand,y=h.y+Math.sin(a)*stand;
     // Отмечаем свободное место между актёрами до склейки, чтобы не перешагнуть стену.
     const blend=free(r,x,y,.25)&&clear(r,h,{x,y},.18)?1:0;
-    return {id:z.id,clip,a,soft,side,big:z.kind==='loader',origin:{x:z.x,y:z.y,a:z.a},x:blend?x:z.x,y:blend?y:z.y,
-      touch:touchFor(clip,side)};
+    const touch=touchFor(clip,side);
+    touch.x+=(variant-1)*.025*side;touch.y+=(variant-1)*.018;
+    return {id:z.id,clip,a,soft,side,gesture,big:z.kind==='loader',origin:{x:z.x,y:z.y,a:z.a},x:blend?x:z.x,y:blend?y:z.y,touch};
   };
   const heavy=first.kind==='loader'&&!second;
   const s=r.stats.kills%2===0?1:-1;
-  const shots=[desc(first,heavy?'brace':caught?'counter':second?'sweep':quiet?['turn','toss','sweep'][variant]:['counter','sweep','toss'][variant],s,heavy)];
-  if(second)shots.push(desc(second,'cross',-s));
-  if(heavy)shots.push(desc(first,'toss',-s));
+  // Два или три движения. Успех на первом противнике сохраняется и при срыве связки.
+  let shots;
+  if(second)shots=[desc(first,'sweep',s,'tap'),desc(second,'counter',-s,'swipe',true),desc(second,'cross',s,'tap')];
+  else if(heavy)shots=[desc(first,'brace',s,'tap',true),desc(first,'counter',-s,'hold',true),desc(first,'toss',s,'swipe')];
+  else{
+    const opener=quiet?'turn':caught?'counter':'brace';
+    const end=quiet?'turn':['sweep','toss','cross'][variant];
+    shots=[desc(first,opener,s,'tap',true),desc(first,end,-s,'swipe')];
+  }
   const f=r.fight={shots,i:0,at:r.real,stage:'intro',quiet,caught,oldA:h.a,hit:false,started:r.real,
-    hero:{x:h.x,y:h.y},count:o.two?2:1,success:0,missAt:-10,first:!r.flags.fought};
+    hero:{x:h.x,y:h.y},count:shots.length,holdAt:null,heavy,pair:!!second,success:0,missAt:-10,first:!r.flags.fought};
   r.flags.fought=true;
+  r.stats.finishers++;h.nextSwing=null;
   h.energy-=o.cost;h.vx=h.vy=0;r.task=null;r.phase='fight';
   h.a=shots[0].a;
   for(const z of [first,second])if(z){z.wind=0;z.shouting=0;}
@@ -320,31 +334,50 @@ function cue(r){
   const f=r.fight;
   if(f?.stage!=='cue')return null;
   const s=current(r);
-  return {x:s.touch.x,y:s.touch.y,i:f.i,n:f.count,left:Math.max(0,f.until-r.real),duration:f.until-f.at,
+  const x=s.touch.x,y=s.touch.y;
+  const toX=x+(x>.5?-.31:.31),toY=y+(s.clip==='sweep'?.057:-.064);
+  return {x,y,toX,toY,i:f.i,n:f.count,left:Math.max(0,f.until-r.real),duration:f.until-f.at,
+    gesture:s.gesture,progress:f.holdAt==null?0:clamp((r.real-f.holdAt)/CFG.cue.hold),
     clip:s.clip,early:f.first,flash:r.real-f.missAt<CFG.cue.blink};
 }
 function openCue(r){
   const f=r.fight;
-  f.stage='cue';f.at=r.real;
+  f.stage='cue';f.at=r.real;f.holdAt=null;
   const c=CFG.cue;
   f.until=r.real+(f.first?c.first:f.i===0?c.window:c.next)*(r.settings.slow?c.relax:1);
   emit(r,'cue',{index:f.i,n:f.count,...current(r).touch});
 }
+function confirm(r,t){
+  const f=r.fight;
+  f.at=r.real;f.stage='move';f.hit=false;f.holdAt=null;f.success++;f.perfect=t.left>t.duration*.58;
+  emit(r,'beat',{...t,perfect:f.perfect});return true;
+}
 function fightAct(r,c){
   const t=cue(r),f=r.fight;
-  if(!t||c.type!=='tap'||!Number.isFinite(c.x)||!Number.isFinite(c.y))return false;
-  const width=clamp(Number(c.width)||390,250,560),height=clamp(Number(c.height)||844,380,1300);
-  const d=Math.hypot((c.x-t.x)*width,(c.y-t.y)*height);
-  if(d>clamp(width*.14,48,61)){
-    if(r.real-f.missAt>.22){f.missAt=r.real;f.until-=.16;emit(r,'slip');}
+  if(!t)return false;
+  if(c.type==='release'){f.holdAt=null;return true;}
+  if(!['tap','swipe','hold'].includes(c.type)||!Number.isFinite(c.x)||!Number.isFinite(c.y))return false;
+  const w=clamp(Number(c.width)||390,250,560),h=clamp(Number(c.height)||844,380,1300);
+  const d=Math.hypot((c.x-t.x)*w,(c.y-t.y)*h);
+  let ok=d<=clamp(w*.14,48,61)&&c.type===t.gesture;
+  if(ok&&t.gesture==='swipe'){
+    const dx=(c.toX-c.x)*w,dy=(c.toY-c.y)*h,ax=(t.toX-t.x)*w,ay=(t.toY-t.y)*h;
+    const len=Math.hypot(dx,dy),along=(dx*ax+dy*ay)/Math.hypot(ax,ay);
+    ok=Number.isFinite(len)&&along>=CFG.cue.swipe&&along>len*.62;
+  }
+  if(!ok){
+    if(r.real-f.missAt>.22){f.missAt=r.real;f.until-=.16;emit(r,'slip',{gesture:t.gesture});}
     return false;
   }
-  f.at=r.real;f.stage='move';f.hit=false;f.success++;f.perfect=t.left>t.duration*.58;
-  emit(r,'beat',{...t,perfect:f.perfect});return true;
+  if(c.type==='hold'){
+    if(f.holdAt==null)f.holdAt=r.real;return true;
+  }
+  return confirm(r,t);
 }
 function endFight(r,miss){
   const f=r.fight,h=r.hero,s=current(r),z=byId(r,s.id);
-  r.phase='play';r.fight=null;
+  r.phase='play';r.fight=null;h.finishAt=r.t+(miss?3:CFG.melee.finishRest);
+  if(miss&&z.down<0&&s.origin){z.a=s.a+(s.clip==='turn'?0:Math.PI);}
   h.immune=r.t+(miss?1.2:.69);h.catchAt=r.t+(miss?2.45:.46);
   if(miss){
     r.stats.miss++;
@@ -355,36 +388,39 @@ function endFight(r,miss){
       noise(r,h,15,'struggle');
     }
   }else{
-    if(f.shots.length>1&&f.shots[0].id!==s.id)r.stats.pairs++;
+    if(f.pair)r.stats.pairs++;
     if(f.perfect)h.energy=clamp(h.energy+6,0,100);
     if(r.trick==='shove')h.repelUntil=r.t+CFG.freeShove;
     noise(r,h,f.quiet?1.85:f.count===2?10:7.25,'finish');
   }
-  emit(r,'return',{quiet:f.quiet&&!miss,miss,n:f.shots.length,heavy:f.shots[0].soft});
+  emit(r,'return',{quiet:f.quiet&&!miss,miss,n:f.count,pair:f.pair,heavy:f.heavy});
 }
 function fightTick(r){
   const f=r.fight,s=current(r),t=r.real-f.at,c=CFG.cue;
   if(f.stage==='intro'){if(t>=c.intro)openCue(r);return;}
   if(f.stage==='cue'){
+    if(f.holdAt!=null&&r.real-f.holdAt>=c.hold&&r.real<=f.until+CFG.DT){confirm(r,cue(r));return;}
     if(r.real>=f.until){f.stage='miss';f.at=r.real;emit(r,'failed',{id:s.id});}
     return;
   }
   if(f.stage==='miss'){if(t>=c.miss)endFight(r,true);return;}
-  if(f.stage==='link'){if(t>=c.link)openCue(r);return;}
+  if(f.stage==='link'){if(t>=(f.linkDuration||c.link))openCue(r);return;}
   if(!f.hit&&t>=c.hit){
     f.hit=true;
     const z=byId(r,s.id);
     if(!s.soft){
       r.stats.kills++;if(f.quiet)r.stats.quiet++;
-      z.down=r.t;z.dropAt=r.real;z.state='down';z.sense=0;z.fall=s.a;
+      z.hp=0;z.down=r.t;z.dropAt=r.real;z.state='down';z.sense=0;z.fall=s.a;
       z.rest={clip:s.clip,side:s.side,big:s.big};
       if(free(r,s.x,s.y,.25)){z.x=s.x;z.y=s.y;}
+      C.planFall(r,z);
     }
     emit(r,'impact',{id:s.id,x:s.x,y:s.y,a:s.a,clip:s.clip,soft:s.soft,quiet:f.quiet});
   }
-  if(t>=c.finish){
+  if(t>=(s.soft?c.quick:c.finish)){
     if(f.i+1<f.count){
       const prev=s;f.i++;f.hit=false;f.at=r.real;f.stage='link';r.hero.a=current(r).a;
+      f.linkDuration=prev.id===current(r).id?c.linkSame:c.link;
       emit(r,'link',{id:current(r).id,old:prev.a,a:r.hero.a});
     }else endFight(r,false);
   }
