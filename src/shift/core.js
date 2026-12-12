@@ -3,19 +3,30 @@
 const Shift = (() => {
 'use strict';
 const CFG = {
-  V:6, DT:1/60, W:84, H:96, RAD:.34, SAFE:5.7, USE:2.05,
-  sneak:2.25, walk:3.85, run:6.25, acceleration:14, tired:7, maxStamina:100,
+  V:6, DT:1/60, precision:1e7, W:84, H:96, RAD:.34, SAFE:5.7, USE:2.05,
+  sneak:2.25, walk:3.85, run:5.82, acceleration:14, tired:7, maxStamina:100,
   pace:{sneak:.76,walk:1.04,run:1.46}, sound:{sneak:1.05,walk:4.7,run:10.8},
   glass:13, mat:.48, door:.55, vault:1.04, push:18, pushCD:1.5, throwRange:15,
   takeTime:2.4, rushTime:.7, jarEcho:1.35, searchTime:5.5, followTime:4.8, forget:11,
   grab:2.28, crowd:4.15, struggle:1.12, chain:3.36, breath:14, combo:22, miss:11, grace:1.4,
-  cue:{intro:.47,first:3.5,window:2.15,next:2.1,hold:.36,swipe:42,linkSame:.235,quick:.665,relax:1.65,blink:.18,hit:.31,finish:1.09,miss:.72,link:.55},
+  cue:{intro:.47,first:3.5,window:2.15,next:2.1,hold:.36,swipe:42,errors:3,linkSame:.235,quick:.665,relax:1.65,blink:.18,hit:.31,finish:1.09,miss:.72,link:.55},
   startHour:17.2, hour:78, hungry:700, thirsty:520, bleed:18,
   needs:{grace:14,period:14,hp:2},oneLife:{hungry:525,thirsty:380,grace:0,period:8,hp:5}, recover:12, tramTime:28,
   maxCarry:8, gate:{x:42,y:6.6,id:'home',name:'Убежище'}, stop:{x:42,y:86.6,id:'tram',name:'Конечная'},
+  signal:{x:53.9,y:86.2,range:22,soft:11,pass:4,wake:3,close:3.6},
   map:{x:6,y:7}, barricade:4, flashT:3, seed:7471,
   listenAfter:.86, ear:8.4, expertEar:11, quickVault:.55, freeShove:3.2, jarMin:1.6, jarRadius:13.6,
   focusRange:2.35, focusSeconds:3.3, aimSpeed:.32,
+  // Слышимость действий на улице. Деления шума, метры до отзыва и секунды памяти.
+  attention:{step:6.1,brawl:23,flash:65,push:15,glass:34,rush:39,finish:16,vault:70,vaultSound:16,
+    cap:100,warn:65,quiet:21,range:19.8,echo:6.5,haste:1.28,quickHaste:1.12,rearm:11,rest:.45,fall:8,sneak:15,
+    hide:.87,wall:1.75,forget:2.35,safeSound:2.3,pursuit:13,signal:2.6,
+    coverSight:1.02,quietPower:2.5,powerSound:4,failSound:24},
+  // Усилие в единицах за секунду, короткий рывок и усталость после него.
+  effort:{run:15.5,coffee:10,catch:1.05,again:24,breath:.46,rest:17,creep:10.4,walk:5,runningVault:17,watchers:4,underWatch:.3,
+    crowd:1.37,slow:.78,stuck:.53,press:2.6,group:3,short:28,shuffle:.65,shoveTargets:2,crowdStun:1.08},
+  // Сопровождение. Зазор в метрах, темп в м/с, разгон и торможение в м/с².
+  escort:{gap:1.42,catchUp:5.72,accel:12,brake:17,turn:6.8,response:3.7,pace:2.25,stride:.532,fastStride:.84},
   // Игровые секунды, метры района, очки сил. Обычная драка не останавливает мир.
   melee:{ready:4.85,queue:.20,windStep:.43,followStep:.70,loose:.23,stepIn:.20,
     stagger:1.55,parry:.32,finishRest:18,stepOut:.75,dashCost:11,shock:.052,
@@ -68,6 +79,7 @@ for(const a of rooms){
   block(wx,cy,.26,gap,'window',id,true);
   slots.push(block(cx,y,gap,.26,'door',id));
   // Мебель оставляет проход от каждого окна к обеим сторонам комнаты.
+  if(id==='flat')prop(cx-2.6,cy+h/2-.62,2.52,.88,'writing',id,true);
   prop(cx-side*3,cy+.25,2.1,1.08,id==='flat'||id==='clinic'?'bed':'shelf',id,true);
   prop(cx+side*2.7,y+2.6,2.4,1.12,id==='cafe'?'table':'counter',id,true);
   prop(cx-side*(w/2-1),y+h-2,1.05,2,'bookcase',id);
@@ -160,6 +172,10 @@ function trace(r,a,z,pad=0,pass=false,sight=false){
 const see=(r,a,b)=>!trace(r,a,b,0,false,true);
 const clear=(r,a,b,rad=CFG.RAD,pass=false)=>!trace(r,a,b,rad,pass);
 function slide(r,a,dx,dy,pad=CFG.RAD){
+  // Разные версии движка округляют sin и cos по-разному. При десятках
+  // столкновений разница нарастает. Ограничиваем точность шага ДО проверки стены.
+  const scale=CFG.precision;
+  dx=Math.round(dx*scale)/scale;dy=Math.round(dy*scale)/scale;
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.18)),x=dx/n,y=dy/n;
   let m=false;
   for(let i=0;i<n;i++){
@@ -276,24 +292,94 @@ const notes={
   card:['Бумажный журавлик','Из-под крыла тянется нитка. «Если снова поедет трамвай, увидимся у ворот».']
 };
 function spot(id,u,v){const p=at(id,u,v);return [p.x,p.y];}
+// Место обыска у самого предмета. Нельзя поставить героя на кузов или внутрь киоска.
+// Те же координаты и направление кузова используются при сборке сцены.
+const sites={},siteByProp=new Map();
+const carAngle=(o,i)=>o.rot+(i%3===1?Math.PI:0);
+function streetSite(id,name,kind,o,yaw,stand,label){
+  const at=([u,v,z])=>({x:o.x0+u*Math.cos(yaw)-v*Math.sin(yaw),y:o.y0+v*Math.cos(yaw)+u*Math.sin(yaw),z});
+  // К подножке скорой подходим прямо с тротуара, без поворота вдоль борта.
+  const a=kind==='ambulance'?{x:o.x0,y:o.y0-1.8}:at(stand);
+  const l={id,name,o,kind,x:a.x,y:a.y,pin:at(label)};
+  sites[id]=l;siteByProp.set(o,l);
+}
+function inCar(id,name,n,side=false){
+  const [x,y]=cars[n],o=props.find(a=>a.x0===x&&a.y0===y);
+  const aid=id==='ambulance';
+  streetSite(id,name,aid?'ambulance':side?'hood':'trunk',o,carAngle(o,n),
+    aid?null:[side?2.99:-2.99,-.48],aid?[-.35,-1.21,1.52]:[side?1.92:-1.92,-.27,1.91]);
+}
+function byStand(id,name,kind,x,y,side=false){
+  const o=props.find(a=>a.x0===x&&a.y0===y);
+  streetSite(id,name,kind,o,0,side?[-o.w/2-.68,0]:[0,-o.h/2-.62],side?[-o.w/2,0,2.1]:[0,-o.h/2,2.1]);
+}
+byStand('lobby','Приём одежды','donate',24.5,28.6);
+byStand('alley','Тележка разносчика','cart',59.4,27.5);
+byStand('kiosk','Автомат с напитками','drinks',34.1,59.86,true);
+byStand('locker2','Щиток у моста','service',56.8,51);
+byStand('siding','Касса на конечной','tickets',38.6,85);
+inCar('car','Багажник у ворот',0);
+inCar('loading','Багажник у магазина',1);
+inCar('ambulance','Скорая помощь',5);
+inCar('van','Под капотом',10,true);
+inCar('depot','Машина дежурного',18);
+inCar('west','Утренний развоз',2);
+inCar('east','Утренний развоз',3);
+function siteOf(a){return a&&sites[a.delivery?a.side||(a.x<42?'west':'east'):a.id];}
+function streetLoot(id,goods,note){
+  const {name,x,y}=sites[id];return [id,name,x,y,goods,note];
+}
+// Координата добычи задаёт свободный подход. Модель стоит на поверхности,
+// доступной и с другой стороны прилавка. На план комнаты опираются и правила, и вид.
+const counters={
+  battery:{...at('shop',2.39,.25),base:1.188,z:2.24,angle:roomBy.shop.theta},
+  key:{...at('flat',-2.6,roomBy.flat.h/2-.64),base:1.036,z:1.79,angle:roomBy.flat.theta}
+};
+function indoor(a){return a&&counters[a.id];}
+function alignSites(r){
+  // В 0.6 у дальней стены квартиры можно было сохранить смену или оставить
+  // сумку. Сдвигаем только попавших в новый стол, вдоль его короткой стороны.
+  if(!r.street){
+    const desk=props.find(o=>o.kind==='writing'),flat=roomBy.flat;
+    for(const a of [r.hero,...r.zombies,...Object.values(r.survivors),...r.loot.filter(l=>l.dropped)]){
+      if(!blocked(a.x,a.y,desk,CFG.RAD))continue;
+      const front=toMap(flat,local(flat,a).x,desk.ly-desk.h*.5-CFG.RAD-.04);
+      Object.assign(a,{x:front.x,y:front.y});
+      if(a.path)a.path=null;
+      if(a.dropped&&r.pin?.id===a.id)Object.assign(r.pin,front);
+    }
+  }
+  for(const a of r.loot){
+    const l=siteOf(a);
+    if(!l){
+      const def=lootSites.find(v=>v[0]===a.id);
+      if(def)a.name=def[1];
+      if(r.pin?.id===a.id)r.pin.name=a.name;
+      continue;
+    }
+    if(a.delivery)a.side=l.id;
+    Object.assign(a,{name:l.name,x:l.x,y:l.y});
+    if(r.pin?.id===a.id)Object.assign(r.pin,{x:l.x,y:l.y,name:l.name});
+  }
+}
 const lootSites=[
- ['battery','У кассы',43.2,27.7,{battery:1,water:1},'order'],
- ['cold','Холодильник',37.1,27.8,{ration:2,water:1}],['crate','Под прилавком',46.45,22.2,{rag:2,jar:1}],
+ ['battery','Прилавок с фруктами',43.2,27.7,{battery:1,water:1},'order'],
+ ['cold','Сумка-холодильник',37.1,27.8,{ration:2,water:1}],['crate','У входа',46.45,22.2,{rag:2,jar:1}],
  ['coffee','Кофейня',...spot('cafe',3.3,2.4),{coffee:2,ration:1},'diary'],['kitchen','Кухня',...spot('cafe',-4.9,-1.4),{water:2,ration:2,jar:1}],
- ['lobby','Вещевой ящик',26,17.4,{rag:2,jar:1,plank:1}],
- ['car','У бордюра',35,12.5,{band:1,jar:1}],['loading','Кузов',52.8,18,{parts:2,plank:1}],
- ['garage','Стол мастера',...spot('garage',1,3.5),{fuse:1,parts:2},'photo'],['hose','Подъёмник',...spot('garage',-5.2,0.9),{parts:2,plank:2}],
- ['ambulance','Скорая помощь',27,34.1,{kit:1,band:2},'chart'],
- ['firstaid','Витрина',...spot('clinic',-5,-1.9),{pills:2,band:1}],['back','Подсобка',...spot('clinic',5.5,3.4),{rag:2,band:1}],
- ['parcel','Ячейка 15',...spot('post',-4.7,2.8),{fuse:1,parts:1},'stub'],['mail','Стол у окна',...spot('post',2.3,-3.6),{coffee:1,jar:2}],
+ streetLoot('lobby',{rag:3}),
+ streetLoot('car',{band:1,jar:1}),streetLoot('loading',{parts:1,plank:3,jar:1}),
+ ['garage','Инструменты мастера',...spot('garage',1,3.5),{fuse:1,parts:2},'photo'],['hose','Запас деталей',...spot('garage',-5.2,0.9),{parts:2,plank:2}],
+ streetLoot('ambulance',{kit:1,band:2},'chart'),
+ ['firstaid','Аптечка',...spot('clinic',-5,-1.9),{pills:2,band:1}],['back','Чистое бельё',...spot('clinic',5.5,3.4),{rag:2,band:1}],
+ ['parcel','Ячейка 15',...spot('post',-4.7,2.8),{fuse:1,parts:1},'stub'],['mail','Почта у входа',...spot('post',2.3,-3.6),{coffee:1,jar:2}],
  ['linen','Корзина',...spot('laundry',-5,1.5),{rag:3,band:1}],['spout','Синий бак',...spot('laundry',4.45,3),{water:3,jar:1}],
- ['alley','Старая коляска',52.89,23.04,{water:1,parts:1,rag:1}],
- ['kiosk','Киоск',28.4,61.1,{coffee:1,water:1,ration:1}],
+ streetLoot('alley',{water:1,ration:1,jar:2}),
+ streetLoot('kiosk',{coffee:1,water:1}),
  ['locker','Раздевалка',...spot('school',6.3,3),{rag:2,band:1},'card'],['canteen','Столовая',...spot('school',-5.5,-2.4),{ration:2,water:2}],
- ['key','Письменный стол',...spot('flat',-2.6,3.6),{key:1,coffee:1},'photo'],['box','Под кроватью',...spot('flat',5.3,0.9),{jar:2,rag:1}],
- ['spares','Склад',...spot('power',-4.9,0.8),{parts:2,plank:1}],['depot','Пост дежурного',67.81,88.45,{water:1,band:2}],
- ['locker2','Чужая сумка',57.85,56.23,{parts:1,rag:2}],['van','Багажник',46.28,50.56,{jar:2,plank:1}],
- ['siding','Кабина',29,82.65,{band:1,plank:2,parts:1}]
+ ['key','Письменный стол',...spot('flat',-2.6,3.6),{key:1,coffee:1},'photo'],['box','Банки у окна',...spot('flat',5.3,0.9),{jar:2,rag:1}],
+ ['spares','Склад',...spot('power',-4.9,0.8),{parts:2,plank:1}],streetLoot('depot',{water:1,band:2}),
+ streetLoot('locker2',{parts:1,rag:1}),streetLoot('van',{parts:2,rag:1}),
+ streetLoot('siding',{band:1,plank:2,parts:1})
 ];
 const cast=[
  [42.15,14.4,90],[29,19,75],[56,20,140],[11,11.4,130],[24.8,22,10],[22,27,178],
@@ -342,7 +428,7 @@ function create(seed=CFG.seed,options={}){
     if(!free(r,px,py,.4))continue;
     spawn(r,k||'walker',px,py,i===0?a*Math.PI/180:a*Math.PI/180+rand(r)*.62-.31,i>0&&i%3===0&&!room({x,y}));
   }
-  Shift.initArms(r);
+  Shift.initArms(r);Shift.initStreet(r);
   return r;
 }
 function goal(r){
@@ -362,10 +448,11 @@ function vault(r,h,id){
   if(!a||dist(h,a.win)>CFG.USE||h.energy<6)return false;
   const dest=portal(a,true,!inside(h,a),1.08);
   if(!free(r,dest.x,dest.y))return false;
-  r.task={kind:'vault',at:r.t,duration:r.trick==='vault'?CFG.quickVault:CFG.vault,id,x:h.x,y:h.y,to:dest};
-  h.vx=h.vy=0;h.a=angle(h,dest);h.energy-=6;
-  emit(r,'vault',{...a.win,quiet:r.trick==='vault'});
-  if(r.trick!=='vault')Shift.noise?.(r,h,3.8,'vault');
+  const loud=h.restAt>r.t,quick=r.trick==='vault',quiet=quick&&!loud&&h.gait==='sneak';
+  r.task={kind:'vault',at:r.t,duration:quick?CFG.quickVault:CFG.vault,id,x:h.x,y:h.y,to:dest,loud};
+  h.vx=h.vy=0;h.a=angle(h,dest);h.energy=Math.max(0,h.energy-(loud?CFG.effort.runningVault:6));
+  emit(r,'vault',{...a.win,quiet,loud});
+  if(!quiet)Shift.noise(r,h,loud?CFG.attention.vaultSound:h.gait==='sneak'?3.8:9,'vault');
   return true;
 }
 function act(r,c){
@@ -376,7 +463,10 @@ function act(r,c){
   if(r.phase==='play'&&!r.task){
     if(c.type==='door')return interactDoor(r,r.hero,c);
     if(c.type==='vault')return vault(r,r.hero,c.id);
-    if(c.type==='gait'&&CFG.pace[c.mode]){r.hero.gait=c.mode;emit(r,'gait',{mode:c.mode});return true;}
+    if(c.type==='gait'&&CFG.pace[c.mode]){
+      if(c.mode==='run'&&Shift.outOfBreath(r))return false;
+      r.hero.gait=c.mode;emit(r,'gait',{mode:c.mode});return true;
+    }
     if(Shift.action&&Shift.action(r,c))return true;
   }
   return Shift.manage?Shift.manage(r,c):false;
@@ -386,9 +476,11 @@ function stepHero(r,inp){
   let len=Math.hypot(x,y);
   if(!Number.isFinite(len)){len=0;x=y=0;}
   if(len>1){x/=len;y/=len;}
-  if(h.gait==='run'&&h.energy<=1){h.gait='walk';emit(r,'tired');}
+  const cost=CFG.effort;
+  if(h.gait==='run'&&h.energy<=1){h.gait='walk';h.tiredUntil=r.t+cost.catch;emit(r,'tired');}
   const swing=h.swing,moveScale=swing?(swing.hit?CFG.melee.followStep:CFG.melee.windStep):1;
-  const sp=moveScale*CFG[h.gait]*(h.hp<29?.78:1)*(h.gait==='sneak'&&r.up.sole?1.18:1);
+  const traffic=len>.01?Shift.crowding(r,x,y):1;
+  const sp=traffic*moveScale*CFG[h.gait]*(h.hp<29?.78:1)*(h.gait==='sneak'&&r.up.sole?1.18:1);
   const a=1-Math.exp(-CFG.acceleration*dt);
   h.vx+=(x*sp-h.vx)*a;h.vy+=(y*sp-h.vy)*a;
   const x0=h.x,y0=h.y;
@@ -410,7 +502,16 @@ function stepHero(r,inp){
     Shift.noise?.(r,h,rad,'step');
   }
   const sprint=h.gait==='run'&&d>.002;
-  if(!swing)h.energy=clamp(h.energy+dt*(sprint?(h.coffee>r.t?-6:-10):h.still>.22?14:h.gait==='sneak'?8:4.7),0,100);
+  if(sprint)h.restAt=r.t+cost.breath;
+  if(!swing){
+    // Сбросить темп на виду у стаи недостаточно. За углом и при остановке
+    // восстанавливаем обычное дыхание. Против одного или двух всё как прежде.
+    const moving=(h.gait==='sneak'?cost.creep:cost.walk)*(h.energy>=CFG.melee.dashCost&&r.street.eyes>=cost.watchers?cost.underWatch:1);
+    const recovery=h.still>.22?cost.rest:moving;
+    const gain=sprint?-(h.coffee>r.t?cost.coffee:cost.run):r.t<(h.restAt||0)?0:recovery;
+    h.energy=clamp(h.energy+dt*gain,0,100);
+  }
+  if(h.tiredUntil&&!Shift.outOfBreath(r)){h.tiredUntil=0;emit(r,'rested');}
 }
 function tick(r,inp={}){
   const dt=CFG.DT;
@@ -428,10 +529,10 @@ function tick(r,inp={}){
   }
   Shift.brawlTick(r,inp);
   Shift.people?.(r);
-  if(r.phase==='play')Shift.life?.(r);
+  if(r.phase==='play'){Shift.streetTick(r);Shift.life?.(r);}
   if(r.phase==='play'&&r.task&&r.task.kind!=='vault'&&r.t-r.task.at+1e-8>=r.task.duration)Shift.complete(r);
 }
-return {CFG,map,rooms,roomBy,toMap,local,portal,bank,district,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
+return {CFG,map,sites,siteByProp,siteOf,indoor,alignSites,carAngle,rooms,roomBy,toMap,local,portal,bank,district,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
   free,see,clear,trace,route,slide,intersects,create,goal,emit,spawn,act,tick};
 })();
 /* КОНЕЦ ЯДРА */

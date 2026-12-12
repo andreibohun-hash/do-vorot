@@ -4,7 +4,7 @@
 const C=Shift,{CFG,clamp,dist}=C,$=id=>document.getElementById(id);
 const slot='do-vorot.v6',practiceSlot=slot+'.practice',frame=$('frame'),params=new URLSearchParams(location.search);
 const G={panel:'',revision:0,back:[],arm:false,joy:null,bot:null,speed:1,invincible:false,debug:false,
-  ready:false,preview:false,practice:false,log:[],outro:0};
+  ready:false,preview:false,waiting:false,practice:false,log:[],outro:0};
 let r=C.create(),scene,ui,seen=0,saveAt=0,last=0,carry=0,sndAt=0,blocked=false;
 let latest=0;
 const keys=new Set();
@@ -14,10 +14,10 @@ let pressed=null;
 const lessons=[
   ['pair','Двое в переулке','Коснись первого круга. От второго проведи по стрелке. Заверши связку касанием.'],
   ['heavy','Громила','Коснись круга, зажми следующий до заполнения и проведи по стрелке от последнего.'],
-  ['turn','Тихий захват','Подкрадись со спины. Два тихих движения помогут не поднять тревогу.'],
-  ['counter','Перехват','Если толкнуть в момент замаха зомби, откроется добивание. Касание и взмах.'],
-  ['toss','Переброс','Коснись круга и проведи по стрелке. Ранний ответ вернёт немного сил.'],
-  ['sweep','Подсечка','Последняя связка, затем можно вернуться к своей смене.']
+  ['turn','Перехват','Коснись круга, затем проведи от второго по стрелке. При успехе никто не услышит.',0],
+  ['solo','Подсечка','Сначала проведи вниз по стрелке, затем коснись второго круга.',1],
+  ['solo','Переброс','Удерживай первый круг до заполнения. Затем проведи вверх и заверши касанием.',2],
+  ['solo','Разворот','Проведи вниз, зажми второй круг и заверши взмахом в сторону.',3]
 ];
 function log(kind,name,info={}){
   const line={t:+r.real.toFixed(3),kind,name,info};G.log.push(line);
@@ -39,7 +39,7 @@ function read(key=slot){
 }
 function stop(){
   if(r.fight?.holdAt!=null)C.act(r,{type:'release'});
-  keys.clear();G.joy=null;G.attack=null;G.gesture=null;G.aim=null;ui?.stick(null);
+  keys.clear();G.waiting=false;G.joy=null;G.attack=null;G.gesture=null;G.aim=null;ui?.stick(null);
 }
 function dirty(){G.revision++;ui?.refresh();}
 function enter(id,replace=false){
@@ -83,13 +83,14 @@ function events(){
   if(must)save();
 }
 function act(c){
+  G.waiting=false;
   const before=r.event,phase=r.phase;
   const ok=C.act(r,c);events();
   if(phase!==r.phase){G.back=[];G.panel='';G.arm=false;stop();if(phase==='won')G.outro=0;}
   if(ok){dirty();if(!G.bot)save();}
   else if(r.event===before&&!['tap','swipe','hold','release'].includes(c.type)){
     if(r.hero.swing&&c.type==='strike')return ok;
-    const reason={switchArm:'Сначала заверши действие',strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Нужна передышка':'Подпусти ближе',
+    const reason={gait:C.outOfBreath(r)?'Передохни до '+CFG.effort.again+' сил':'Закончи действие',switchArm:'Сначала заверши действие',strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Нужна передышка':'Подпусти ближе',
       mend:'Нужна деталь',door:'Освободи дверной проём',vault:'Нужны силы, чтобы перелезть',push:'Подпусти ближе и переведи дух',
       pack:'Рюкзак полон',use:'Сейчас это не нужно',build:'Собери нужные материалы',take:'Нет места. Освободи рюкзак',
       throw:'Выбери свободное место в пределах 15 м',make:'Нужно 2 лоскута ткани'};
@@ -119,6 +120,7 @@ function choose(id,key,el,x,y){
   const k=key||'',h=r.hero;
   if(!['main','alt','gait','strike'].includes(id))Sound.ev({type:'ui'},r);
   log('input',id,{key:k});
+  if(id!=='main'&&id!=='alt')G.waiting=false;
   switch(id){
     case 'quickUse':act({type:'use',id:k});break;
     case 'hand':{
@@ -133,6 +135,7 @@ function choose(id,key,el,x,y){
     }
     case 'sparKit':sparKit(k);break;
     case 'meetMarta':goto('medic');break;
+    case 'escapeDrill':goto('stealth');break;
     case 'escort':
       if(G.panel==='medic'){resume();act({type:'talk',id:'marta'});}
       break;
@@ -145,7 +148,10 @@ function choose(id,key,el,x,y){
     case 'gait':act({type:'gait',mode:k});G.arm=false;break;
     case 'main':case 'alt':{
       const a=Interface.actions(r,G)[id==='main'?0:1];
-      if(a)act({type:a.type,id:a.id});break;
+      if(a?.type==='wait'){
+        G.waiting=!G.waiting;Sound.ev({type:'ui'},r);dirty();
+      }else if(a)act({type:a.type,id:a.id});
+      break;
     }
     case 'arm':
       if(r.task){ui.show('Закончи действие или отойди');break;}
@@ -238,6 +244,7 @@ function down(e){
   if(G.panel||!['play','fight'].includes(r.phase))return;
   const el=e.target.closest('button,a'),strike=el?.dataset.do==='strike';
   if(el&&!strike)return;
+  G.waiting=false;
   if(e.cancelable)e.preventDefault();
   const p=local(e);
   if(r.phase==='fight'){
@@ -299,7 +306,8 @@ function key(e){
   if(r.phase==='fight'){
     const c=C.cue(r);if(!c)return;
     if(c.gesture==='swipe'){
-      if(code===(c.toX>c.x?'ArrowRight':'ArrowLeft'))act({type:'swipe',x:c.x,y:c.y,toX:c.toX,toY:c.toY});
+      const key=c.direction==='up'?'ArrowUp':c.direction==='down'?'ArrowDown':c.toX>c.x?'ArrowRight':'ArrowLeft';
+      if(code===key)act({type:'swipe',x:c.x,y:c.y,toX:c.toX,toY:c.toY});
     }else if(code==='Space'||code==='Enter')act({type:c.gesture,x:c.x,y:c.y});
     draw();return;
   }
@@ -343,6 +351,7 @@ function step(player){
   const p=player||(G.bot?C.botInput(r,G.bot):input());
   if(G.invincible){r.hero.immune=r.t+1;r.hero.hp=100;r.hero.energy=100;}
   C.tick(r,p);events();
+  if(G.waiting&&!C.canWait(r))G.waiting=false;
   if(G.spar){
     if(r.stats.kills>=G.spar.count&&G.spar.wonAt===null)G.spar.wonAt=r.real;
     if(r.phase==='dead'||(r.phase==='play'&&G.spar.wonAt!==null&&r.real-G.spar.wonAt>.93)){
@@ -352,14 +361,18 @@ function step(player){
   if(G.invincible&&r.phase==='play')r.hero.hp=100;
   if(r.real>saveAt&&(!G.preview||G.practice))save();
 }
-function tick(sec,player){
+function tick(sec,player,interactive=false){
   if(G.panel)return;
   carry+=sec;
-  while(carry>=CFG.DT-1e-8){
+  while(true){
+    // Идут обычные шаги мира. Если к нам повернул ходок, остаток времени
+    // этого же кадра снова идёт в обычном темпе. drive() всегда в игровых секундах.
+    const delta=interactive&&G.waiting?CFG.DT/CFG.signal.pass:CFG.DT;
+    if(carry<delta-1e-8)break;
     if(G.panel){carry=0;break;}
     if(!G.bot&&!['fight','play'].includes(r.phase)){carry=0;break;}
     if(r.phase==='won'||r.phase==='dead'){carry=0;break;}
-    step(player);carry-=CFG.DT;
+    step(player);carry-=delta;
   }
 }
 function draw(dt=1/60){
@@ -377,7 +390,7 @@ function frameLoop(now){
     }else if(G.outro>0&&G.outro<Stage.endTime&&!G.panel){
       G.outro+=Math.min(.2,elapsed);draw(elapsed);
     }else if(active&&G.speed>0){
-      const seconds=Math.min(elapsed,.5);tick(seconds*G.speed*(G.arm?CFG.aimSpeed:1));
+      const seconds=Math.min(elapsed,.5);tick(seconds*G.speed*(G.arm?CFG.aimSpeed:1),undefined,true);
       draw(Math.min(.14,seconds));
     }else if(now-latest>250)ui.draw(r);
     if(now>sndAt){Sound.tick(r,!active);sndAt=now+205;}
@@ -425,8 +438,8 @@ function grant(){
   r.rack=['axe','flare'].map(id=>C.newArm(r,id));dirty();
 }
 function lesson(i,wait=false){
-  const [name,title,body]=lessons[i],settings={...r.settings};
-  goto(name);
+  const [name,title,body,routine]=lessons[i],settings={...r.settings};
+  goto(name,CFG.seed,routine);
   r.settings=settings;Sound.control(settings,!document.hidden);scene.quality(settings.low?'low':'full');
   G.lesson={i,title,body,count:lessons.length};
   // Не запускаем отсчёт на заставке, даже если человек открыл ссылку и отвлёкся.
@@ -440,12 +453,13 @@ function sparKit(id){
   r.arms=[C.newArm(r,id),C.newArm(r,id==='pan'?'bat':'pan')];
   dirty();
 }
-function goto(name,seed=CFG.seed){
+function goto(name,seed=CFG.seed,routine=0){
+  if(name==='combos')return lesson(2,true);
   if(name==='duel')return lesson(0,true);
   const settings={...r.settings};
   protect();
   reset(C.create(seed),true);G.debug=true;
-  if(name==='streetfight'||name==='medic'){
+  if(name==='streetfight'||name==='medic'||name==='stealth'){
     Object.assign(r.settings,settings);
     Sound.control(r.settings,!document.hidden);scene?.quality(r.settings.low?'low':'full');
   }
@@ -456,7 +470,8 @@ function goto(name,seed=CFG.seed){
   const home=()=>{
     r.belt.battery=1;packed();locate(42,7.44);C.act(r,{type:'home'});Object.assign(r.stored,{parts:4,plank:3,rag:4,water:1,ration:2});
   };
-  if(['double','pair','counter','heavy','finish','turn','toss','sweep','cross'].includes(name)){
+  if(['double','pair','counter','heavy','finish','turn','solo','toss','sweep','cross'].includes(name)){
+    r.stats.finishers=routine;
     r.zombies=[];
     const quiet=['turn','finish'].includes(name);
     const z=C.spawn(r,name==='heavy'?'loader':'walker',42,10.82,quiet?Math.PI/2:-Math.PI/2);
@@ -480,6 +495,22 @@ function goto(name,seed=CFG.seed){
     if(demo){
       G.spar={count:r.zombies.length,wonAt:null,id};enter('spar',true);
     }
+  }
+  if(name==='stealth'){
+    // Фил только что завернул за кассу. Последняя замеченная точка по ту сторону
+    // киоска, дальше ходоки ищут по обычным правилам. Можно доиграть до вагона.
+    const stop=C.sites.siding;
+    locate(stop.x,stop.y);h.gait='walk';h.noise=3.75;r.street.heat=76;r.street.last=0;
+    r.flags.radio=r.flags.doctor=r.flags.power=true;r.belt.key=1;
+    r.survivors.marta.state='safe';r.trick='ear';r.bag.jar=0;
+    r.zombies=[];
+    for(const [x,y] of [[36.4,86.51],[37.32,87.6],[38.8,87.9]]){
+      const z=C.spawn(r,'walker',x,y,-.4);C.wake(r,z,{x:39.2,y:86.2});
+    }
+    for(const [x,y] of [[34,81],[46,85],[47,78],[42.6,76.8],[36,78.1]])C.spawn(r,'walker',x,y,-1.45);
+    C.act(r,{type:'mark',id:stop.id});
+    for(let i=0;i<23;i++)C.tick(r);
+    enter('hush',true);
   }
   if(name==='hungry'){packed();h.food=13;h.water=21;}
   if(name==='arms'){
@@ -522,12 +553,13 @@ function state(){
   return {ready:G.ready,v:r.v,seed:r.seed,preview:G.preview,phase:r.phase,panel:G.panel,paused:!!G.panel,
     unlockAll:!!r.unlockAll,approach:r.approach,pin:r.pin&&{...r.pin},lure:G.aim?C.lureTargets(r,G.aim.target):[],
     x:h.x,y:h.y,hp:h.hp,energy:h.energy,water:h.water,food:h.food,gait:h.gait,noise:h.noise,hidden:h.hidden,
+    street:{...r.street,alarm:r.street.alarm&&{...r.street.alarm}},quiet:C.quiet(r),tired:C.outOfBreath(r),waiting:G.waiting,
     t:r.t,real:r.real,clock:r.clock,day:C.day(r),weather:r.weather,kills:r.stats.kills,stats:{...r.stats},
     district:C.district(h),weapon:C.weapon(r).id,arms:r.arms.map(a=>a&&{...a}),rack:r.rack.map(a=>({...a})),ammo:r.ammo,
     swing:h.swing?{...h.swing}:null,finisher:C.opportunity(r).why,shots:r.fight?.shots.map(q=>q.gesture),
-    cue:C.cue(r),fight:r.fight?.stage,clip:C.current(r)?.clip,goal:C.goal(r).title,target:C.goal(r).target,
+    cue:C.cue(r),fight:r.fight?.stage,routine:r.fight?.routine,series:r.fight?.title,clip:C.current(r)?.clip,goal:C.goal(r).title,target:C.goal(r).target,
     action:Interface.actions(r,G)[0]?.type,bag:{...r.bag},belt:{...r.belt},up:{...r.up},flags:{...r.flags},trick:r.trick,
-    train:Stage.rail(r,G.outro).state,speed:G.speed,bot:G.bot?.policy||null,arm:G.arm,aim:C.aim(r,G.aim?.target),hear:C.hear(r),lesson:G.lesson?.i,spar:G.spar&&{...G.spar},
+    train:Stage.rail(r,G.outro).state,call:r.tram?.via||null,speed:G.speed,bot:G.bot?.policy||null,arm:G.arm,aim:C.aim(r,G.aim?.target),hear:C.hear(r),lesson:G.lesson?.i,spar:G.spar&&{...G.spar},
     audio:Sound.debug(),saved:!blocked&&!G.preview,...scene?.metrics()};
 }
 window.DO_VOROT={

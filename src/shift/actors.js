@@ -239,10 +239,10 @@ function create(scene,shadow){
     }
     for(const a of Object.values(r.survivors)){
       const atHome=a.state==='safe',x=atHome?(a.id==='marta'?40:44):a.x,y=atHome?5.4:a.y;
-      if(dist(h,{x,y})>17||(!atHome&&!see(r,h,{x,y})))continue;
+      if(dist(h,{x,y})>17||(!atHome&&!a.cross&&!see(r,h,{x,y})))continue;
       const hop=a.cross?arc((r.t-a.cross.at)/Shift.CFG.vault):0;
       const b=get(a.id,a.id);
-      const yaw=atHome?1.51:a.state==='wait'||a.cv<.07?angle(a,h):a.a??-1.6;
+      const yaw=atHome?1.51:a.state==='wait'?angle(a,h):a.a??-1.6;
       b.look=b.owner===a?b.look+wrap(yaw-b.look)*(1-Math.exp(-11*dt)):yaw;b.owner=a;
       set(b,x,y,b.look,0,.82*hop);b.guest.pose(a,r,atHome,hop);
     }

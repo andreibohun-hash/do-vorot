@@ -245,11 +245,12 @@ function at(r){
   const still=1-smooth(t/.136);
   h.guard=kind==='turn'?settle:Math.max(still*.7,settle);
   h.relax=settle*(s.soft?0:1);
-  const face=behind?a:a+Math.PI;
+  // При тихом подходе все движения сохраняют исходную сторону противника.
+  const rear=s.rear??behind,face=rear?a:a+Math.PI;
   const inter=same?1:intro*blend;
   const enemyYaw=s.origin.a+wrap(face-s.origin.a)*inter;
   const stunned={...enemy,cr:.9,sx:.47,hx:.23,hz:.19,rl:.37,ro:.58,sy:.18};
-  let foeP=mix(behind?{ll:.13,rl:.12,cr:.18,sx:.34,hx:.25}:enemy,dazed,smooth((t-.27)/.117));
+  let foeP=mix(rear?{ll:.13,rl:.12,cr:.18,sx:.34,hx:.25}:enemy,dazed,smooth((t-.27)/.117));
   const shove=s.soft?(capture?-.054:.124)*arc((t-hit)/.29):0;
   if(s.soft)foeP=mix(foeP,stunned,smooth((t-.384)/.218));
   if(same)foeP=mix(stunned,foeP,smooth((t-.083)/.23));
@@ -263,8 +264,12 @@ function at(r){
   }
   const k=foe.grounded?smooth((u-hit)/.538):0;
   const take=stage==='intro'?smooth(dt/.415):1;
-  const az=a-f.shots[0].side*(kind==='counter'?1.81:1.41)+.231*wind-.16*settle+Math.sin((r.real-f.started)*1.12)*.085;
-  const elevation=(behind?.25:sweep?.343:kick?.22:.208)+.159*k+.04*bad;
+  const camAngle=k=>k==='counter'?1.81:1.41;
+  const pitch=k=>k==='turn'?.25:k==='sweep'?.343:k==='cross'?.22:.208;
+  const anchor=prev?.clip||kind;
+  const track=lerp(camAngle(anchor),camAngle(kind),blend);
+  const az=a-f.shots[0].side*track+.231*wind-.16*settle+Math.sin((r.real-f.started)*1.12)*.085;
+  const elevation=lerp(pitch(anchor),pitch(kind),blend)+.159*k+.04*bad;
   // К концу кадра центр пары смещается от стоп к упавшим плечам.
   const drift=(s.big?.409:.241)*k,course=z?.rest?.dir??a;
   const focus={x:lerp(h.x,foe.x,.48)+drift*Math.cos(course),y:lerp(h.y,foe.y,.48)+drift*Math.sin(course),z:(s.big?1.19:1.12)-.288*k};

@@ -170,6 +170,8 @@ function traces(scene,shadow){
   const pointer=groundMesh(scene,new T.RingGeometry(.74,.816,44,1,.48,TAU-.96),flat(teal,.84));
   const arrow=new T.Mesh(new T.ConeGeometry(.15,.42,4),flat(teal,.92));scene.add(arrow);
   const arcs=[],rings=[],bags=new Map();
+  const cover=groundMesh(scene,new T.RingGeometry(.863,.94,60,1,Math.PI/2,-TAU),flat(teal,.95));
+  const wave=groundMesh(scene,new T.RingGeometry(.935,1,54),flat(0xff754f,.92));
   let lootList=null;
   const jar=new T.Group();scene.add(jar);
   new Town.Batch().cyl(0,0,0,.148,.148,.29,0x538e88).cyl(0,0,.13,.16,.16,.054,0xf4d078).build(jar);
@@ -194,17 +196,8 @@ function traces(scene,shadow){
     burst.instanceMatrix.needsUpdate=true;
   }
   function parcel(a){
-    const pack=new T.Group();scene.add(pack);
-    const main=Object.keys(a.goods).find(id=>C.item[id]?.key),goods=a.goods;
-    const color=main?0x9e6239:goods.ration?0x577658:goods.water?0x467687:goods.band?0x9b4934:0x857a55;
-    const b=new Town.Batch();
-    b.box(0,0,.242,.78,.55,.42,color).box(0,0,.39,.83,.57,.17,0x302f2e).box(0,0,.467,.814,.56,.091,color)
-      .box(0,0,.577,.31,.095,.15,0x333735);
-    for(const e of [-1,1])b.box(e*.25,0,.32,.063,.583,.396,0xb5a375);
-    b.glow(0,-.294,.369,.13,.032,.144,main?amber:0xcef9df);
-    if(goods.kit||goods.band||goods.pills)b.glow(0,0,.52,.217,.078,.024,white).glow(0,0,.52,.078,.233,.025,white);
-    b.build(pack);pos(pack,a.x,a.y,.02);pack.rotation.y=Math.sin(a.x)*.34;
-    return pack;
+    const group=StreetArt.goods(a);
+    group.rotation.y=C.indoor(a)?.angle??Math.sin(a.x)*.34;scene.add(group);return group;
   }
   const dashed=new T.InstancedMesh(Town.geo.ball,new T.MeshBasicMaterial({color:0xffe6a3,depthWrite:false,transparent:true,opacity:.94}),18);
   dashed.frustumCulled=false;scene.add(dashed);
@@ -230,8 +223,22 @@ function traces(scene,shadow){
     let count=0,n=0;
     pointer.visible=arrow.visible=!s&&r.phase==='play'&&G.panel!=='medic';
     combat(r,cast,pointer.visible&&!G.arm&&!r.task);
+    const street=r.street,alarm=street.alarm;
+    const age=alarm?(r.t-alarm.at)/1.17:2;
+    cover.visible=pointer.visible&&street.cover;
+    if(cover.visible){
+      pos(cover,h.x,h.y,.089);
+      cover.geometry.setDrawRange(0,6*Math.floor(60*clamp((r.t-street.start)/CFG.attention.hide)));
+      cover.material.opacity=street.hiding?.48:.98;
+    }
+    wave.visible=pointer.visible&&age<1;
+    if(wave.visible){
+      pos(wave,alarm.x,alarm.y,.14);
+      wave.scale.setScalar(.81+(alarm.radius||CFG.attention.range)*.51*age);
+      wave.material.opacity=.93*(1-age);
+    }
     if(pointer.visible){
-      const color=h.hidden?0x5eff88:h.gait==='run'?amber:teal;
+      const color=street.eyes?0xff7350:street.hiding?0x8af6df:h.hidden?0x5eff88:h.gait==='run'?amber:teal;
       pointer.material.color.setHex(color);arrow.material.color.setHex(color);
       pos(pointer,h.x,h.y,.076);pointer.rotation.z=h.a;
       pos(arrow,h.x+Math.cos(h.a)*.94,h.y+Math.sin(h.a)*.94,.131);arrow.rotation.set(0,h.a,-TAU/4,'YXZ');
@@ -249,7 +256,7 @@ function traces(scene,shadow){
         const ring=rings[n++];ring.visible=true;
         pos(ring,e.x,e.y,.086);ring.scale.setScalar(.04+e.radius*(1-(1-u)**2));
         ring.material.opacity=(e.kind==='step'?.32:.83)*(1-u)**1.62;
-        ring.material.color.setHex(e.kind==='jar'?teal:e.radius>=8?0xff9659:white);
+        ring.material.color.setHex(e.kind==='jar'?teal:e.kind==='struggle'?0xff5038:e.radius>=8?0xff9659:white);
       }
       if(r.t-h.push<.52){
         const t=(r.t-h.push)/.52;
@@ -283,19 +290,24 @@ function traces(scene,shadow){
     }
     for(const m of bags.values())m.visible=false;
     for(const a of r.loot){
-      if(a.open&&!C.contents(a)||dist(h,a)>18||!C.see(r,h,a))continue;
+      if(C.siteOf(a)||a.open&&!C.contents(a)||dist(h,a)>18||!C.see(r,h,a))continue;
       if(!bags.has(a))bags.set(a,parcel(a));
       const b=bags.get(a);b.visible=!s||dist(a,s.focus)>1.8;
-      pos(b,a.x,a.y,.02);
+      const place=C.indoor(a)||a;
+      pos(b,place.x,place.y,place.base??.02);
+      const data=b.userData;
+      if(data.prize)data.prize.visible=!!a.goods[a.id];
+      data.supplies.visible=a.dropped||!!C.count(a.goods)&&!(a.id==='battery'&&data.prize.visible);
       const id=a.open&&a.weapons?.[0]?.id;
       if(id!==b.userData.arm){
-        if(b.userData.gear)b.remove(b.userData.gear);
+        if(data.gear){b.remove(data.gear);data.gear=null;}
         b.userData.arm=id;
         if(id){
           const g=b.userData.gear=Gear.replica(id);
           g.position.set(-.31,.758,.095);g.rotation.set(.05,.21,-1.43);b.add(g);
         }
       }
+      if(data.gear)data.gear.position.y=(data.supplies.visible||data.prize?.visible) ? .758 : .148;
     }
   };
 }
@@ -320,7 +332,7 @@ function create(host){
   const shadow=radial([[0,1],[.39,.86],[.69,.41],[1,0]]);
   const flare=radial([[0,1],[.064,.74],[.21,.36],[.48,.13],[.72,.05],[1,0]]);
   const tile=new T.PlaneGeometry(1,1);
-  const town=Town.art(scene);
+  const town=Town.art(scene),sites=StreetArt.mount(town);
   const circuit=town.houses.find(k=>k.circuit).circuit;
   const cast=Cast.create(scene,shadow),fx=traces(scene,shadow),air=weather(scene);
   const lights=town.lights.map(l=>{
@@ -534,7 +546,7 @@ function create(host){
       face.position.set(r.hero.x,2.84,-r.hero.y);face.intensity=6.4;
       cam.near=Math.max(.15,a.d-1.38);cam.updateProjectionMatrix();
     }
-    cast.update(r,s,dt,outro,portraitTime);fx(r,cast,s,G);air(r,s,outro);
+    cast.update(r,s,dt,outro,portraitTime);sites(r);fx(r,cast,s,G);air(r,s,outro);
     renderer.render(scene,cam);
     st++;avg=.972*avg+.028*(performance.now()-t);
   }

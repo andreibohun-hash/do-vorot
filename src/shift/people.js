@@ -129,12 +129,25 @@ function create(kind){
     new T.MeshBasicMaterial({transparent:true,opacity:.76,color:0x75ffe0,side:T.DoubleSide,depthWrite:false}));
   halo.rotation.x=-Math.PI*.5;halo.position.y=.044;model.add(halo);
   function pose(a,r,home,jump,portraitTime=null){
-    const h=r.hero,t=portraitTime??(r.real+(!doc?1.42:0)),move=clamp((a.cv||0)/3.2),ph=a.step||0;
+    const h=r.hero,t=portraitTime??(r.real+(!doc?1.42:0)),cfg=Shift.CFG.escort;
+    const v=home||a.state!=='follow'?0:a.cv||0,ph=a.step||0;
+    const run=clamp((v-cfg.pace)/(cfg.catchUp-cfg.pace));
+    const move=clamp(v/cfg.pace)*(.77+.23*run),weight=clamp(v/1.76)*(1-jump);
     const close=Shift.dist(h,a)<6.6;
     const hello=(home?.52:a.state==='wait'&&close?1:0)*(.5+.5*Math.cos(t*1.52-1.6));
     const blink=Math.abs(Math.sin(t*.87+.34));
     eyes.scale.y=blink<.062?.09:1;
-    pelvis.position.y=.718+.031*move*Math.abs(Math.sin(ph))+.009*Math.sin(t*3);
+    // Шаг задан пройденным путём. Во время опоры подошва движется назад
+    // ровно со скоростью корпуса. На переносе поднимаем её по дуге.
+    const length=cfg.stride+(cfg.fastStride-cfg.stride)*run,stance=.5-.128*run;
+    let height=.71+.003*Math.sin(t*3)-weight*(.013+.059*Math.cos(ph)**2);
+    for(const limb of limbs){
+      const phase=(ph/Shift.TAU+(limb.s<0?.5:0))%1,u=clamp((phase-stance)/(1-stance));
+      limb.x=weight*2*length*(stance*.5-phase+u*u*(3-2*u));
+      limb.y=.108+weight*(.13+.078*run)*Math.sin(Math.PI*u)**2;
+      height=Math.min(height,.016+limb.y+Math.sqrt(Math.max(.01,.588**2-limb.x**2)));
+    }
+    pelvis.position.y=height;
     torso.rotation.z=-.03-.104*move+.035*Math.sin(t*2.7);
     torso.rotation.y=.118*move*Math.sin(ph)-hello*.17;
     face.rotation.z=.074+.04*Math.sin(t*3.23)-.08*move;
@@ -144,16 +157,17 @@ function create(kind){
     bag.rotation.z=-.11-.24*move*Math.sin(ph+.55);
     bag.visible=!doc||a.state!=='wait';
     halo.visible=!home&&portraitTime===null;halo.material.opacity=.65+.22*Math.cos(t*3.04);
-    for(const {s,upper,fore,thigh,leg,shoe} of limbs){
-      const swing=s*Math.sin(ph)*move,wave=s<0?hello:0;
+    for(const {s,upper,fore,thigh,leg,shoe,x,y} of limbs){
+      const swing=s*Math.cos(ph)*move,wave=s<0?hello:0;
       upper.rotation.x=-s*(.203+wave*1.71+move*.12);
       upper.rotation.z=-swing*.52-.31*move+.09;
       fore.rotation.z=.46+.64*move+(doc&&s>0?.23:0)+wave*.213;
       fore.rotation.x=wave*(.87+.28*Math.sin(t*10));
-      const bend=.09+.82*clamp(s*Math.cos(ph))*move+.93*jump;
-      thigh.rotation.z=-.023+swing*.54+bend*.54+jump*.79;
-      leg.rotation.z=-bend;
-      shoe.rotation.z=-leg.rotation.z-thigh.rotation.z+.11*swing;
+      const dy=height-.016-y;
+      const bend=Math.acos(clamp((x*x+dy*dy-.303**2-.287**2)/(2*.303*.287),-1,1));
+      thigh.rotation.z=Math.atan2(x,dy)+Math.atan2(.287*Math.sin(bend),.303+.287*Math.cos(bend))+jump*.99;
+      leg.rotation.z=-bend-.87*jump;
+      shoe.rotation.z=-leg.rotation.z-thigh.rotation.z+(y-.108)*swing*1.12;
     }
   }
   return {model,role:doc?'medic':'teacher',pose};

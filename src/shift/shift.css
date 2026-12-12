@@ -30,7 +30,7 @@ small,em{font-style:normal}
 .bootBar{width:156px;height:4px;background:#b9ffda1a;border-radius:4px;overflow:hidden}
 .bootBar i{background:var(--gold);display:block;height:100%;transform-origin:left;transform:scaleX(0);transition:transform .23s}
 #bootName{font-size:13px;font-weight:700;color:var(--dim);text-align:center;max-width:86%}
-#status,#route,#bottom{position:absolute;display:flex;align-items:center;left:var(--gut);right:var(--gut);gap:8px}
+#status,#bottom{position:absolute;display:flex;align-items:center;left:var(--gut);right:var(--gut);gap:8px}
 #status{top:var(--top)}
 #portrait,.tool,#jar,#bag,.verb{box-shadow:var(--shadow);border:1.2px solid #e8e2c34d;background:var(--panel);border-radius:16px}
 #portrait{height:48px;width:48px;overflow:hidden;position:relative;border:2px solid #d5bd85;border-radius:15px;background:#754a31}
@@ -50,13 +50,14 @@ small,em{font-style:normal}
 #clock .icon{color:var(--gold)}#clock em{font-size:16px;font-weight:1000;letter-spacing:.25px}
 #clock small{font-size:11px;font-weight:900;display:block;margin-top:3px;color:#e5e7d4;text-align:center}
 .tool{height:45px;width:45px;border-radius:15px}
-#route{top:calc(var(--top) + 61px);gap:10px;justify-content:space-between}
+#streetHeader{position:absolute;top:calc(var(--top) + 61px);left:var(--gut);right:var(--gut)}
+#route{display:flex;align-items:center;gap:10px;justify-content:space-between}
 #goal{padding:9px 14px 9px 10px;gap:11px;min-width:0;max-width:calc(100% - 55px);justify-content:flex-start;background:linear-gradient(105deg,#132329f2,#162a2bc2);box-shadow:0 4px 11px #03181d38,inset 0 0 0 1px #cdd8c523;border-radius:14px;text-align:left}
 #goal>span{display:flex;flex-direction:column;gap:4px;min-width:0}
 #goalIcon{display:grid;place-items:center;flex:none;color:var(--gold);width:34px;height:34px;border-radius:10px;background:#f6c47113}
 #goalTitle{font-size:16px;font-weight:1000;letter-spacing:-.19px;line-height:1.08}
 #goalSub{font-size:12px;font-weight:800;color:#d4dfcb}
-#infoBar{position:absolute;top:calc(var(--top) + 122px);left:var(--gut);right:var(--gut);display:flex;justify-content:space-between;gap:5px}
+#infoBar{margin-top:7px;display:flex;justify-content:space-between;gap:5px}
 #conditions{display:flex;gap:4px}
 #conditions span{font-size:12px;display:flex;align-items:center;gap:5px;border-radius:10px;padding:4px 8px;background:#0d2024e3}
 #bottom{bottom:var(--pad);justify-content:space-between;align-items:center;gap:9px}
@@ -65,11 +66,18 @@ small,em{font-style:normal}
 #pace .on{background:linear-gradient(175deg,#a4f0d7,#65c5ae);color:#163638;box-shadow:inset 0 2px 0 #fefff958,0 2px 0 #2c675e}
 #pace button[data-id=run].on{color:#472b15;background:linear-gradient(#ffce76,#e98d47)}
 #pace small{font-size:12px;font-weight:1000}
-#sound{display:flex;gap:5px;align-items:center;color:#e1e3cc;border-radius:10px;padding:4px 8px;background:#0d2024e3}
+#sound{display:flex;gap:5px;align-items:center;color:#e1e3cc;border-radius:10px;padding:4px 8px;background:#0d2024e3;font-size:12px;font-weight:900;white-space:nowrap}
 #sound div{display:flex;gap:2px;align-items:center}
-#sound i{display:block;width:4px;height:7px;background:#d7e5d95e;border-radius:2px}
+#sound i{display:block;width:4px;height:9px;background:#d7e5d95e;border-radius:2px}
 #sound i.on{background:var(--ice)}
-#sound i.on:nth-child(n+3){background:var(--gold)}#sound i.on:nth-child(n+4){background:var(--warn)}
+#sound i.on:nth-child(n+4){background:var(--gold)}
+#sound i.on:nth-child(n+6),#sound.alarm i.on{background:var(--warn)}
+#sound.warning,#sound.audible .icon,#conditions .amber{color:var(--gold)}
+#sound.alarm{color:#ffe2c6;background:#6c261bea;box-shadow:inset 0 0 0 1px #ff8e648c}
+#conditions span{white-space:nowrap;position:relative;overflow:hidden}
+#conditions.hiding span:last-child:after{content:'';position:absolute;inset:auto 0 0;height:3px;background:var(--ice);transform-origin:left;transform:scaleX(var(--hide,0))}
+#pace button.spent{opacity:.55}
+@container(max-width:350px){#conditions span,#sound{padding-inline:6px;gap:3px;font-size:11px}}
 #hand{position:relative;flex:1;max-width:65px;min-width:44px;background:var(--panel);box-shadow:var(--shadow);border:1.2px solid #e8e2c34d;color:#ffe1a0;flex-direction:column;gap:3px}
 #hand .spare{position:absolute;top:-6px;right:0;color:var(--ice);background:#173531;border:1px solid #85cab2;padding:3px;border-radius:50%}
 #hand em{font-size:12px;line-height:1;font-weight:1000;position:absolute;bottom:2px;right:0;background:#142b36;border-radius:5px;padding:3px}
@@ -96,7 +104,7 @@ small,em{font-style:normal}
 #help.danger{color:#ffb095}
 #progress{bottom:calc(var(--pad) + 179px);color:var(--paper);min-width:135px}
 #progress u{margin-top:5px;height:6px}#progress b{background:var(--gold);height:6px}
-#toast{top:29%;font-weight:950;z-index:11;background:#173233f0;color:#e3fae3;border-color:#76cc9e65}
+#toast{top:max(29%,calc(var(--top) + 149px));font-weight:950;z-index:11;background:#173233f0;color:#e3fae3;border-color:#76cc9e65}
 #toast.bad{background:#482829ef;color:#ffd2b8;border-color:#ff896980}
 #toast.brief{top:25%;background:#102329d9;border:0}
 #joy{position:absolute;width:104px;height:104px;border:2px solid #eeeac282;background:#0b202644;top:-52px;left:-52px;border-radius:100%;box-shadow:inset 0 0 16px #01171d4a}
@@ -111,6 +119,9 @@ small,em{font-style:normal}
 .enemyMark.red{background:#aa3c2a;color:#fff4d2}
 .enemyMark.gold{font-size:16px!important;background:#ffb454;color:#332617}
 .enemyMark.stun,.npcMark{color:var(--ice)}
+.enemyMark.rally{box-shadow:0 0 0 1px #440d0a,0 0 0 2px #ff8c56,0 0 12px #f8542fbd}
+.meter.chased{color:#ffb85b}
+.meter.chased u{box-shadow:0 0 0 1px #ff9745,0 0 8px #fc7a3a99}
 .itemMark{min-width:24px;min-height:24px;padding:0;background:#142b2dc4;color:#fff5d5;border:1px solid #efebc67a;border-radius:50%}
 @keyframes swipe{0%,100%{transform:translateY(3px) rotate(12deg)}50%{transform:translateY(-3px) rotate(-8deg)}}
 @keyframes arrive{from{transform:translateY(6px) scale(.93);opacity:.2}to{transform:none;opacity:1}}
@@ -145,8 +156,8 @@ small,em{font-style:normal}
 .calm *{animation:none!important;transition:none!important}
 @container(max-width:365px){
   #status,#bottom{gap:6px}#clock{gap:4px;padding-inline:1px}#clock em{font-size:15px}#portrait{width:44px;height:44px}
-  .meter em{min-width:21px;font-size:11px}#route{top:calc(var(--top) + 53px)}#goal{padding:7px;gap:6px}
-  #goalSub{font-size:11px}#goalTitle{font-size:14px}#infoBar{top:calc(var(--top) + 109px)}
+  .meter em{min-width:21px;font-size:11px}#streetHeader{top:calc(var(--top) + 53px)}#goal{padding:7px;gap:6px}
+  #goalSub{font-size:11px}#goalTitle{font-size:14px}#infoBar{margin-top:6px}
   #pace button{height:47px}#pace{padding:3px}#sound i{width:3px}#help{font-size:12px}
   #jar,#bag,#hand{height:49px}#bottom{gap:5px}#pace button{width:44px}#jar,#bag{width:44px}.verb{font-size:11px;min-width:56px}.verb.primary{min-width:83px}
 }

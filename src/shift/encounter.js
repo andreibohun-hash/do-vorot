@@ -10,6 +10,7 @@ const distracted=(r,z)=>z.state==='check'&&z.focus>r.t;
 function reach(r,z,h=r.hero){
   const scale=h.hidden?.22:h.gait==='sneak'?.8:h.gait==='run'?1.1:1;
   const full=radius(r,z)*(h.light?1:scale);
+  if(r.street.hiding&&h.hidden&&!h.light)return Math.min(full,CFG.attention.coverSight);
   return distracted(r,z)&&h.gait==='sneak'?Math.min(full,CFG.focusRange):full;
 }
 function perceives(r,z,h=r.hero){
@@ -51,10 +52,12 @@ function noise(r,a,rad,kind='step'){
     if(!hears(r,z,a,rad))continue;
     const force=lured(r,z,kind);
     investigate(r,z,a,force?2:rad>=9?1:0);
-    if(force&&z.state==='check')z.focus=r.t+CFG.focusSeconds;
+    if(force&&z.state==='check'){z.focus=r.t+CFG.focusSeconds;z.rally=0;}
   }
+  if(here)C.commotion(r,a,rad,kind);
 }
 function wake(r,z,h){
+  C.spotted(r);
   if(z.state!=='hunt'){
     r.stats.alarms=(r.stats.alarms||0)+1;
     z.state='hunt';z.path=null;z.alert=r.t;
@@ -80,8 +83,8 @@ function closestPoint(r,p,pass=false){
   }
   return null;
 }
-function steer(r,z,target,speed,dt,hitDoors=false){
-  const rad=.32,d=dist(z,target);if(d<.12){z.cv=0;return;}
+function waypoint(r,z,target,hitDoors=false){
+  const rad=.32;
   let p=target;
   if(!clear(r,z,p,rad,hitDoors)){
     if(!z.path||r.t>=z.repath){
@@ -94,6 +97,11 @@ function steer(r,z,target,speed,dt,hitDoors=false){
       p=z.path[0];
     }
   }else if(z.path)z.path=null;
+  return p;
+}
+function steer(r,z,target,speed,dt,hitDoors=false){
+  const rad=.32,d=dist(z,target);if(d<.12){z.cv=0;return;}
+  const p=waypoint(r,z,target,hitDoors);
   const aim=angle(z,p);
   z.a+=clamp(wrap(aim-z.a),-dt*5.8,dt*5.8);
   const k=clamp(1.35-Math.abs(wrap(aim-z.a)),0,1),len=Math.min(speed*dt*k,dist(z,p));
@@ -158,7 +166,10 @@ function zombie(r,z,dt){
       z.a=angle(z,h);return;
     }else {
       if(Math.hypot(z.tx-z.x,z.ty-z.y)<.42&&!saw)z.a+=dt*1.3;
-      else steer(r,z,{x:z.tx,y:z.ty},kind.v*(r.settings.hard?1.12:1)*(night(r)?1.06:1),dt,true);
+      else {
+        const alarm=z.rally>r.t?(z.kind==='runner'?CFG.attention.quickHaste:CFG.attention.haste):1;
+        steer(r,z,{x:z.tx,y:z.ty},kind.v*alarm*(r.settings.hard?1.12:1)*(night(r)?1.06:1),dt,true);
+      }
       return;
     }
   }
@@ -167,7 +178,7 @@ function zombie(r,z,dt){
     if(r.t-z.heard>CFG.forget||z.lost>CFG.searchTime){
       z.state='idle';z.path=null;z.next=r.t+2;z.oa=z.a;z.ox=z.x;z.oy=z.y;
     }else if(saw&&z.sense>.08)z.a+=clamp(wrap(angle(z,h)-z.a),-dt*3,dt*3);
-    else if(left>.7)steer(r,z,{x:z.tx,y:z.ty},z.kind==='runner'?2.45:1.52,dt,!!z.strong);
+    else if(left>.7)steer(r,z,{x:z.tx,y:z.ty},z.rally>r.t?kind.v*(z.kind==='runner'?.87:1.1):z.kind==='runner'?2.45:1.52,dt,!!z.strong);
     else {z.lost+=dt;z.a+=dt*(.6+Math.sin(2.1*z.lost+z.phase));}
   }else if(saw&&z.sense>.14){
     z.a+=clamp(wrap(angle(z,h)-z.a),-dt*kind.turn,dt*kind.turn);
@@ -240,14 +251,18 @@ function push(r){
   const perfect=v.some(z=>z.wind>r.t&&z.wind-r.t<=CFG.melee.parry);
   const cost=perfect?0:pushCost(r);
   if(!v.length||h.energy<cost||r.t-h.push<CFG.pushCD)return false;
-  h.push=r.t;h.energy-=cost;h.repelUntil=0;h.a=angle(h,v[0]);h.immune=r.t+.45;
-  for(const z of v){
-    z.stun=r.t+(z.kind==='loader'?.68:1.55);z.shouting=z.wind=0;z.hit=r.t;
+  const crowd=v.length>CFG.effort.shoveTargets;
+  if(perfect)v.sort((a,b)=>(a.wind||Infinity)-(b.wind||Infinity));
+  const affected=v.slice(0,CFG.effort.shoveTargets);
+  h.push=r.t;h.energy-=cost;h.repelUntil=0;h.a=angle(h,v[0]);h.immune=Math.max(h.immune,r.t+(crowd?.09:.45));
+  for(const z of affected){
+    z.stun=r.t+(z.kind==='loader'?.68:crowd?CFG.effort.crowdStun:1.55);z.shouting=z.wind=0;z.hit=r.t;
     if(perfect)z.openUntil=r.t+CFG.melee.stagger;
     const a=angle(h,z),d=perfect?.47:z.kind==='loader'?.75:2;
     z.shoved={x:z.x,y:z.y};slide(r,z,d*Math.cos(a),d*Math.sin(a),.32);wake(r,z,h);z.shouting=0;
   }
-  if(perfect){r.stats.parries++;h.energy=Math.min(100,h.energy+6);}emit(r,'push',{x:h.x,y:h.y,n:v.length,perfect});noise(r,h,6.8,'push');return true;
+  if(perfect){r.stats.parries++;if(!crowd)h.energy=Math.min(100,h.energy+3);}
+  emit(r,'push',{x:h.x,y:h.y,n:affected.length,perfect,crowd});noise(r,h,6.8,'push');return true;
 }
 // По звуку за стеной можно отличить близкое движение. Направление огрублено до 8 секторов.
 function hear(r){
@@ -294,40 +309,62 @@ const touches={turn:[.714,.726],sweep:[.761,.66],toss:[.674,.758],
 function touchFor(clip,side){
   const [x,y]=touches[clip];return {x:side===1?x:1-x,y};
 }
+// Порядок задаётся числом начатых сцен, в том числе сорванных. Обычная драка и
+// двойная победа не пропускают следующий набор. Первый захват остаётся учебным.
+const routines=[
+  {name:'Перехват',moves:['tap','swipe'],poses:['brace','sweep'],swipes:['across']},
+  {name:'Подсечка',moves:['swipe','tap'],poses:['counter','sweep'],swipes:['down']},
+  {name:'Переброс',moves:['hold','swipe','tap'],poses:['brace','counter','toss'],swipes:['up']},
+  {name:'Разворот',moves:['swipe','hold','swipe'],poses:['sweep','brace','cross'],swipes:['down','across']}
+];
+function sequence(index,pair,heavy,quiet,caught){
+  const a=routines[index];
+  let moves=a.moves,poses=a.poses;
+  if(index===0){
+    if(pair){moves=['tap','swipe','tap'];poses=['sweep','counter','cross'];}
+    else if(heavy){moves=['tap','hold','swipe'];poses=['brace','counter','toss'];}
+    else if(quiet)poses=['turn','turn'];
+    else if(caught)poses=['counter','sweep'];
+  }
+  if(index===1&&(pair||heavy)){
+    moves=['swipe','tap','hold'];poses=[pair?'cross':'brace','counter','sweep'];
+  }
+  if(index===2&&(pair||heavy))poses=pair?['cross','counter','toss']:['counter','brace','toss'];
+  let i=0;
+  return moves.map((gesture,j)=>({gesture,clip:poses[j],direction:gesture==='swipe'?a.swipes[i++]:null}));
+}
+function upcoming(r){return (r.stats.finishers||0)%routines.length;}
 function startFight(r,caught=false,from=null){
   const h=r.hero,o=opportunity(r,from);
   if(!o.ok||r.phase!=='play'||r.task?.kind==='vault')return false;
   const {first,second}=o;
-  const quiet=o.quiet&&!caught;
-  const variant=r.stats.kills%3;
-  const desc=(z,clip,side,gesture,soft=false)=>{
+  const quiet=o.quiet&&!caught,heavy=first.kind==='loader'&&!second;
+  const routine=upcoming(r),title=routines[routine].name;
+  const steps=sequence(routine,!!second,heavy,quiet,caught);
+  const fromSide=(r.stats.kills+Math.floor(r.stats.finishers/2))%2===0?1:-1;
+  const shots=steps.map(({gesture,clip,direction},i)=>{
+    const z=i&&second||first,side=i%2?-fromSide:fromSide;
     const a=angle(h,z),stand=z.kind==='loader'?1.305:1.088;
     const x=h.x+Math.cos(a)*stand,y=h.y+Math.sin(a)*stand;
-    // Отмечаем свободное место между актёрами до склейки, чтобы не перешагнуть стену.
-    const blend=free(r,x,y,.25)&&clear(r,h,{x,y},.18)?1:0;
+    const blend=free(r,x,y,.25)&&clear(r,h,{x,y},.18);
     const touch=touchFor(clip,side);
-    touch.x+=(variant-1)*.025*side;touch.y+=(variant-1)*.018;
-    return {id:z.id,clip,a,soft,side,gesture,big:z.kind==='loader',origin:{x:z.x,y:z.y,a:z.a},x:blend?x:z.x,y:blend?y:z.y,touch};
-  };
-  const heavy=first.kind==='loader'&&!second;
-  const s=r.stats.kills%2===0?1:-1;
-  // Два или три движения. Успех на первом противнике сохраняется и при срыве связки.
-  let shots;
-  if(second)shots=[desc(first,'sweep',s,'tap'),desc(second,'counter',-s,'swipe',true),desc(second,'cross',s,'tap')];
-  else if(heavy)shots=[desc(first,'brace',s,'tap',true),desc(first,'counter',-s,'hold',true),desc(first,'toss',s,'swipe')];
-  else{
-    const opener=quiet?'turn':caught?'counter':'brace';
-    const end=quiet?'turn':['sweep','toss','cross'][variant];
-    shots=[desc(first,opener,s,'tap',true),desc(first,end,-s,'swipe')];
-  }
-  const f=r.fight={shots,i:0,at:r.real,stage:'intro',quiet,caught,oldA:h.a,hit:false,started:r.real,
+    const variation=r.stats.kills%3-1;
+    touch.x+=variation*.025*side;touch.y+=variation*.018;
+    if(direction==='down')touch.y=.558;
+    if(direction==='up')touch.y=.744;
+    // В паре первый жест уже завершает первую схватку. Результат не откатывается.
+    const soft=i<steps.length-1&&!(second&&i===0);
+    return {id:z.id,clip,a,soft,side,gesture,direction,rear:quiet,big:z.kind==='loader',
+      origin:{x:z.x,y:z.y,a:z.a},x:blend?x:z.x,y:blend?y:z.y,touch};
+  });
+  const f=r.fight={routine,title,shots,i:0,at:r.real,stage:'intro',quiet,caught,oldA:h.a,hit:false,started:r.real,
     hero:{x:h.x,y:h.y},count:shots.length,holdAt:null,heavy,pair:!!second,success:0,missAt:-10,first:!r.flags.fought};
   r.flags.fought=true;
   r.stats.finishers++;h.nextSwing=null;
   h.energy-=o.cost;h.vx=h.vy=0;r.task=null;r.phase='fight';
   h.a=shots[0].a;
   for(const z of [first,second])if(z){z.wind=0;z.shouting=0;}
-  emit(r,'fight',{clip:shots[0].clip,n:f.count,quiet,caught,angle:h.a});
+  emit(r,'fight',{routine,title,clip:shots[0].clip,n:f.count,quiet,caught,angle:h.a});
   return true;
 }
 function cue(r){
@@ -335,14 +372,16 @@ function cue(r){
   if(f?.stage!=='cue')return null;
   const s=current(r);
   const x=s.touch.x,y=s.touch.y;
-  const toX=x+(x>.5?-.31:.31),toY=y+(s.clip==='sweep'?.057:-.064);
+  const down=s.direction==='down',up=s.direction==='up';
+  const toX=x+(x>.5?-1:1)*((up||down)?.117:.31);
+  const toY=y+(down?.198:up?-.206:s.clip==='sweep'?.057:-.064);
   return {x,y,toX,toY,i:f.i,n:f.count,left:Math.max(0,f.until-r.real),duration:f.until-f.at,
-    gesture:s.gesture,progress:f.holdAt==null?0:clamp((r.real-f.holdAt)/CFG.cue.hold),
+    gesture:s.gesture,direction:s.direction||'across',progress:f.holdAt==null?0:clamp((r.real-f.holdAt)/CFG.cue.hold),
     clip:s.clip,early:f.first,flash:r.real-f.missAt<CFG.cue.blink};
 }
 function openCue(r){
   const f=r.fight;
-  f.stage='cue';f.at=r.real;f.holdAt=null;
+  f.stage='cue';f.at=r.real;f.holdAt=null;f.errors=0;f.missAt=-10;
   const c=CFG.cue;
   f.until=r.real+(f.first?c.first:f.i===0?c.window:c.next)*(r.settings.slow?c.relax:1);
   emit(r,'cue',{index:f.i,n:f.count,...current(r).touch});
@@ -351,6 +390,11 @@ function confirm(r,t){
   const f=r.fight;
   f.at=r.real;f.stage='move';f.hit=false;f.holdAt=null;f.success++;f.perfect=t.left>t.duration*.58;
   emit(r,'beat',{...t,perfect:f.perfect});return true;
+}
+function fail(r){
+  const f=r.fight;
+  f.stage='miss';f.at=r.real;f.holdAt=null;
+  emit(r,'failed',{id:current(r).id});
 }
 function fightAct(r,c){
   const t=cue(r),f=r.fight;
@@ -366,7 +410,11 @@ function fightAct(r,c){
     ok=Number.isFinite(len)&&along>=CFG.cue.swipe&&along>len*.62;
   }
   if(!ok){
-    if(r.real-f.missAt>.22){f.missAt=r.real;f.until-=.16;emit(r,'slip',{gesture:t.gesture});}
+    if(r.real-f.missAt>.22){
+      f.missAt=r.real;f.until-=.16;f.errors=(f.errors||0)+1;
+      if(f.errors>=CFG.cue.errors)fail(r);
+      else emit(r,'slip',{gesture:t.gesture,errors:f.errors});
+    }
     return false;
   }
   if(c.type==='hold'){
@@ -377,16 +425,15 @@ function fightAct(r,c){
 function endFight(r,miss){
   const f=r.fight,h=r.hero,s=current(r),z=byId(r,s.id);
   r.phase='play';r.fight=null;h.finishAt=r.t+(miss?3:CFG.melee.finishRest);
-  if(miss&&z.down<0&&s.origin){z.a=s.a+(s.clip==='turn'?0:Math.PI);}
+  if(miss&&z.down<0&&s.origin){z.a=s.a+((s.rear??s.clip==='turn')?0:Math.PI);}
   h.immune=r.t+(miss?1.2:.69);h.catchAt=r.t+(miss?2.45:.46);
   if(miss){
     r.stats.miss++;
+    z.stun=r.t+1.12;wake(r,z,h);z.shouting=0;
+    // Шум исходит из места срыва. Отталкивание и смерть не переносят его к сумке.
+    noise(r,h,CFG.attention.failSound,'struggle');
     hurt(r,CFG.miss,'miss',z,true);
-    if(r.phase==='play'){
-      z.stun=r.t+1.12;wake(r,z,h);z.shouting=0;
-      slide(r,z,Math.cos(s.a)*.65,Math.sin(s.a)*.65,.32);
-      noise(r,h,15,'struggle');
-    }
+    if(r.phase==='play')slide(r,z,Math.cos(s.a)*.65,Math.sin(s.a)*.65,.32);
   }else{
     if(f.pair)r.stats.pairs++;
     if(f.perfect)h.energy=clamp(h.energy+6,0,100);
@@ -400,7 +447,7 @@ function fightTick(r){
   if(f.stage==='intro'){if(t>=c.intro)openCue(r);return;}
   if(f.stage==='cue'){
     if(f.holdAt!=null&&r.real-f.holdAt>=c.hold&&r.real<=f.until+CFG.DT){confirm(r,cue(r));return;}
-    if(r.real>=f.until){f.stage='miss';f.at=r.real;emit(r,'failed',{id:s.id});}
+    if(r.real>=f.until)fail(r);
     return;
   }
   if(f.stage==='miss'){if(t>=c.miss)endFight(r,true);return;}
@@ -411,7 +458,7 @@ function fightTick(r){
     if(!s.soft){
       r.stats.kills++;if(f.quiet)r.stats.quiet++;
       z.hp=0;z.down=r.t;z.dropAt=r.real;z.state='down';z.sense=0;z.fall=s.a;
-      z.rest={clip:s.clip,side:s.side,big:s.big};
+      z.rest={clip:s.clip,side:s.side,big:s.big,rear:s.rear};
       if(free(r,s.x,s.y,.25)){z.x=s.x;z.y=s.y;}
       C.planFall(r,z);
     }
@@ -425,7 +472,7 @@ function fightTick(r){
     }else endFight(r,false);
   }
 }
-Object.assign(C,{byId,night,radius,fov,reach,distracted,lureTargets,perceives,hear,aim,flight,pushCost,noise,investigate,wake,hurt,people,steer,closestPoint,
-  nearby,opportunity,action,current,startFight,cue,touchFor,fightTick,fightAct});
+Object.assign(C,{byId,night,radius,fov,reach,distracted,lureTargets,perceives,hear,aim,flight,pushCost,noise,investigate,wake,hurt,people,steer,waypoint,closestPoint,
+  hears,nearby,opportunity,action,current,routines,upcoming,sequence,startFight,cue,touchFor,fightTick,fightAct});
 })();
 /* КОНЕЦ ЯДРА */

@@ -125,7 +125,7 @@ function wear(r,s){
 // Положение хранится в состоянии, поэтому переход из крупного плана и загрузка совпадают.
 function planFall(r,z){
   const q=z.rest;
-  const front=q.clip==='turn';
+  const front=q.rear??q.clip==='turn';
   const base=(z.id+(q.side<0?2:0))%4;
   const spread=q.side*(q.clip==='sweep'?.84:q.clip==='toss'?.54:.17);
   let best=-1;

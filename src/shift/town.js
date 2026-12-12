@@ -236,8 +236,8 @@ function roomArt(a,room,backs){
   };
   if(id==='shop'){
     shelves(w,X,Y,3.35,1.12,8,3,[brick,brass,0x699661,0xc0864a,cream,0x50898a]);
-    // Стеллаж с овощами и небольшая касса.
-    for(let j=0;j<3;j++){
+    // Слева от фруктов осталось свободное место под запасной аккумулятор.
+    for(let j=1;j<3;j++){
       const fx=cx+3+(j-1)*.66;
       b.box(fx,cy+.25,1.21,.63,.94,.17,0x654730);
       for(let i=0;i<8;i++)b.add('ball',fx+(i%2-.5)*.255,cy-.106+Math.floor(i/2)*.226,1.328+Math.sin(i)*.047,
@@ -496,7 +496,7 @@ function facade(a,root){
 }
 
 function vehicle(group,o,i){
-  const g=new T.Group();group.add(g);g.position.set(o.x0,0,-o.y0);g.rotation.y=o.rot+((i%3===1)?Math.PI:0);
+  const g=new T.Group();group.add(g);g.position.set(o.x0,0,-o.y0);g.rotation.y=Shift.carAngle(o,i);
   const a=o.kind==='ambulance',c=a?0xe1dfc1:[0xb45135,0x35616a,0x9d9046,0x637886,0x4c755d,0xc0ad83,0x9c5349,0x538694][i%8];
   const b=new Batch(),L=o.rot===1.57?4.7:o.w;
   b.box(0,0,.49,L-.21,1.9,.45,black).box(0,0,.83,L,1.94,.76,c)
@@ -527,7 +527,7 @@ function vehicle(group,o,i){
     }
   }
   if(!a&&i%3===0)for(let k=0;k<4;k++)b.box(1.57+rand()*.45,rand()*1.34-.72,1.21,.2+rand()*.37,.12+rand()*.2,.04,0x733e29,k);
-  b.build(g);
+  b.build(g);g.userData.color=c;
   return g;
 }
 function furniture(b,o){
@@ -546,6 +546,13 @@ function furniture(b,o){
     b.box(x,y,.66,w,d,1.36,0x38504b).box(x,y,1.42,w+.07,d+.09,.15,0x24413e).box(x,y,1.02,w+.048,d+.05,.088,slate);
     b.box(x,y-d/2-.04,.64,w*.54,.043,.48,0xb2a679);
     for(let i=0;i<4;i++)b.add('ball',x+rand()*w*.6-w*.3,y+rand()*.5-.25,1.55,.47,.47,.48,0x273033,i);
+  }else if(k==='writing'){
+    b.box(x,y,.962,w,d,.108,0xaa6544).box(x,y-.05,.867,w-.08,d-.13,.124,0x71412c);
+    for(const t of [-1,1])b.box(x+t*(w*.5-.13),y,.422,.14,d-.06,.85,0x72422e);
+    b.box(x+.74,y-.084,.702,.662,.701,.24,0x804830).box(x+.74,y-.443,.698,.226,.069,.056,brass);
+    b.box(x-.93,y+.078,1.123,.443,.464,.206,slate).box(x-.93,y+.078,1.249,.443,.444,.085,cream,-.128);
+    b.cyl(x+.88,y+.12,1.124,.37,.37,.191,ink).cyl(x+.88,y+.12,1.495,.056,.056,.642,brass)
+      .add('taper',x+.88,y+.12,1.902,.552,.552,.424,0xd78e55);
   }else if(k==='bed'){
     b.box(x,y,.24,w,d,.38,0x694835).box(x,y,.56,w,d,.27,cream)
       .box(x-w*.35,y,.745,w*.28,d*.82,.2,0xaaa183).box(x+.33,y,.742,w*.62,d*.99,.16,0x447f74);
@@ -706,6 +713,9 @@ function art(scene){
   for(const o of map.props){
     if(o.kind==='car'||o.kind==='ambulance'){const g=vehicle(root,o,cars.length);cars.push(g);props.push([g,o]);}
     else if(o.kind==='tram')continue;
+    else if(Shift.siteByProp.has(o)){
+      const g=new T.Group();g.position.set(o.x0,0,-o.y0);root.add(g);props.push([g,o]);
+    }
     else if(o.owner){
       const b=new Batch();furniture(b,o);
       const group=b.build(houses.find(k=>k.a.id===o.owner).interior);props.push([group,o]);
@@ -732,7 +742,7 @@ function art(scene){
   new Batch().box(42,6.18,3.15,5.62,.45,.89,ink).build(arch);
   plate(arch,'Убежище',5.04,.78,'#28584c',42,6.51,3.15,Math.PI,.05);
   plate(arch,'Убежище',5.04,.78,'#28584c',42,5.85,3.15);
-  for(const [x,y,z] of [[34,11.55,3.84],[50.58,20.44,4],[32.5,33.4,4],[22.4,31,3.5],[39.1,37.4,4.2],[12.35,37.29,3.7],[70,32.4,4.2],[60,54,3.8],[38.5,60.87,4.1],[12,64.9,4],[65.1,65,3.9],[22.6,85.8,4.1],[46.06,87.6,4.16],[38,6.5,3.57]])lamp(x,y,z);
+  for(const [x,y,z] of [[32.35,11.55,3.84],[50.58,20.44,4],[32.5,33.4,4],[22.4,31,3.5],[39.1,37.4,4.2],[12.35,37.29,3.7],[70,32.4,4.2],[60,54,3.8],[38.5,60.87,4.1],[12,64.9,4],[65.1,65,3.9],[22.6,85.8,4.1],[46.06,87.6,4.16],[38,6.5,3.57]])lamp(x,y,z);
   for(const h of map.rooms)lights.push({...Shift.portal(h,false,false,.86),h:2.55,shop:h.id});
   for(const [x,y,d] of map.shadows){
     const b=new Batch();grow(b,x,y,d,false);

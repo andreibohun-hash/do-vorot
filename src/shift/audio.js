@@ -65,6 +65,7 @@ function vibe(ms){
 function ev(e,r){
   if(e.type==='impact')vibe(e.quiet?19:[18,21,24]);
   if(e.type==='cue')vibe(12);
+  if(e.type==='uproar')vibe([28,40,47]);
   if(e.type==='connect'&&e.main)vibe(e.id==='axe'?27:e.dead?18:11);
   if(e.type==='push'&&e.perfect)vibe([10,26,10]);
   if(e.type==='hurt')vibe([19,30,18]);
@@ -116,6 +117,22 @@ function ev(e,r){
     case 'equip':tone(252,387,.072,.062,0,'triangle',.003);hiss(1200,634,.156,.18,.039);break;
     case 'breakArm':hiss(2230,328,.26,.25,.036,2.1,.005);tone(447,134,.263,.1,.049,'triangle');break;
     case 'mended':case 'rack':tone(533,525,.174,.14,.026,'triangle',.006);tone(878,882,.212,.074,.22);break;
+    case 'warning':
+      tone(229,171,.165,.112,0,'triangle',.012);tone(241,183,.165,.088,.176,'triangle',.01);break;
+    case 'uproar':{
+      const strong=e.kind==='struggle';
+      if(strong){hiss(3940,620,.43,.63,0,.76,.006);tone(432,97,.48,.156,.01,'sawtooth',.04);}
+      // Сначала слышен собственный грохот. Потом с разных сторон отзываются ходоки.
+      hiss(138,373,.71,.46,.037,.89,.053);
+      for(const [i,id] of (e.ids||[]).slice(0,3).entries()){
+        const z=Shift.byId(r,id),pan=Shift.clamp(((z?.x??h.x)-h.x)/8,-.81,.81);
+        hiss(94+i*23,410-i*33,1.18,.27,.25+i*.172,1.6,.19,pan);
+        tone(148-i*16,74+i*6,.78,.073,.28+i*.16,'sawtooth',.15,pan);
+      }
+      break;
+    }
+    case 'evade':hiss(650,166,.61,.112,.02,.78,.131);tone(332,267,.47,.057,.12);break;
+    case 'find':chord(414,[0,7,12],.059,.55);break;
     case 'fight':hiss(120,1511,.49,.43,0,.45,.279);tone(108,43,.77,.39,.02,'sine',.14);break;
     case 'cue':tone(710,703,.32,.115,0,'sine',.005,c);tone(1052,1027,.34,.047,.03);break;
     case 'beat':hiss(160,3010,.345,.7,.01,.58,.224);tone(357,64,.28,.19,.04,'triangle',.097);break;
@@ -137,7 +154,9 @@ function ev(e,r){
     case 'door':kick(.43);hiss(316,572,.39,.19,.019,7);break;
     case 'vault':case 'bang':kick((e.quiet?.1:.54)*v);break;
     case 'work':hiss(927,352,.71,.12);hiss(626,1793,.63,.1,.4);break;
-    case 'called':case 'arrive':case 'power':chord(223,[0,7,12],.21,1.72);hiss(88,2026,1.91,.4,0,.5,.26);break;
+    case 'power':if(e.quiet){chord(196,[0,7,12],.074,.96);break;}
+    // Гудок и аварийный пуск слышны на улице.
+    case 'called':case 'arrive':chord(223,[0,7,12],.21,1.72);hiss(88,2026,1.91,.4,0,.5,.26);break;
     case 'dead':chord(147,[0,-5,-9,-12],.21,3);break;
     case 'won':
       kick(.48,.72);tone(809,793,1.39,.12,.87,'sine');tone(1212,1198,1.2,.053,.89,'sine');

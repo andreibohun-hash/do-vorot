@@ -7,10 +7,15 @@ const capacity=r=>CFG.maxCarry+(r.up.pack?4:0);
 const day=r=>1+Math.floor(r.clock/24);
 const tricks={
   ear:{name:'Слух',icon:'ear',desc:'Крадёшься и слышишь шаги за стеной издалека, даже на ходу.'},
-  vault:{name:'Ловкость',icon:'window',desc:'Через окно вдвое быстрее и без шума.'},
+  vault:{name:'Ловкость',icon:'window',desc:'В окно вдвое быстрее. В режиме «Тихо» без разбега перелезаешь бесшумно.'},
   shove:{name:'Отпор',icon:'push',desc:'После добивания у тебя 3 с на один толчок без потери сил.'}
 };
-const mark=(a,r)=>a&&dist(a,r.hero)<=CFG.USE&&clear(r,r.hero,a,.04);
+function mark(a,r){
+  if(!a)return false;
+  if(dist(a,r.hero)<=CFG.USE&&clear(r,r.hero,a,.04))return true;
+  const p=C.indoor(a);
+  return !!p&&dist(p,r.hero)<=CFG.USE&&room(r.hero)===room(p)&&C.see(r,r.hero,p);
+}
 const builds={
   pack:{name:'Рюкзак',desc:'Ещё 4 места для припасов.',cost:{rag:3,parts:1},icon:'pack'},
   sole:{name:'Мягкая подошва',desc:'Крадёшься быстрее. Тише на стекле.',cost:{rag:2,parts:2},icon:'sneak'},
@@ -26,6 +31,18 @@ function note(r,id,title,body){
 }
 function goalItem(r,k,id){
   return r.loot.find(l=>l.dropped&&l.goods[k])||r.loot.find(l=>l.id===id&&l.goods[k])||r.loot.find(l=>l.goods[k])||CFG.gate;
+}
+// Ключ можно повернуть у вагона или вызвать его по связи из будки.
+// Касса остаётся местом действия и после того, как из неё вынесли всё.
+function canRelay(r){
+  return !r.tram&&!r.flags.won&&!!r.belt.key&&!!r.flags.power&&r.street.hiding&&C.quiet(r)&&
+    mark(C.sites.siding,r)&&!!r.loot.find(l=>l.id==='siding')?.open;
+}
+// Ускоряется только течение времени. Обычная проверка мира остаётся на каждом шаге.
+function canWait(r){
+  if(r.phase!=='play'||r.task||!r.tram||r.tram.ready||r.tram.at-r.t<=CFG.signal.wake||
+    !r.street.hiding||!C.quiet(r)||r.hero.bleed||r.hero.water<1||r.hero.food<1)return false;
+  return !r.zombies.some(z=>z.down<0&&dist(z,r.hero)<CFG.signal.close&&C.see(r,r.hero,z));
 }
 function story(r){
   const g=(i,title,target,hint,icon='pin')=>({i,title,target,hint,icon});
@@ -46,10 +63,10 @@ function story(r){
     }
     return r.belt.kit?g(2,'Найди Марту',m,'Аптека · отдай сумку','marta'):get(2,'kit','ambulance');
   }
-  if(!r.flags.power)return r.belt.fuse?g(3,'Включи рубильник',fixtures.power,'Подстанция · будет шумно','switch'):get(3,'fuse','garage');
+  if(!r.flags.power)return r.belt.fuse?g(3,'Включи рубильник',fixtures.power,'Подстанция · подкрадись к щитку','switch'):get(3,'fuse','garage');
   if(!r.belt.key&&!r.tram)return get(4,'key','key');
-  if(!r.tram)return g(5,'Вызови трамвай',CFG.stop,'Конечная · гудок привлечёт стаю','tram');
-  return r.tram.at<=r.t?g(5,'Садись в вагон',CFG.stop,'Успей к двери и войди','tram'):g(5,'Скройся от стаи',CFG.stop,'До прибытия '+Math.ceil(r.tram.at-r.t)+' с','tram');
+  if(!r.tram)return g(5,'Вызови трамвай',CFG.stop,'Перрон или касса','tram');
+  return r.tram.at<=r.t?g(5,'Садись в вагон',CFG.stop,'Успей к двери и войди','tram'):g(5,r.street.hiding?'Дождись вагона':'Скройся от стаи',CFG.stop,'До прибытия '+Math.ceil(r.tram.at-r.t)+' с','tram');
 }
 function actions(r){
   const list=[],h=r.hero,add=(type,id,label,icon,a,p=1,sub='')=>list.push({type,id,label,icon,x:a.x,y:a.y,p,sub,d:dist(a,h)});
@@ -59,15 +76,16 @@ function actions(r){
     return list;
   }
   const op=C.opportunity(r);
-  if(op.ok)add('finish',op.first.id,op.second?'Связка':op.quiet?'Тихо снять':'Добить','fist',op.first,10,op.two?'Три движения':'Два движения');
+  if(op.ok)add('finish',op.first.id,op.second?'Связка':op.quiet?'Тихо снять':'Добить','fist',op.first,10,op.two||C.routines[C.upcoming(r)].moves.length===3?'Три движения':'Два движения');
   const g=story(r);
   if(dist(h,CFG.gate)<2.4)add('home','home','В укрытие','home',CFG.gate,11);
   if(mark(CFG.stop,r)&&!r.flags.won&&(!r.tram||r.t>=r.tram.at))
     add(!r.tram?'tram':'boardTram','tram',!r.tram?'Вызвать':'Уехать','tram',CFG.stop,11);
+  if(canRelay(r))add('relay','siding','По рации','radio',C.sites.siding,11,'Гудок вдали');
   for(const z of Object.values(r.survivors)){
     if(z.state==='wait'&&mark(z,r))add('talk',z.id,z.id==='marta'?'Марта':'Лев',z.id==='marta'?'kit':'person',z,7);
   }
-  if(!r.flags.power&&mark(fixtures.power,r))add('power','switch','Включить','switch',fixtures.power,7);
+  if(!r.flags.power&&mark(fixtures.power,r))add('power','switch',C.quiet(r)?'Тихий пуск':'Включить','switch',fixtures.power,7);
   for(const l of r.loot){
     if((!l.open||C.contents(l))&&mark(l,r))add('search',l.id,l.open?'Забрать':'Обыскать','search',l,l.id===g.target.id?7:4,l.name);
   }
@@ -111,9 +129,16 @@ function take(r,id){
   if(r.pin?.id===a.id&&!C.contents(a))r.pin=null;
   return true;
 }
+// Впервые найденную за тишину вещь показываем и берём первой. Если такая уже
+// в рюкзаке, сохраняем обычный порядок. На экране и по «Взять всё» порядок один.
+function lootOrder(r,l){
+  const ids=Object.keys(l.goods);
+  if(l.quiet&&!r.bag[l.extra])ids.sort((a,b)=>Number(b===l.extra)-Number(a===l.extra));
+  return ids;
+}
 function takeAll(r){
   const l=r.loot.find(l=>l.id===r.browse);if(!l)return false;
-  let got=false;for(const id of Object.keys(l.goods))if(take(r,id))got=true;
+  let got=false;for(const id of lootOrder(r,l))if(take(r,id))got=true;
   for(const a of [...(l.weapons||[])])if(!r.arms[1]&&C.takeArm(r,a.uid,true))got=true;
   return got;
 }
@@ -132,12 +157,16 @@ function browse(r,l){
   emit(r,'loot',{id:l.id});
 }
 function task(r,kind,a,duration,fast=false){
-  const h=r.hero;h.vx=h.vy=0;h.a=angle(h,a);
+  const h=r.hero;h.vx=h.vy=0;h.a=angle(h,C.siteOf(a)?.pin||C.indoor(a)||a);
   r.task={kind,at:r.t,duration,fast,id:a.id,x:a.x,y:a.y};
   emit(r,'work',{kind,id:a.id,x:a.x,y:a.y,fast});return true;
 }
 function wave(r,at,n){
-  const points=[[24,88],[57,89],[30,75],[50,68],[58,79],[31,86],[39,94],[47,93],[54,83],[25,83],[46,63],[38,61],[21,66],[74,87],[60,64],[77,65]];
+  // Соседние дворы у восточного и западного концов линии разные.
+  // На дальний звонок не должны идти свежие группы из-за спины у кассы.
+  const points=at===CFG.signal?
+    [[49,93],[61,86],[57,79],[64,91],[46,79],[58,92],[72,84],[66,73],[51,70],[68,80],[62,76],[58,71]]:
+    [[24,88],[57,89],[30,75],[50,68],[58,79],[31,86],[39,94],[47,93],[54,83],[25,83],[46,63],[38,61],[21,66],[74,87],[60,64],[77,65]];
   for(let i=0;i<n;i++){
     const [x,y]=points[i%points.length];let p=C.closestPoint(r,{x:x+rand(r)*2-1,y:y+rand(r)*2-1});
     if(!p||dist(p,r.hero)<6)continue;
@@ -152,14 +181,23 @@ function complete(r){
   if(q.kind==='search'){
     const a=r.loot.find(l=>l.id===q.id);
     if(!a||!mark(a,r))return;
-    if(!a.open)r.stats.search++;
+    if(!a.open){
+      r.stats.search++;
+      if(q.quiet&&!q.fast&&a.extra){
+        a.goods[a.extra]=(a.goods[a.extra]||0)+1;a.quiet=true;r.stats.finds++;
+        emit(r,'find',{id:a.id,item:a.extra});
+      }
+    }
     browse(r,a);
   }
   if(q.kind==='power'){
     if(!useOne(r.belt,'fuse'))return;
     r.flags.power=true;r.pin=null;
     note(r,'power','Северная линия','В окнах горит свет. У путей квартира машиниста. Нужен ключ от кабины.');
-    emit(r,'power');C.noise(r,fixtures.power,23,'power');wave(r,fixtures.power,5);
+    r.stats.quietPower=!!q.quiet;
+    emit(r,'power',{quiet:!!q.quiet});
+    C.noise(r,fixtures.power,q.quiet?CFG.attention.powerSound:23,'power');
+    if(!q.quiet)wave(r,fixtures.power,5);
   }
   if(q.kind==='escape'&&dist(r.hero,CFG.stop)<CFG.USE){
     r.phase='won';r.flags.won=true;
@@ -173,7 +211,7 @@ function home(r){
   if(far)return notice(r,far.name+' ещё в пути');
   if(r.pin?.id==='home')r.pin=null;
   C.resupply(r);
-  const log={bag:{...r.bag},rescued:[],news:[],clock:r.clock,kills:r.stats.kills-(r.lastKills||0),quiet:r.stats.quiet-(r.lastQuiet||0)};
+  const log={finds:r.stats.finds-(r.outFinds||0),evaded:r.stats.evaded-(r.outEvaded||0),bag:{...r.bag},rescued:[],news:[],clock:r.clock,kills:r.stats.kills-(r.lastKills||0),quiet:r.stats.quiet-(r.lastQuiet||0)};
   if(r.belt.battery&&!r.flags.radio){
     useOne(r.belt,'battery');r.flags.radio=true;r.trick='ear';r.pin=null;
     log.news.push('Рация работает');
@@ -183,7 +221,7 @@ function home(r){
     a.state='safe';log.rescued.push(a.name);r.pin=null;
     if(a.id==='marta'){
       r.flags.doctor=true;log.news.push('Марта лечит в убежище');
-      note(r,'doctor','Марта','На севере ещё ходит один вагон. Включи питание на подстанции. Загляни за вставкой в автосервис или на почту.');
+      note(r,'doctor','Марта','Возьми вставку в автосервисе или на почте. Подкрадись к рубильнику на подстанции. Если тебя не заметят, включишь линию без сирены.');
     }else{
       r.flags.teacher=true;log.news.push('Лев отключит сирену на перроне');
       note(r,'teacher','Лев','Я погашу уличную сирену. У трамвая будет вдвое меньше мертвецов.');
@@ -200,12 +238,12 @@ function home(r){
     r.stats.undetected=(r.stats.undetected||0)+1;
     add(r,(r.bag.jar||0)<2&&count(r.bag)<capacity(r)?r.bag:r.stored,'jar');
   }
-  r.stats.trips++;r.phase='home';r.returned=log;r.lastKills=r.stats.kills;r.lastQuiet=r.stats.quiet;h.energy=100;
+  r.stats.trips++;r.phase='home';r.returned=log;r.lastKills=r.stats.kills;r.lastQuiet=r.stats.quiet;h.energy=100;h.tiredUntil=0;h.restAt=0;
   emit(r,'home',{trips:r.stats.trips});return true;
 }
 function leave(r){
   const h=r.hero;h.x=42;h.y=8.85;h.vx=h.vy=0;h.a=Math.PI/2;h.immune=r.t+2;r.phase='play';r.returned=null;
-  h.repelUntil=0;r.outAlarms=r.stats.alarms||0;r.outSearch=r.stats.search;
+  h.repelUntil=0;r.outFinds=r.stats.finds;r.outEvaded=r.stats.evaded;r.outAlarms=r.stats.alarms||0;r.outSearch=r.stats.search;
   emit(r,'leave');return true;
 }
 function engage(r,id){
@@ -215,7 +253,7 @@ function engage(r,id){
     if(!r.flags.radio)return notice(r,'Марта · сначала почини рацию');
     if(!useOne(r.belt,'kit'))return notice(r,'Марта · нужна сумка из скорой');
   }else if(!useOne(r.bag,'ration'))return notice(r,'Лев · принеси мне консервы');
-  a.state='follow';a.a=0;a.phase=0;a.step=0;a.cv=0;a.path=null;a.tx=a.x;a.ty=a.y;r.pin=null;
+  a.state='follow';a.a=angle(a,r.hero);a.phase=0;a.step=0;a.cv=0;a.path=null;a.tx=a.x;a.ty=a.y;r.pin=null;
   note(r,id+'-meet',a.name,id==='marta'?'Иди, я за тобой. Не захлопни дверь.':'Спасибо. Я выключу сирену у путей, если доведёшь меня до ворот.');
   emit(r,'follow',{id,name:a.name});return true;
 }
@@ -265,16 +303,20 @@ function sleep(r){
 function replenish(r){
   // За ночь к окраинам прибывают бродяги. Старые дома, сумки и двери остаются как были.
   r.zombies=r.zombies.filter(z=>z.down<0);
-  for(const z of r.zombies){z.state='idle';z.tx=z.ox=z.x;z.ty=z.oy=z.y;z.seen=z.heard=-100;z.wind=z.sense=z.shouting=0;}
+  for(const z of r.zombies){
+    z.state='idle';z.tx=z.ox=z.x;z.ty=z.oy=z.y;z.seen=z.heard=-100;
+    z.wind=z.sense=z.shouting=z.stun=z.strong=z.lost=z.rally=z.focus=0;
+    z.path=null;z.alert=z.attack=z.shout=z.bang=0;
+  }
   r.alarms.length=r.sound.length=0;
+  C.restStreet(r);
   for(let i=0;i<Math.min(5,77-r.zombies.length);i++){
     const x=5+74*rand(r),y=33+51*rand(r);
     if(C.free(r,x,y)&&!room({x,y}))spawn(r,i===2?'runner':'walker',x,y,TAUrand(r),true);
   }
-  const x=day(r)%2?25:55;
-  const a=C.closestPoint(r,{x,y:14.5});
-  if(a&&!r.loot.some(l=>l.delivery&&count(l.goods))){
-    r.loot.push({id:'supply'+ ++r.uid,...a,name:'Утренний груз',delivery:true,goods:{water:2,ration:2,rag:1,jar:1,parts:1},open:false});
+  if(!r.loot.some(l=>l.delivery&&count(l.goods))){
+    const side=day(r)%2?'west':'east',{x,y,name}=C.sites[side];
+    r.loot.push({id:'supply'+ ++r.uid,x,y,name,side,delivery:true,goods:{water:2,ration:2,rag:1,jar:1,parts:1},open:false});
   }
 }
 function TAUrand(r){return rand(r)*C.TAU;}
@@ -286,6 +328,7 @@ function manage(r,c){
   }
   if(c.type==='mark'){
     const a=k==='home'?CFG.gate:k==='tram'?CFG.stop:
+      k==='siding'&&r.flags.power&&r.belt.key&&!r.tram?C.sites.siding:
       Object.values(r.survivors).find(v=>v.id===k&&v.state==='wait')||
       r.loot.find(v=>v.id===k&&(!v.open||C.contents(v)));
     if(!a)return false;
@@ -322,7 +365,7 @@ function manage(r,c){
   }
   if(r.phase==='play'&&r.task){
     if(c.type==='rush'&&r.task.kind==='search'&&!r.task.fast){
-      r.task.fast=true;r.task.duration=Math.min(r.task.duration,r.t-r.task.at+CFG.rushTime);
+      r.task.fast=true;r.task.quiet=false;r.task.duration=Math.min(r.task.duration,r.t-r.task.at+CFG.rushTime);
       C.noise(r,h,12,'rush');return true;
     }
     if(c.type==='cancel'&&r.task.kind!=='vault'){r.task=null;emit(r,'cancel');return true;}
@@ -340,8 +383,10 @@ function manage(r,c){
       const a=r.loot.find(l=>l.id===k);
       if(!a||!mark(a,r)||a.open&&!C.contents(a))return false;
       if(a.open){browse(r,a);return true;}
+      const quiet=!c.fast&&C.quiet(r);
       C.noise(r,h,c.fast?12:2,'search');
-      return task(r,'search',a,c.fast?CFG.rushTime:CFG.takeTime,!!c.fast);
+      task(r,'search',a,c.fast?CFG.rushTime:CFG.takeTime,!!c.fast);
+      r.task.quiet=quiet;return true;
     }
     case 'board':{
       const a=roomBy[k],d=r.doors[k];
@@ -353,7 +398,9 @@ function manage(r,c){
       if(r.flags.power||!mark(fixtures.power,r))return false;
       if(!r.flags.doctor)return notice(r,'Марта знает, как запустить линию');
       if(!r.belt.fuse)return notice(r,'Нужна вставка из автосервиса или с почты');
-      return task(r,'power',fixtures.power,2.1);
+      const quiet=!c.fast&&C.quiet(r);
+      task(r,'power',fixtures.power,quiet?CFG.attention.quietPower:2.1);
+      r.task.quiet=quiet;return true;
     case 'alarm':{
       const a=map.cars[k];
       if(!a||dist(h,{x:a[0],y:a[1]})>2.96||r.flags['horn'+k])return false;
@@ -361,13 +408,17 @@ function manage(r,c){
       r.alarms.push({x:a[0],y:a[1],at:r.t+3,radius:21,every:2,left:6,kind:'alarm'});
       emit(r,'alarm',{id:k});return true;
     }
+    case 'relay':
     case 'tram':{
-      if(r.tram||r.flags.won||!mark(CFG.stop,r))return false;
+      const relay=c.type==='relay';
+      if(r.tram||r.flags.won||!(relay?canRelay(r):mark(CFG.stop,r)))return false;
       if(!r.flags.power)return notice(r,'На линии нет тока');
       if(!useOne(r.belt,'key'))return notice(r,'Нужен ключ из квартиры 7');
-      r.tram={at:r.t+CFG.tramTime,started:r.t,ready:false};r.pin=null;
-      C.noise(r,CFG.stop,r.flags.teacher?11:22,'horn');wave(r,CFG.stop,r.flags.teacher?6:12);
-      emit(r,'called');return true;
+      const source=relay?CFG.signal:CFG.stop;
+      r.tram={at:r.t+CFG.tramTime,started:r.t,ready:false,via:relay?'booth':'platform'};r.pin=null;
+      C.noise(r,source,r.flags.teacher?CFG.signal.soft:CFG.signal.range,'horn');
+      wave(r,source,r.flags.teacher?6:12);
+      emit(r,'called',{relay});return true;
     }
     case 'boardTram':
       if(!r.tram||!mark(CFG.stop,r)||r.flags.won)return false;
@@ -399,12 +450,13 @@ function lose(r,why){
 }
 function partner(r,a){
   if(a.state!=='follow')return;
-  const h=r.hero;let p=h;
+  const h=r.hero,k=CFG.escort,dt=CFG.DT;let p=h;
   const from=room(a),to=room(h);
   if(a.cross){
-    const k=clamp((r.t-a.cross.at)/CFG.vault);
-    a.x=a.cross.x+(a.cross.tx-a.cross.x)*k;a.y=a.cross.y+(a.cross.ty-a.cross.y)*k;
-    if(k>=1)a.cross=null;
+    const u=clamp((r.t-a.cross.at)/CFG.vault),s=u*u*(3-2*u);
+    a.x=a.cross.x+(a.cross.tx-a.cross.x)*s;a.y=a.cross.y+(a.cross.ty-a.cross.y)*s;
+    a.cv=Math.max(0,(a.cv||0)-k.brake*dt);
+    if(u>=1)a.cross=null;
     return;
   }
   if(from!==to){
@@ -413,12 +465,30 @@ function partner(r,a){
       p=C.portal(b,true,!!from,.94);
       if(dist(p,a)<.35){
         const q=C.portal(b,true,!from,.94);
-        a.cross={x:a.x,y:a.y,tx:q.x,ty:q.y,at:r.t};a.a=angle(a,q);return;
+        a.path=null;a.cross={x:a.x,y:a.y,tx:q.x,ty:q.y,at:r.t};a.a=angle(a,q);return;
       }
     }
   }
-  if(dist(h,a)<1.5&&see(r,h,a)){a.cv=0;return;}
-  C.steer(r,a,p,dist(h,a)>4?5.15:3.45,CFG.DT,false);
+  // На прямой подстраиваемся под скорость Фила вдоль пути. Только остаток
+  // дистанции определяет, надо ли догонять. Прежде на границе шага
+  // скорость 3,45 и полный покой чередовались через каждые два кадра.
+  const next=C.waypoint(r,a,p),direct=p===h&&next===h,d=dist(a,next);
+  const aim=angle(a,next),dx=Math.cos(aim),dy=Math.sin(aim);
+  const pace=direct?(dx*h.vx+dy*h.vy):0;
+  let desired=direct?pace+(d-k.gap)*k.response:Math.min(k.catchUp,2.4+dist(a,h)*.6);
+  if(p!==h&&next===p)desired=Math.min(desired,Math.max(0,d-.1)*6);
+  if(direct&&h.still>.09&&d<k.gap+.015)desired=0;
+  const delta=C.wrap(aim-(a.a??aim));
+  a.a=(a.a??aim)+clamp(delta,-dt*k.turn,dt*k.turn);
+  desired=clamp(desired,0,k.catchUp)*clamp(1.37-Math.abs(delta),0,1);
+  const v=a.cv||0,speed=v+clamp(desired-v,-k.brake*dt,k.accel*dt);
+  const travel=clamp(speed*dt,0,Math.max(0,d-(direct?.97:0)));
+  const x=a.x,y=a.y;
+  if(travel>.00001)C.slide(r,a,dx*travel,dy*travel,.32);
+  const walked=Math.hypot(a.x-x,a.y-y);
+  a.cv=walked/dt;
+  const stride=k.stride+(k.fastStride-k.stride)*clamp((a.cv-k.pace)/(k.catchUp-k.pace));
+  a.step=(a.step||0)+Math.PI*walked/stride;
 }
 function life(r){
   const h=r.hero,dt=CFG.DT;
@@ -477,9 +547,10 @@ function load(s){
     if(!C.validArms(r))return null;
     if(count(r.bag)>capacity(r)||!['sneak','walk','run'].includes(r.hero.gait))return null;
     if(r.trick!==null&&!Object.hasOwn(tricks,r.trick))return null;
+    C.alignSites(r);C.initStreet(r);
     r.events=[];return r;
   }catch{return null;}
 }
-Object.assign(C,{spend,builds,tricks,day,count,capacity,available,story,actions,manage,complete,life,lose,save,load,notice,mark});
+Object.assign(C,{lootOrder,spend,builds,tricks,day,count,capacity,available,story,actions,canWait,manage,complete,life,lose,save,load,notice,mark});
 })();
 /* КОНЕЦ ЯДРА */
