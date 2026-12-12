@@ -10,9 +10,9 @@ const JCFG = {
   DEBRIS: 280,        // ошмётков на поле: кольцевой буфер до конца рейда
   STAINS: 220,        // пятен слизи на земле: кольцевой буфер до конца рейда
   FADE_TAIL: 40,      // столько самых старых пятен и ошмётков «высыхают» (уменьшаются) перед затиранием
-  NUM_H: 0.5,         // высота цифры урона, м
-  NUM_HEAVY_H: 0.78,  // высота цифры сильного удара, м
-  NUM_S: 0.62,        // жизнь цифры, с
+  NUM_H: 0.42,        // высота цифры урона, м (0.3.2: 0,5 → 0,42 — не закрывает бой)
+  NUM_HEAVY_H: 0.7,   // высота цифры сильного удара, м
+  NUM_S: 0.55,        // жизнь цифры, с
   NUM_HEAVY_S: 0.85,
   NUM_STACK: 0.34,    // шаг стопки цифр при серии по одному зомби, м
   NUM_STACK_S: 0.45,  // окно серии, с
@@ -116,7 +116,7 @@ const Juice = (() => {
       if (q.y < q.floor){ q.y = q.floor; q.vy *= -0.3; q.vx *= 0.55; q.vz *= 0.55; }
       q.rot += q.vr * dt;
       const e = q.ease ? 1 - (1 - u) * (1 - u) : u; let s = q.s0 + (q.s1 - q.s0) * e;
-      if (q.pop && q.age < 0.14 && !reduced) s *= 1 + q.pop * (1 - q.age / 0.14);
+      if (q.pop && q.age < 0.18 && !reduced) s *= 1 + q.pop * (1 - EASE.back(q.age / 0.18, 2.5));   // выскакивает с перелётом
       let a = q.a; if (q.aIn > 0 && q.age < q.aIn) a *= q.age / q.aIn; if (u > q.aOut) a *= (1 - u) / (1 - q.aOut);
       const c = CELL[q.cell];
       P[n * 3] = q.x; P[n * 3 + 1] = q.y; P[n * 3 + 2] = q.z;
@@ -302,13 +302,13 @@ const Juice = (() => {
         const l = Math.hypot(e.dx || 0, e.dy || 0) || 1, dx = (e.dx || 0) / l, dy = (e.dy || 0) / l;
         flash(0xd8402c, 0.6 + Math.min(0.3, (e.dmg || 0) * 0.02), JCFG.VIG_S);
         Render.shake(dx * 0.7, -dy * 0.7);
-        number(e.dmg || 0, H.x + 0.5, H.y, 2.2, 0xff6a50, false, undefined, C.MINUS);
+        number(e.dmg || 0, H.x + 1.0, H.y + 0.3, 2.5, 0xff6a50, false, undefined, C.MINUS);   // сбоку от героя, не на нём
         flashAt(H.x - dx * 0.4, 1.1, H.y - dy * 0.4, 0xff8a70, 1.4, 0.12);
         break;
       }
       case 'death': flash(0xb8301f, 0.95, 1.2, 0.4); break;
       case 'pickup': {
-        if (e.kind === 'xp'){ star(H.x + (jr() - 0.5) * 0.4, 1.4 + jr() * 0.3, H.y, 0xd8ff8a, 0.55, 0.22, 0, 1.5, 0); break; }
+        if (e.kind === 'xp') break;   // вспышка — когда жетон долетит (render.js → Juice.xpIn)
         const hex = e.kind === 'item' ? 0xffd36b : e.id === 'metal' ? 0xe6eef5 : 0xffd08a, n = e.kind === 'item' ? 10 : 5;
         flashAt(H.x, 1.2, H.y, hex, e.kind === 'item' ? 2.6 : 1.6, 0.16);
         for (let i = 0; i < nn(n); i++){ const a = i / n * 6.28 + jr(), v = 2.2 + jr() * 1.5; star(H.x, 1.2, H.y, hex, 0.5 + jr() * 0.3, 0.35 + jr() * 0.15, Math.cos(a) * v, 1.5 + jr() * 2, Math.sin(a) * v); }
@@ -399,11 +399,19 @@ const Juice = (() => {
       else { o.scale.setScalar(0.0001); }
       o.rotation.z *= 0.15; o.position.y = 0;
     }
+    // опыт выскакивает с подскоком: высокий прыжок, малый отскок, сплющивание на каждом касании; растёт из точки (outBack)
     for (const p of R.pickups){
-      if (p.kind !== 'xp') continue; const age = R.t - p.bornAt; if (age > 0.55 || age < 0) continue;
-      const o = S.pmap.get(p.id); if (!o) continue;
-      const h = age < 0.34 ? Math.sin(age / 0.34 * Math.PI) * 0.85 : Math.sin((age - 0.34) / 0.21 * Math.PI) * 0.22;
-      o.position.y += h; if (age < 0.12) o.scale.multiplyScalar(0.4 + 0.6 * age / 0.12 + (reduced ? 0 : 0.25 * Math.sin(age / 0.12 * Math.PI)));
+      if (p.kind !== 'xp') continue; const age = R.t - p.bornAt; if (age > 0.62 || age < 0) continue;
+      const o = S.pmap.get(p.id); if (!o || o.userData.magAt !== undefined) continue;
+      const T1 = 0.3, T2 = 0.44;
+      const h = age < T1 ? Math.sin(age / T1 * Math.PI) * 0.95 : age < T2 ? Math.sin((age - T1) / (T2 - T1) * Math.PI) * 0.22 : 0;
+      o.position.y += h; o.scale.multiplyScalar(EASE.back(age / 0.16, 2.2));
+      const coin = o.userData.coin;
+      if (coin){
+        const land = age >= T1 && age < T1 + 0.1 ? (age - T1) / 0.1 : age >= T2 && age < T2 + 0.12 ? (age - T2) / 0.12 : -1;
+        const sq = land >= 0 && !reduced ? EASE.squash(land, 0.35) : [1, 1]; coin.scale.set(sq[0], sq[1], sq[0]);
+        coin.rotation.y += EASE.out(age / T2) * Math.PI * 4;   // в прыжке — два оборота, к приземлению гаснут
+      }
     }
   }
 
@@ -412,6 +420,21 @@ const Juice = (() => {
     for (let i = 0; i < nn(12); i++){ const a = jr() * 6.28; const q = star(s.x, 1.2, s.y, i % 2 ? 0xffe08a : 0xfff6d8, 0.6, 0.8, Math.cos(a) * 2, 5 + jr() * 2, Math.sin(a) * 2); q.g = 8; }
     flashAt(s.x, 1.0, s.y, 0xfff2b0, 3.5, 0.22); }
   function harvest(x, y){ if (!W) return; for (let i = 0; i < nn(9); i++){ const a = i / 9 * 6.28; const q = star(x, 0.5, y, i % 2 ? 0xe0b23c : 0x9be36b, 0.55, 0.7, Math.cos(a) * 1.5, 4.5 + jr() * 1.5, Math.sin(a) * 1.5); q.g = 9; } chunks(x, 0.4, y, 0, 1, 4, 2.2, [0x5fae4a, 0x8ac24f, 0xe0b23c], 0.09); }
+  // опыт: хвост искр за летящим жетоном и «впитывание» у груди героя (вспышка, кольцо искр); полоса опыта — RaidX.xpPing
+  function xpTrail(x, h, y){ if (!L) return; const q = star(x, h, y, jr() < 0.5 ? 0xffd25a : 0x8fefff, 0.42, 0.2, 0, 0.3, 0); q.drag = 6; }
+  function xpIn(x, y){
+    if (!L) return;
+    flashAt(x, 1.25, y, 0xbff6ff, 1.5, 0.12);
+    for (let i = 0; i < nn(5); i++){ const a = jr() * 6.28, v = 1.4 + jr() * 1.2; const q = star(x, 1.25, y, i % 2 ? 0xffd25a : 0x8fefff, 0.4, 0.28, Math.cos(a) * v, 1.6 + jr(), Math.sin(a) * v); q.g = 5; }
+    if (typeof RaidX !== 'undefined' && RaidX.xpPing) RaidX.xpPing();
+  }
+  // шаг героя (render.js, касание на фазе kπ): облачко пыли назад из-под ноги и тихий шаг в такт; на шаге — без пыли
+  function step(x, y, sp, fx, fy, side){
+    if (typeof Sfx !== 'undefined') Sfx.play('step', { quiet: true, k: Math.min(1, sp), side });
+    if (!W || reduced || sp < RCFG.DUST_FROM) return;
+    const q = puff(x, 0.08, y, 0xe9dcc0, 0.38 + 0.25 * sp, 0.36, -fx * 1.1 + (jr() - 0.5) * 0.5, 0.55, -fy * 1.1 + (jr() - 0.5) * 0.5, 0.42); q.drag = 3;
+    if (jr() < 0.5){ const r = puff(x - fx * 0.15, 0.05, y - fy * 0.15, 0xd8c8a4, 0.28, 0.28, -fx * 0.6, 0.35, -fy * 0.6, 0.32); r.drag = 3; }
+  }
   function land(x, y, metal){ if (!W) return; puff(x, 0.25, y, 0xf4ead6, 0.7, 0.35, 0, 0.5, 0, 0.5); if (metal) star(x, 0.4, y, 0xe6eef5, 0.5, 0.15); }
 
   function update(t, dt){
@@ -444,5 +467,5 @@ const Juice = (() => {
     vig.amt = 0; vig.hold = 0; vig.m.visible = false; stack.clear(); exAt = -9; swingKills = 0;
   }
   function stats(){ return { world: W ? W.geo.instanceCount : 0, glow: L ? L.geo.instanceCount : 0, top: T ? T.geo.instanceCount : 0, debris: D ? D.count : 0, stains: ST ? ST.count : 0, vig: vig ? +vig.amt.toFixed(2) : 0 }; }
-  return { init, setReduced, onRaidEvent, afterSync, update, warm, clear, built, harvest, land, flash, stats, puff, star, flashAt, streaks, droplets, chunks, number, stain, get LEVEL_DELAY(){ return JCFG.LEVEL_DELAY; } };
+  return { init, setReduced, onRaidEvent, afterSync, update, warm, clear, built, harvest, land, step, xpTrail, xpIn, flash, stats, puff, star, flashAt, streaks, droplets, chunks, number, stain, get LEVEL_DELAY(){ return JCFG.LEVEL_DELAY; } };
 })();

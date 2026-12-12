@@ -64,7 +64,13 @@ const Sfx = (() => {
     kill(){ noise({ ft: 'lowpass', f: 700, dur: 0.14, vol: 0.25 }); tone({ type: 'square', f: 200, f2: 80, dur: 0.1, vol: 0.06, lp: 900 });
       tone({ f: 640, f2: 190, dur: 0.08, vol: 0.2, at: 0.01 }); noise({ f: 1500, f2: 500, q: 2.5, dur: 0.09, vol: 0.12, at: 0.015 }); },   // «чпок» игрушечной кляксы
     hurt(){ tone({ type: 'sawtooth', f: 150, f2: 85, dur: 0.16, vol: 0.22, lp: 800 }); noise({ ft: 'lowpass', f: 900, dur: 0.08, vol: 0.2 }); tone({ f: 120, f2: 48, dur: 0.18, vol: 0.5 }); },   // + глухой удар в грудь
-    xp(o){ const f = 880 + Math.min(12, (o && o.streak) || 0) * 55; tone({ f, dur: 0.07, vol: 0.09 }); tone({ type: 'triangle', f: f * 2, dur: 0.04, vol: 0.03, at: 0.03 }); },
+    // опыт (0.3.2): стеклянный «дзынь» по мажорной лесенке — серия поднимает тон на ступень, на 8-й — октава с искрой
+    xp(o){ const n = Math.min(14, (o && o.streak) || 0), f = 660 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33][n] / 12);
+      tone({ type: 'triangle', f, dur: 0.09, vol: 0.085 }); tone({ f: f * 2, dur: 0.06, vol: 0.035, at: 0.015 }); tone({ f: f * 3.01, dur: 0.035, vol: 0.015, at: 0.02 });
+      if (n && n % 7 === 0) noise({ ft: 'highpass', f: 6500, dur: 0.12, vol: 0.05, at: 0.03 }); },
+    // шаг героя: мягкий глухой стук + сухой шорох, левая/правая чуть разные; громкость от скорости
+    step(o){ const k = (o && o.k) || 0.6, sd = o && o.side > 0 ? 1 : 0.88;
+      noise({ ft: 'lowpass', f: 420 * sd, dur: 0.05, vol: 0.05 + 0.05 * k }); noise({ f: 2400 * sd, q: 1.2, dur: 0.03, vol: 0.012 + 0.02 * k, at: 0.005 }); },
     wood(){ tone({ type: 'triangle', f: 320, dur: 0.06, vol: 0.25 }); tone({ type: 'triangle', f: 260, dur: 0.07, vol: 0.2, at: 0.06 }); noise({ f: 1300, dur: 0.05, vol: 0.12 }); tone({ f: 2100, dur: 0.05, vol: 0.05, at: 0.09 }); },
     metal(){ for (const [f, v] of [[523, 0.12], [781, 0.08], [1187, 0.05]]) tone({ type: 'square', f, dur: 0.28, vol: v, lp: 3000 }); noise({ ft: 'highpass', f: 3500, dur: 0.04, vol: 0.2 }); },
     item(){ [660, 880, 1320].forEach((f, i) => tone({ f, dur: 0.22, vol: 0.14, at: i * 0.07 })); },
@@ -194,9 +200,9 @@ const Sfx = (() => {
     b.gain.setTargetAtTime(0, now(), (fade || 0.1) / 3); setTimeout(() => { try { b.disconnect(); } catch (e) {} }, (fade || 0.1) * 1000 + 400);
   }
   // play(name, opts): throttle — не чаще раза в minGap с (толпа не забивает микшер)
-  const GAP = { bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08, fuseTick: 0.04, revBeep: 0.3, doorLocked: 1.0, hazardTell: 0.12, hazardHit: 0.08, burst: 0.08, nailBurst: 0.04, axeHit: 0.05, scream: 0.2, screamWind: 0.2, radio: 0.4, perk: 0.15 };
+  const GAP = { bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08, fuseTick: 0.04, revBeep: 0.3, doorLocked: 1.0, hazardTell: 0.12, hazardHit: 0.08, burst: 0.08, nailBurst: 0.04, axeHit: 0.05, scream: 0.2, screamWind: 0.2, radio: 0.4, perk: 0.15, step: 0.12 };
   function play(name, o){
-    if (logFn) logFn('sound', name, o && o.info || '');
+    if (logFn && !(o && o.quiet)) logFn('sound', name, o && o.info || '');   // quiet — частые звуки (шаг) не пишутся в журнал
     if (!ac || muted || !R[name]) return;
     const t = now(); if (GAP[name] && t - (lastAt[name] || -1) < GAP[name]) return; lastAt[name] = t;
     try { R[name](o); } catch (e) {}

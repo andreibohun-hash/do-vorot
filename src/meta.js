@@ -76,7 +76,8 @@ function fixMeta(M){
   for (const id of ['keys','doors','claimed','seen','drop','drops','boss']) M.world[id] ||= {};
   for (const id of ['key_firepost','freqlog','axehead']) M.world.claimed[id] ??= false;
   for (const g of ['sawmill','depot']) for (const k of ['drop','drops','boss']) M.world[k][g] ??= 0;
-  M.stats = Object.assign({ raids:0, extracts:0, deaths:0 }, M.stats);
+  M.stats = Object.assign({ raids:0, extracts:0, deaths:0, sales:0, crafted:0 }, M.stats);
+  M.quest = Object.assign({ i:0 }, M.quest);
   M.seedCounter ||= 1; M.tokens ??= 0; M.rations ??= 0; M.crops ||= [];
   M.pity = Object.assign({ sawmill:0, depot:0, disc:0, coil:0, pneumo:0 }, M.pity);
   // Старый createRaid читает эти поля до сведения каркасов.
@@ -84,17 +85,20 @@ function fixMeta(M){
   return M;
 }
 function bedRows(M){ return (M.built.bed1 ? 1 : 0) + (M.built.bed2 ? 1 : 0); }
+// Карман вмещает по пайку на каждый ряд грядки: второй ряд — второй паёк в рейд.
+function pocketCap(M){ return Math.max(1, bedRows(M)); }
 function metaTick(M, nowMs){                      // подсадить недостающие ряды; созревание — сравнение readyAt с nowMs
   const rows = bedRows(M);
   while (M.crops.length < rows) M.crops.push({ readyAt: nowMs + CFG.CROP_MS });
   return M;
 }
 function ripeCount(M, nowMs){ return M.crops.filter(c => c.readyAt <= nowMs).length; }
-function harvest(M, nowMs){                        // пройти по грядке: спелое → в карман (до CFG.POCKET), ряд сажается заново
+function harvest(M, nowMs){                        // пройти по грядке: все спелые ряды → в карман (до pocketCap), ряд сажается заново
   let got = 0;
-  for (const c of M.crops){ if (c.readyAt <= nowMs && M.rations < CFG.POCKET){ M.rations++; got++; c.readyAt = nowMs + CFG.CROP_MS; } }
+  for (const c of M.crops){ if (c.readyAt <= nowMs && M.rations < pocketCap(M)){ M.rations++; got++; c.readyAt = nowMs + CFG.CROP_MS; } }
   return got;
 }
+function pocketFull(M, nowMs){ return ripeCount(M, nowMs) > 0 && M.rations >= pocketCap(M); }
 function enough(stock,cost){ return Object.entries(cost).every(([r,n])=>(stock[r] || 0)>=n); }
 function spend(stock,cost){ for (const [r,n] of Object.entries(cost)) stock[r]-=n; }
 function buildOpen(M,id){
@@ -136,7 +140,7 @@ function sellPrice(M,id,r){ return hasContact(M,id) ? CONTACTS[id].wants[r] || 0
 function sell(M,id,r,n){
   const price=sellPrice(M,id,r);
   if (!price || !Number.isSafeInteger(n) || n<=0 || M.store[r]<n) return 0;
-  M.store[r]-=n; M.tokens+=price*n; return price*n;
+  M.store[r]-=n; M.tokens+=price*n; M.stats.sales++; return price*n;
 }
 function orderOf(M,id){
   if (!hasContact(M,id)) return null;
@@ -191,7 +195,7 @@ function labRecipes(M){
 function craftCons(M,id){
   const r=labRecipes(M).find(r=>r.id===id);
   if (!r?.open || !enough(M.store,r.cost)) return false;
-  spend(M.store,r.cost); M.cons[id]++; return true;
+  spend(M.store,r.cost); M.cons[id]++; M.stats.crafted++; return true;
 }
 function wmodList(M,weapon){
   const table=typeof WMODS==='undefined' ? {} : WMODS;
@@ -294,6 +298,89 @@ function goals(M){
   if (part) g.push({ text:'Найти '+(ITEMS[part]?.name || part), where:PART_SITES[part].where });
   return g;
 }
+// --- Цепочка заданий: ведёт от первого запуска до лаборатории и глубокой высадки. Задание — подсказка, не замок:
+// условие смотрит на состояние M (и сводки рейдов в M.receipts), выполненное заранее засчитывается при первом взгляде.
+// where: obj — объект двора (gate, bench, radio, bed1, yard2, stand, lab), group/zone — узел карты, contact — по рации.
+const QUEST_RES_ROUTE = { wood:['sawmill',0], metal:['depot',0], bolts:['sawmill',1], cloth:['depot',1], elec:['depot',1] };
+const QUEST_OBJ = { gate:'Ворота', bench:'Верстак', radio:'Рация', bed1:'Грядка', yard2:'Задний двор', stand:'Стенд', lab:'Лаборатория' };
+const anyBoss = M => Object.values(M.world.boss).some(n => n > 0);
+const deepGroup = M => M.world.drops.depot > M.world.drops.sawmill ? 'depot' : M.world.seen['depot:2'] && !M.world.seen['sawmill:2'] ? 'depot' : 'sawmill';
+const QUESTS = [
+  { id:'firstRaid', icon:'gate', text:'Сходи за ворота и вернись на пикапе', where:M=>({ obj:'gate', group:'sawmill', zone:0 }),
+    done:M=>M.stats.extracts>0, reward:{ cloth:2 } },
+  { id:'bed', icon:'bed', text:'Дострой грядку', build:'bed1', where:()=>({ obj:'bed1' }), done:M=>M.built.bed1, reward:{ bolts:2 } },
+  { id:'radio', icon:'radio', text:'Почини рацию', build:'radio', where:()=>({ obj:'radio' }), done:M=>M.built.radio, reward:{ tokens:3 } },
+  { id:'sell', icon:'token', text:'Продай Марте лишнее', where:()=>({ obj:'radio', contact:'marta' }),
+    done:M=>M.stats.sales>0 || bpState(M,'stand')!=='none', reward:{ tokens:2 } },
+  { id:'bpStand', icon:'stand', text:'Купи чертёж стенда у Марты', buy:'stand', where:()=>({ obj:'radio', contact:'marta' }),
+    done:M=>bpState(M,'stand')!=='none', reward:{ bolts:2 } },
+  { id:'learnStand', icon:'bp', text:'Изучи чертёж стенда', research:'stand', where:()=>({ obj:'bench' }),
+    done:M=>bpState(M,'stand')==='known', reward:{ metal:4 } },
+  { id:'yard2', icon:'yard', text:'Расчисти задний двор', build:'yard2', where:()=>({ obj:'yard2' }), done:M=>M.built.yard2, reward:{ wood:6 } },
+  { id:'stand', icon:'stand', text:'Построй оружейный стенд', build:'stand', where:()=>({ obj:'stand' }), done:M=>M.built.stand, reward:{ metal:4, bolts:2 } },
+  { id:'mod', icon:'wrench', text:'Улучши оружие на стенде', where:()=>({ obj:'stand' }),
+    done:M=>Object.values(M.wmods).some(Boolean) || ['axe','nailer','disc','coil'].some(id=>M.made[id]), reward:{ tokens:8 } },
+  { id:'deep', icon:'route', text:'Дойди до третьей зоны', where:M=>({ obj:'gate', group:deepGroup(M), zone:2 }),
+    done:M=>!!(M.world.seen['sawmill:2'] || M.world.seen['depot:2']), reward:{ cloth:2, bolts:2 } },
+  { id:'boss', icon:'skull', text:'Победи мини-босса', where:M=>({ obj:'gate', group:deepGroup(M), zone:2 }), done:anyBoss, reward:{ tokens:10 } },
+  { id:'drop', icon:'drop', text:'Высадись сразу на глубине', where:M=>({ obj:'gate', group:deepGroup(M), zone:2, drop:1 }),
+    done:M=>Object.values(M.world.drop).some(d=>d>0) || Object.values(M.receipts || {}).some(r=>r.drop>0), reward:{ elec:2 } },
+  { id:'key', icon:'key_firepost', text:'Вывези ключ из диспетчерской', where:()=>({ obj:'gate', group:'depot', zone:1 }),
+    done:M=>!!M.world.keys.firepost, reward:{ metal:4 } },
+  { id:'firepost', icon:'freqlog', text:'Открой пожарный пост, вывези журнал', where:()=>({ obj:'gate', group:'sawmill', zone:0 }),
+    done:M=>!!M.contacts.doc.open, reward:{ tokens:8 } },
+  { id:'bpLab', icon:'lab', text:'Купи чертёж лаборатории у Дока', buy:'lab', where:()=>({ obj:'radio', contact:'doc' }),
+    done:M=>bpState(M,'lab')!=='none', reward:{ cloth:4 } },
+  { id:'learnLab', icon:'bp', text:'Изучи чертёж лаборатории', research:'lab', where:()=>({ obj:'bench' }),
+    done:M=>bpState(M,'lab')==='known', reward:{ elec:2 } },
+  { id:'lab', icon:'lab', text:'Построй лабораторию', build:'lab', where:()=>({ obj:'lab' }), done:M=>M.built.lab, reward:{ tokens:6 } },
+  { id:'recipe', icon:'firebomb', text:'Купи рецепт у Дока', where:()=>({ obj:'radio', contact:'doc' }),
+    done:M=>Object.keys(RECIPES).some(id=>bpState(M,id)!=='none'), reward:{ cloth:2 } },
+  { id:'learnRecipe', icon:'bp', text:'Изучи рецепт на верстаке', where:()=>({ obj:'bench' }),
+    done:M=>Object.keys(RECIPES).some(id=>bpState(M,id)==='known'), reward:{ elec:1 } },
+  { id:'craft', icon:'stim', text:'Свари расходник в лаборатории', where:()=>({ obj:'lab' }),
+    done:M=>M.stats.crafted>0 || Object.values(M.cons).some(n=>n>0), reward:{ tokens:10 } },
+];
+// что ещё не хватает на стройку / изучение, без учёта уже внесённого
+function questCost(M,q){
+  if (q.build) return { cost:BUILDS[q.build].cost, have:r=>(M.paid[q.build]?.[r] || 0)+(M.built[q.build] ? BUILDS[q.build].cost[r] : M.store[r]) };
+  if (q.research) return { cost:BLUEPRINTS[q.research].cost, have:r=>M.store[r] };
+  if (q.buy) return { cost:{ tokens:BLUEPRINTS[q.buy].price }, have:()=>M.tokens };
+  return null;
+}
+function questWhereText(M,w){
+  if (w.contact) return 'Рация · '+CONTACTS[w.contact].name;
+  if (w.group){ const z=META_ZONES[w.group][w.zone || 0]; return MAPS[w.group].name+' · '+(MAPS[w.group].zones?.[w.zone || 0]?.name || z[0]); }
+  return 'Ферма · '+(QUEST_OBJ[w.obj] || w.obj).toLowerCase();
+}
+// текущее задание → { id, i, total, icon, text, sub, where, progress, done, reward } или null, когда цепочка пройдена
+function questNow(M){
+  const i=M.quest?.i || 0, q=QUESTS[i];
+  if (!q) return null;
+  let where=q.where(M), progress=null, sub='';
+  const c=questCost(M,q);
+  if (c){
+    let have=0, need=0; const short=[];
+    for (const [r,n] of Object.entries(c.cost)){ const h=Math.min(n,c.have(r)); have+=h; need+=n; if (h<n) short.push([r,n-h]); }
+    progress={ have, need };
+    const res=short.find(([r])=>QUEST_RES_ROUTE[r]);
+    if (res && !q.done(M)){
+      const [g,z]=QUEST_RES_ROUTE[res[0]], names={wood:'доски',metal:'металл',cloth:'ткань',bolts:'крепёж',elec:'электрика'};
+      where={ obj:'gate', group:g, zone:z, res:res[0], then:where.obj };
+      sub='нужно: '+short.filter(([r])=>names[r]).map(([r,n])=>names[r]+' ×'+n).join(', ')+' · '+questWhereText(M,where);
+    } else if (short.length && short[0][0]==='tokens') sub='нужно ещё '+short[0][1]+' жет. · продай лишнее по рации';
+  }
+  return { id:q.id, i, total:QUESTS.length, icon:q.icon, text:q.text, sub:sub || questWhereText(M,where), where, progress,
+    done:!!q.done(M), reward:{ ...q.reward } };
+}
+// выполненное задание → награда на склад, следующее; → { id, reward } или null
+function claimQuest(M){
+  const q=questNow(M);
+  if (!q || !q.done) return null;
+  for (const [r,n] of Object.entries(q.reward)){ if (r==='tokens') M.tokens+=n; else M.store[r]+=n; }
+  M.quest.i=q.i+1;
+  return { id:q.id, reward:q.reward };
+}
 function raidSetup(M,group){
   const cons=[];
   for (const id of M.loadout.cons){
@@ -303,7 +390,7 @@ function raidSetup(M,group){
   }
   return { weapon:M.loadout.weapon, gear:[].concat(M.loadout.gear || []), wmods:wmodList(M,M.loadout.weapon).filter(m=>m.on && M.built.stand).map(m=>m.id),
     hero:{hpMax:CFG.HERO_HP+(M.hero.armor>=2 ? CFG.META_GUARDS_HP : 0),dmgMul:1-CFG.META_ARMOR_STEP*M.hero.armor,bagRows:CFG.BAG_ROWS+Number(M.hero.bag>=1),bagCols:CFG.BAG_COLS,stack:CFG.STACK+(M.hero.bag>=2 ? CFG.META_STRAPS_STACK : 0)},
-    cons,rations:M.rations,drop:M.world.drop[group],drops:M.world.drops[group],keys:{firepost:false,...M.world.keys},doors:{firepost:false,...M.world.doors},
+    cons,rations:Math.min(M.rations,pocketCap(M)),drop:M.world.drop[group],drops:M.world.drops[group],keys:{firepost:false,...M.world.keys},doors:{firepost:false,...M.world.doors},
     claimed:{...M.world.claimed},need:neededParts(M),pity:{...M.pity},raidId:M.seedCounter };
 }
 function unlockAllMeta(M){
@@ -320,7 +407,7 @@ function applyOutcome(M,o,nowMs){
   if (M.receipts[id]) return M.receipts[id];
   if (id!==M.seedCounter) return null;
   const {outcome,group,t,kills,level,depth}=o, won=outcome==='won', world=o.world || {};
-  const out={outcome,group,t,kills,level,depth,gained:zeroCounts(META_RES),lost:zeroCounts(META_RES),parts:[],lostParts:[],
+  const out={outcome,group,t,kills,level,depth,drop:o.drop || 0,gained:zeroCounts(META_RES),lost:zeroCounts(META_RES),parts:[],lostParts:[],
     key:null,lostKey:null,newDrop:null,doorOpened:[],contact:null,blueprints:[],notes:[]};
   const W=M.world;
   // До глубокой высадки в каждую зону можно попасть лишь через предыдущую.
@@ -343,7 +430,7 @@ function applyOutcome(M,o,nowMs){
     const left=won ? (o.cons || []).find(c=>c.id===row.id)?.n || 0 : 0;
     M.cons[row.id]-=row.n-Math.min(row.n,Math.max(0,left));
   }
-  M.rations=Math.min(CFG.POCKET,o.rations ?? M.rations);
+  M.rations=Math.min(pocketCap(M),o.rations ?? M.rations);
   for (const r of META_RES){
     const n=o.cargo?.res?.[r] || 0;
     if (won){ out.gained[r]=n; M.store[r]+=n; } else out.lost[r]=n;

@@ -1,3 +1,25 @@
+// Один набор изингов на весь рейд (0.3.2, «всё деревянное без изингов»): JS — EASE.*, CSS — те же кривые в raidx.css
+// (--ez-out, --ez-back, --ez-in, --ez-io). Линейных переходов в мире и HUD рейда нет: появление — outBack (с перелётом),
+// уход — inCubic, движение — outCubic/inOutSine, втягивание — inBack (замах назад и рывок), приземление — outBounce.
+const EASE = (() => {
+  const c = u => u < 0 ? 0 : u > 1 ? 1 : u, B = 1.70158;
+  return {
+    clamp: c,
+    out: u => { u = c(u); return 1 - (1 - u) ** 3; },                       // outCubic
+    in: u => { u = c(u); return u * u * u; },                                // inCubic
+    io: u => { u = c(u); return -(Math.cos(Math.PI * u) - 1) / 2; },          // inOutSine
+    back: (u, s) => { u = c(u) - 1; const k = s || B; return 1 + (k + 1) * u * u * u + k * u * u; },   // outBack
+    inBack: (u, s) => { u = c(u); const k = s || B; return (k + 1) * u * u * u - k * u * u; },
+    bounce: u => { u = c(u); const n = 7.5625, d = 2.75; if (u < 1 / d) return n * u * u; if (u < 2 / d) return n * (u -= 1.5 / d) * u + 0.75; if (u < 2.5 / d) return n * (u -= 2.25 / d) * u + 0.9375; return n * (u -= 2.625 / d) * u + 0.984375; },
+    elastic: u => { u = c(u); return u === 0 || u === 1 ? u : Math.pow(2, -10 * u) * Math.sin((u * 10 - 0.75) * (2 * Math.PI) / 3) + 1; },
+    // подлёт-«пружина»: 0 → 1 с затухающим перелётом (появление объектов, чипы)
+    pop: u => { u = c(u); return 1 - Math.exp(-6 * u) * Math.cos(9 * u); },
+    // мягкое следование: доля шага за dt при скорости rate 1/с (экспонента — ease-out без рывка)
+    damp: (rate, dt) => 1 - Math.exp(-rate * dt),
+    // squash & stretch: k — сила, u — фаза 0..1 удара/приземления → [sxz, sy] с сохранением объёма
+    squash: (u, k) => { const v = 1 - k * Math.sin(Math.PI * c(u)) * (1 - c(u)); return [1 / Math.sqrt(v), v]; },
+  };
+})();
 window.Assets = (() => {
 'use strict';
 async function loadGLB(url){
@@ -117,12 +139,19 @@ const RIG = {
   // RUN_FROM..RUN_TO. stride — мах бедра; knee/kneeSt — сгиб колена на заносе и под весом; foot — носок; hipYaw/hipRoll —
   // таз; lean — наклон корпуса; bounce — подскок таза (доля высоты таза; у шага верх — на скрещении ног, у бега — в полёте);
   // arm/elbow/elbowDyn — мах свободной руки и сгиб локтя (у бега локоть ~70°); counter — встречный поворот плеч.
-  WALK: { stride: 0.42, knee: 0.62, kneeSt: 0.05, foot: 0.22, hipYaw: 0.08, hipRoll: 0.05, lean: 0.03, bounce: 0.016, arm: 0.36, elbow: 0.2, elbowDyn: 0.18, counter: 0.07, head: 0.03 },
-  RUN:  { stride: 0.82, knee: 1.5,  kneeSt: 0.22, foot: 0.42, hipYaw: 0.15, hipRoll: 0.07, lean: 0.26, bounce: 0.04,  arm: 0.72, elbow: 1.12, elbowDyn: 0.22, counter: 0.22, head: 0.06 },
+  WALK: { stride: 0.42, knee: 0.62, kneeSt: 0.05, foot: 0.22, hipYaw: 0.08, hipRoll: 0.05, lean: 0.05, bounce: 0.022, arm: 0.5, elbow: 0.2, elbowDyn: 0.18, counter: 0.09, head: 0.03, sway: 0.035 },
+  // 0.3.2 «бег тяжёлый»: чаще шаг (render.js STEP_RAD), короче мах бедра, выше подскок с «полётом», корпус покачивается (sway)
+  RUN:  { stride: 0.74, knee: 1.55, kneeSt: 0.16, foot: 0.5,  hipYaw: 0.15, hipRoll: 0.06, lean: 0.3,  bounce: 0.085, arm: 0.95, elbow: 1.12, elbowDyn: 0.22, counter: 0.26, head: 0.06, sway: 0.06 },
   RUN_FROM: 0.5, RUN_TO: 0.88,
   WALK_MIN: 0.55,      // размах шага при самой малой скорости (доля полного): шаг заметен, частота шагов — от скорости
   ARM_W: 19,           // пружина свободной руки: собственная частота, рад/с (инерция: рука догоняет позу, чуть перелетает)
-  ARM_Z: 0.55,         // её затухание (1 — без перелёта)
+  ARM_Z: 0.45,         // её затухание (1 — без перелёта); 0.3.2: 0,55 → 0,45 — при остановке рука доезжает с затуханием
+  // 0.3.2: свободная рука в кадре сверху-сзади. Вперёд-назад камера почти не видит (кисть уходит за корпус), поэтому мах
+  // идёт по дуге: назад — наружу и с прямым локтем (кисть выходит из-за бедра), вперёд — к середине груди с острым локтем.
+  ARM_OUT: 0.42,       // отвод назад-наружу на бегу, рад
+  ARM_IN: 0.5,         // заведение вперёд к середине, рад
+  ARM_ELB: [0.55, 1.75], // сгиб локтя: сзади → спереди, рад
+  ARM_BRAKE: 0.9,      // торможение бросает руку вперёд: рад на рад наклона тела
   HAND_W: 11,          // кисть и предплечье мягче — запаздывают за плечом
   HAND_LAG: 0.55,      // запаздывание кисти по фазе шага, рад
   FADE_S: 0.1,         // перетекание между действиями (конец удара → бег, прицел ↔ перезарядка), с
@@ -308,6 +337,7 @@ function makeRigAnim(root, instance, cache){
     turn('RightLeg', 'x', (G.knee * Math.max(0, -csl) + G.kneeSt * Math.max(0, cs)) * amp + cr * 0.95 + st * 0.35);
     turn('LeftFoot', 'x', -G.foot * amp * Math.max(0, -cs) - cr * 0.45); turn('RightFoot', 'x', -G.foot * amp * Math.max(0, cs) - cr * 0.45);
     turn('Hips', 'y', G.hipYaw * amp * sn); turn('Hips', 'z', G.hipRoll * amp * cs);
+    turn('Spine', 'z', -(G.sway || 0) * amp * cs);                                 // перенос веса с ноги на ногу: плечи качаются
     // подскок: шаг — выше всего на скрещении ног, бег — в полёте (ниже всего под весом)
     const cross = Math.abs(cs) - 0.64;
     hips(G.bounce * amp * (cross * (1 - run) - cross * run) - cr * 0.16 - st * 0.03);
@@ -352,7 +382,9 @@ function makeRigAnim(root, instance, cache){
     const O = outP;
     // --- корпус и ноги: локомоция + шаг/присед удара (на бегу удар идёт «с ходу», шаг меньше) ---
     const hurt = o.hurt != null && o.hurt >= 0 && o.hurt < RIG.HURT_S ? env(o.hurt / RIG.HURT_S) : 0;
-    turn('Spine', 'x', G.lean * amp - 0.16 * hurt); turn('Spine1', 'x', 0.025 * Math.sin(t * 2.4) * (1 - amp));
+    const still = 1 - amp, br = Math.sin(t * 2.4), wsh = Math.sin(t * 0.75);            // покой: дыхание и медленный перенос веса
+    turn('Spine', 'x', G.lean * amp - 0.16 * hurt); turn('Spine1', 'x', 0.03 * br * still);
+    if (!o.calm && still > 0.01){ turn('Hips', 'z', 0.045 * wsh * still); turn('Spine', 'z', -0.05 * wsh * still); hips(-0.012 * Math.abs(wsh) * still); }
     turn('Spine1', 'y', -G.counter * amp * sn * (acting ? 0.3 : 1)); turn('Head', 'y', G.counter * amp * sn * 0.6 + 0.08 * Math.sin(t * 0.9) * (1 - amp));
     turn('Head', 'x', -G.head * amp - 0.22 * hurt);
     if (!o.calm) turn('Spine', 'y', 0.12 * hurt);
@@ -363,7 +395,11 @@ function makeRigAnim(root, instance, cache){
     if (!acting){ turn('RightArm', 'x', -G.arm * 0.35 * amp * sn); turn('RightForeArm', 'x', -0.25 * run); }
     // --- свободная левая: противоход с согнутым локтем, баланс и довод при ударе, реакция на попадание; пружина ---
     const armW = acting ? Math.min(1, fk * 1.2) : 0, snL = Math.sin(ph - RIG.HAND_LAG);
-    const loco = { ly: 0.05 * amp, ll: -G.arm * amp * sn, lo: 0.08 + 0.1 * run, lf: G.elbow * (0.35 + 0.65 * amp) + G.elbowDyn * amp * Math.max(0, -sn) + 0.15, lh: 0.25 * amp * snL };
+    // мах по дуге (см. RIG.ARM_OUT): fw 0..1 — рука впереди, bk 0..1 — сзади; на шаге дуга мельче (amp и run)
+    const sw2 = -sn, fw = Math.max(0, sw2), bk = Math.max(0, -sw2), ak = amp * (0.55 + 0.45 * run), brake = clamp(o.brake || 0, -0.2, 0.2);
+    const loco = { ly: -RIG.ARM_IN * fw * ak + 0.06 * amp, ll: G.arm * amp * sw2 * (sw2 > 0 ? 1 : 0.8) + RIG.ARM_BRAKE * Math.max(0, -brake) * 4 + 0.05 * br * still,
+      lo: 0.08 + 0.1 * run + RIG.ARM_OUT * bk * ak + 0.04 * still * (1 + wsh),
+      lf: (RIG.ARM_ELB[0] + (RIG.ARM_ELB[1] - RIG.ARM_ELB[0]) * (0.5 + 0.5 * sw2)) * (0.3 + 0.7 * ak) + 0.2 * (1 - ak) + 0.06 * br * still, lh: 0.25 * amp * snL };
     if (carrying){ loco.ll = 0.65; loco.lf = 0.95; loco.ly = 0; loco.lo = 0.05; }
     for (const p of ARMKEYS){
       let v = loco[p] + ((O[p] || 0) - loco[p]) * armW;

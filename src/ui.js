@@ -78,9 +78,29 @@ function art(id, o){
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="#2b2219" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
 const nameOf = id => (ITEMS[id] && ITEMS[id].name) || (RES[id] && RES[id].name) || id;
 
+// --- изинги: один набор на весь интерфейс. CSS — переменные кривых --e-* и длительностей --d-* в ui.css; JS — Ease.
+// tween — абсолютное время (performance.now), rAF; при reduced motion сразу конечное состояние. Линейных переходов нет.
+const Ease = (() => {
+  const rm = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const out = t => 1 - Math.pow(1 - t, 3), outQuint = t => 1 - Math.pow(1 - t, 5), inn = t => t * t * t;
+  const inOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const back = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const elastic = t => t <= 0 ? 0 : t >= 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * 2.0944) + 1;
+  // tween(мс, fn(k, u), кривая, готово, задержка мс) → отмена
+  function tween(ms, fn, ease, done, delay){
+    const t0 = performance.now() + (delay || 0), e = ease || out; let live = true;
+    if (rm()){ fn(1, 1); if (done) done(); return () => {}; }
+    const step = now => { if (!live) return; const u = Math.max(0, Math.min(1, (now - t0) / ms)); fn(e(u), u); if (u < 1) requestAnimationFrame(step); else if (done) done(); };
+    requestAnimationFrame(step); return () => { live = false; };
+  }
+  // перезапустить CSS-анимацию класса cls на элементе
+  function kick(el, cls){ if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  return { out, outQuint, in: inn, inOut, back, elastic, tween, kick, rm };
+})();
+
 const UI = (() => {
   let frame, layer, hud, card, overlay, toastEl, vig, fadeEl;
-  let mode = '', bagBtn = null, rationEl = null, hintEl = null, truckEl = null, loadEl = null;
+  let mode = '', bagBtn = null, rationEl = null, hintEl = null, truckEl = null, loadEl = null, actBtn = null, questEl = null, arrowEl = null;
   const cache = {};
   const edges = [], labels = [], floats = [];
 
@@ -97,13 +117,19 @@ const UI = (() => {
     hud.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) Game.act(b.dataset.act, b.dataset.arg); });
     // нажатие видно сразу под пальцем (iOS не включает :active без touch-слушателя): класс press на время касания
     const pressOff = () => { for (const q of frame.querySelectorAll('.press')) q.classList.remove('press'); };
-    frame.addEventListener('pointerdown', e => { const b = e.target.closest('.btn,.tab,.tile,.ccard,.node.drop,.lv-card,.btn-round,.gtab,.lstrip,.step button'); if (b) b.classList.add('press'); }, true);
+    frame.addEventListener('pointerdown', e => { const b = e.target.closest('.btn,.tab,.tile,.ccard,.node.drop,.lv-card,.btn-round,.gtab,.lstrip,.step button,.actbtn,.qp'); if (b) b.classList.add('press'); }, true);
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) frame.addEventListener(ev, pressOff, true);
     document.addEventListener('touchstart', () => {}, { passive: true });
     // кнопки поверх игрового поля
     bagBtn = el('button', 'btn-round', frame); bagBtn.id = 'bagBtn'; bagBtn.dataset.act = 'bag'; bagBtn.addEventListener('click', () => Game.act('bag'));
     rationEl = el('div', 'chip', frame); rationEl.id = 'ration';
     hintEl = el('div', 'hint', frame);
+    // двор: кнопка действия под большим пальцем, плашка задания под полосой ресурсов, стрелка к цели задания
+    actBtn = el('button', 'actbtn', frame); actBtn.dataset.act = 'farmAct'; actBtn.addEventListener('click', () => { if (actBtn.classList.contains('on')) Game.act('farmAct', actBtn.dataset.arg); });
+    questEl = el('div', 'qp', frame); questEl.addEventListener('click', () => { if (questEl.dataset.tip) toast(questEl.dataset.tip, 2600); });
+    arrowEl = el('div', 'qarrow', layer); arrowEl.innerHTML = '<i></i>';
+    // бейдж объекта, у которого стоишь, — тоже кнопка
+    layer.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) Game.act(b.dataset.act, b.dataset.arg); });
     truckEl = el('div', 'truckbar', frame); truckEl.innerHTML = '<span>Заводим…</span><div class="bar"><i></i></div>';
     loadEl = el('div', 'loadbar', frame); loadEl.style.display = 'none'; loadEl.innerHTML = '<span>Погрузка</span><div class="bar"><i></i></div>';
     for (let i = 0; i < UCFG.THREAT_SECTORS; i++) edges.push(el('div', 'edge threat', layer));
@@ -128,6 +154,7 @@ const UI = (() => {
       hud.innerHTML = '<div class="chips store" id="store"></div><button class="btn-round" data-act="settings">' + GEAR_SVG + '</button>';
     } else hud.innerHTML = '';
     show(bagBtn, m === 'raid'); show(rationEl, m === 'raid' || m === 'farm'); show(truckEl, false); show(loadEl, false);
+    show(questEl, m === 'farm'); show(arrowEl, false); actBtn.classList.remove('on'); questEl.className = 'qp'; qState.id = null; qState.until = 0; hold = {};
     frame.classList.toggle('m-raid', m === 'raid'); frame.classList.toggle('m-farm', m === 'farm');
     hint('');
     for (const e of edges) show(e, false); show(edges.truck, false); for (const e of edges.loot) show(e, false); for (const e of edges.warn) show(e, false);
@@ -226,8 +253,13 @@ const UI = (() => {
       const L = list[i], e = labels[i];
       if (!L){ show(e, false); continue; }
       const p = Render.project(L.x, L.y, L.h || 2);
+      // появление бейджа — «выпрыгивает» из точки (стартует видимым, кривая --e-pop)
+      if (p.on && e.style.display === 'none') e._pop = performance.now() + 420;
       show(e, p.on); if (!p.on) continue;
-      if (cache['wl' + i] !== L.html){ set(e, 'wl' + i, L.html); e._w = 0; } const cls = 'wl' + (L.cls ? ' ' + L.cls : ''); if (e.className !== cls){ e.className = cls; e._w = 0; }
+      const pop = e._pop && performance.now() < e._pop;
+      if (cache['wl' + i] !== L.html){ set(e, 'wl' + i, L.html); e._w = 0; } const cls = 'wl' + (L.cls ? ' ' + L.cls : '') + (pop ? ' pop' : ''); if (e.className !== cls){ const grew = cls.length > e.className.length && / near/.test(cls) && !/ near/.test(e.className); e.className = cls; e._w = 0; if (grew) e._pop = performance.now() + 420; }
+      if (L.act){ if (e.dataset.arg !== L.act){ e.dataset.act = 'farmAct'; e.dataset.arg = L.act; } const k = (L.k || 0).toFixed(2); if (e._k !== k){ e._k = k; e.style.setProperty('--k', k); } }
+      else if (e.dataset.act){ delete e.dataset.act; delete e.dataset.arg; }
       if (!e._w){ e._w = e.offsetWidth || 80; e._h = e.offsetHeight || 30; }   // размер меряем только при смене текста — без пересчёта раскладки каждый кадр
       const half = e._w / 2, x = Math.max(half + 4, Math.min(sw - half - 4, p.sx));
       let y = p.sy;
@@ -237,7 +269,7 @@ const UI = (() => {
       }
       placed.push({ x, y, w: e._w, h: e._h });
       const near = hp && Math.abs(hp.sx - x) < half + 12 && hp.sy < y + 40 && hp.sy > y - e._h - 50;
-      const op = near ? '0.45' : ''; if (e.style.opacity !== op) e.style.opacity = op;
+      const op = near ? (L.act ? '0.7' : '0.45') : ''; if (e.style.opacity !== op) e.style.opacity = op;
       e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
     }
   }
@@ -272,18 +304,97 @@ const UI = (() => {
   }
   function fade(on){ fadeEl.style.opacity = on ? '1' : '0'; }
 
-  // --- HUD фермы: пять ресурсов склада и жетоны; пока груз летит из кузова — число растёт по мере приземления ---
+  // --- HUD фермы: пять ресурсов и жетоны; пока груз летит из кузова — число растёт по мере приземления ---
+  // Число в чипе догоняет склад с изингом (--e-out), прибавка — «прыжок» чипа, убыль — короткий кивок вниз.
+  // hold — награда задания, которая ещё летит к чипу: на складе уже есть, в чипе появится по прилёте.
+  let hold = {};
   function farm(M, F){
     const st = document.getElementById('store'); if (!st) return;
-    let h = '';
-    for (const r in RES){ const n = Math.max(0, (M.store[r] || 0) - ((F && F.incoming && F.incoming[r]) || 0)); h += '<span class="chip' + (n ? '' : ' zero') + '" data-r="' + r + '">' + icon(r) + n + '</span>'; }
-    if (M.tokens !== undefined || typeof sell === 'function') h += '<span class="chip tok" data-r="tokens">' + icon('token') + (M.tokens || 0) + '</span>';
-    if (cache.store !== h){
-      const prev = cache.storeN || {}, now = {}; cache.store = h; st.innerHTML = h;
-      for (const c of st.children){ const n = parseInt(c.textContent, 10) || 0; now[c.dataset.r] = n; if (prev[c.dataset.r] !== undefined && n > prev[c.dataset.r]) c.classList.add('pulse'); }
-      cache.storeN = now;
+    const keys = Object.keys(RES).concat(M.tokens !== undefined || typeof sell === 'function' ? ['tokens'] : []);
+    if (st._keys !== keys.join()){
+      st._keys = keys.join(); st._v = {};
+      st.innerHTML = keys.map(r => '<span class="chip' + (r === 'tokens' ? ' tok' : '') + '" data-r="' + r + '">' + icon(r === 'tokens' ? 'token' : r) + '<b>0</b></span>').join('');
     }
-    set(rationEl, 'ration', icon('ration') + '×' + M.rations);
+    for (const c of st.children){
+      const r = c.dataset.r, n = Math.max(0, (r === 'tokens' ? (M.tokens || 0) : (M.store[r] || 0) - ((F && F.incoming && F.incoming[r]) || 0)) - (hold[r] || 0));
+      const v = st._v[r] || (st._v[r] = { to: n, shown: n, stop: null, first: true });
+      if (v.first){ v.first = false; c.lastChild.textContent = n; c.classList.toggle('zero', !n && r !== 'tokens'); continue; }
+      if (v.to === n) continue;
+      const from = v.shown, up = n > v.to; v.to = n; if (v.stop) v.stop();
+      Ease.kick(c, up ? 'pulse' : 'dip'); c.classList.toggle('zero', !n && r !== 'tokens');
+      v.stop = Ease.tween(Math.min(700, 260 + Math.abs(n - from) * 25), k => { v.shown = Math.round(from + (n - from) * k); c.lastChild.textContent = v.shown; }, Ease.outQuint);
+    }
+    const cap = typeof pocketCap === 'function' ? pocketCap(M) : 1, rh = icon('ration') + '×' + M.rations + '<small>/' + cap + '</small>';
+    if (cache.ration !== rh){ const up = cache.rationN !== undefined && M.rations > cache.rationN; set(rationEl, 'ration', rh); cache.rationN = M.rations; if (up) Ease.kick(rationEl, 'pulse'); }
+  }
+  // --- кнопка действия двора: { id, icon, label, sub, k (кольцо 0..1), lock, go, quest, dot } или null ---
+  function farmAction(a){
+    if (!a){ if (actBtn.classList.contains('on')){ actBtn.classList.remove('on'); cache.act = ''; } return; }
+    const key = [a.id, a.label, a.sub, a.dot, a.lock, a.go, a.quest, a.poor, a.icon].join('|');
+    if (cache.act !== key){
+      const was = actBtn.classList.contains('on');
+      cache.act = key; actBtn.dataset.arg = a.id;
+      actBtn.className = 'actbtn' + (a.lock ? ' lock' : a.go ? ' go' : '') + (a.quest ? ' quest' : '') + (a.poor ? ' poor' : '');
+      actBtn.innerHTML = '<span class="ab-ic"><svg class="ab-ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25"/></svg>' + icon(a.icon) + (a.lock ? '<span class="ab-lk">' + icon('lock') + '</span>' : '') + '</span>' +
+        '<span class="ab-t"><b>' + a.label + '</b>' + (a.sub ? '<small>' + a.sub + '</small>' : '') + '</span>' + (a.dot ? '<span class="dot">' + a.dot + '</span>' : '');
+      void actBtn.offsetWidth; actBtn.classList.add('on');
+      if (was) Ease.kick(actBtn, 'swap');
+    }
+    const k = (a.k || 0).toFixed(3); if (actBtn._k !== k){ actBtn._k = k; actBtn.style.setProperty('--k', k); actBtn.classList.toggle('count', a.k > 0); }
+  }
+  // --- трекер задания: значок цели, что сделать, где, полоса прогресса, номер шага ---
+  const qState = { id: null, until: 0, html: '' };
+  function questPlaque(q, fallback, mode_){
+    if (!questEl) return;
+    questEl.classList.toggle('hide', mode_ === 'hide');
+    if (performance.now() < qState.until) return;                 // идёт момент выполнения — старая плашка ещё вспыхивает
+    const id = q ? q.id + ':' + q.i : 'hint:' + fallback;
+    const k = q && q.progress ? Math.min(1, q.progress.have / Math.max(1, q.progress.need)) : null;
+    const html = q ? '<span class="qp-ic">' + icon(q.icon) + '</span><span class="qp-t"><b>' + q.text + '</b><small>' + q.sub + '</small>' +
+        (k !== null ? '<span class="qp-bar"><i></i><em>' + q.progress.have + '/' + q.progress.need + '</em></span>' : '') + '</span><span class="qp-n">' + (q.i + 1) + '/' + q.total + '</span>'
+      : fallback ? '<span class="qp-ic dim">' + icon('route') + '</span><span class="qp-t"><b>' + esc(fallback.split(' · ')[0]) + '</b>' + (fallback.includes(' · ') ? '<small>' + esc(fallback.split(' · ').slice(1).join(' · ')) + '</small>' : '') + '</span>' : '';
+    if (qState.html !== html){
+      const fresh = qState.id !== id; qState.html = html; questEl.innerHTML = html; questEl.dataset.tip = q ? q.text + ' — ' + q.sub : fallback;
+      questEl.className = 'qp' + (q ? '' : ' plain') + (mode_ === 'hide' ? ' hide' : '');
+      show(questEl, !!html);
+      if (fresh && qState.id !== null) Ease.kick(questEl, 'in');
+      qState.id = id; questEl._k = -1;
+    }
+    const bar = questEl.querySelector('.qp-bar i');
+    if (bar && questEl._k !== k){ const from = questEl._k < 0 ? 0 : questEl._k; questEl._k = k; Ease.tween(520, e => { bar.style.width = ((from + (k - from) * e) * 100).toFixed(1) + '%'; }, Ease.outQuint); }
+  }
+  // задание выполнено: плашка вспыхивает с галочкой, награда чипами летит к счётчикам, следующее задание выезжает через 1 с
+  function questDone(reward){
+    qState.until = performance.now() + 1000;
+    questEl.classList.add('done'); Ease.kick(questEl, 'flash');
+    const qb = questEl.getBoundingClientRect(), fb = frame.getBoundingClientRect();
+    const st = document.getElementById('store');
+    Object.keys(reward || {}).forEach((r, i) => {
+      const n = reward[r], chip = st && st.querySelector('[data-r="' + r + '"]'); hold[r] = (hold[r] || 0) + n;
+      const f = el('div', 'qfly', frame); f.innerHTML = icon(r === 'tokens' ? 'token' : r) + '+' + n;
+      const x0 = qb.left - fb.left + 40 + i * 26, y0 = qb.top - fb.top + 18, cb = chip ? chip.getBoundingClientRect() : qb, x1 = cb.left - fb.left + cb.width / 2, y1 = cb.top - fb.top + cb.height / 2;
+      f.style.transform = 'translate(' + x0 + 'px,' + y0 + 'px) translate(-50%,-50%) scale(1.25)';
+      Ease.tween(620, (k, u) => {
+        const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(u * Math.PI) * 46, s = 1.25 - 0.45 * k;
+        f.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + s.toFixed(2) + ')';
+      }, Ease.inOut, () => { f.remove(); hold[r] = Math.max(0, (hold[r] || 0) - n); if (typeof Base !== 'undefined') Base.sfx('tick'); }, 260 + i * 110);
+    });
+  }
+  // стрелка к цели задания: над объектом прыгает; цель за кадром — у края экрана, повёрнута к ней
+  function questArrow(p, iconId){
+    if (!p){ show(arrowEl, false); return; }
+    const pr = Render.project(p.x, p.y, p.h + 0.9), s = Render.size(), pad = 34, top = 80, bot = 200;
+    show(arrowEl, true);
+    const off = pr.z > 1 || pr.sx < pad || pr.sx > s.w - pad || pr.sy < top || pr.sy > s.h - bot;
+    const key = (iconId || '') + (off ? 'e' : 'o'); if (arrowEl._key !== key){ arrowEl._key = key; arrowEl.className = 'qarrow' + (off ? ' edge' : ''); arrowEl.innerHTML = '<i></i>' + (off ? '<b>' + icon(iconId || 'route') + '</b>' : ''); }
+    let x = pr.sx, y = pr.sy, a = 0;
+    if (off){
+      const cx = s.w / 2, cy = s.h / 2; let dx = pr.sx - cx, dy = pr.sy - cy; if (pr.z > 1){ dx = -dx; dy = -dy; }
+      const kx = dx ? ((dx > 0 ? s.w - pad : pad) - cx) / dx : 1e9, ky = dy ? ((dy > 0 ? s.h - bot : top) - cy) / dy : 1e9, k = Math.min(kx, ky);
+      x = cx + dx * k; y = cy + dy * k; a = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+    }
+    arrowEl.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    arrowEl.style.setProperty('--a', a.toFixed(1) + 'deg');
   }
 
   // --- оверлеи ---
@@ -476,5 +587,5 @@ const UI = (() => {
     return '';
   }
   function card_(name, ...a){ open(CARDS[name](...a), name); }
-  return { init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, art, sheet, show, rarityOf, get overlayOn(){ return overlay.classList.contains('on'); } };
+  return { farmAction, questPlaque, questDone, questArrow, init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, art, sheet, show, rarityOf, get overlayOn(){ return overlay.classList.contains('on'); } };
 })();

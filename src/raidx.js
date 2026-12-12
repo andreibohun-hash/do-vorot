@@ -18,7 +18,16 @@ const XCFG = {
   DOOR_OPEN_S: 0.9,     // дверь поста открывается, с
   HAZ_POOL: 18,         // предупреждений на земле одновременно
   ZONE_PLAQUE_S: 1.7,   // плашка зоны на экране, с (компактная, над боем не висит)
-  RADIO_S: 3.4,         // пузырь рации: база, с (+ на длину текста)
+  RADIO_S: 2.6,         // пузырь рации: база, с (+ на длину текста); 0.3.2: 3,4 → 2,6
+  RADIO_CH_S: 0.028,    // + с на символ
+  // 0.3.2 «с учётом попапов ничего не видно»: все сообщения рейда — в одну очередь, по одному, в полосе под верхним HUD
+  // (не над героем); в бою (рядом зомби) — полупрозрачнее и короче
+  NOTE_S: 1.5,          // сколько держится сообщение, с (крупное — BIG_S; при очереди — короче)
+  NOTE_BIG_S: 1.8,
+  NOTE_MIN_S: 0.9,      // нижний предел при длинной очереди
+  NOTE_Q: 4,            // длина очереди: лишнее старое выкидывается
+  FIGHT_R: 6,           // «в бою»: бодрствующий зомби ближе, м
+  XP_STREAK_S: 0.7,     // окно серии опыта, с
   FIND_FREEZE_MS: 220,  // редкая находка: зависание кадра, мс
   FIND_CARD_S: 2.2,     // карточка редкой находки, с
   AXE_SWING_S: 0.42,    // замах топора на экране, с (бита — RCFG.SWING_S)
@@ -41,8 +50,7 @@ const RaidX = (() => {
   const V = new THREE.Vector3();
   const has = id => !!(window.Assets && Assets.has && Assets.has(id));
   const clamp01 = k => k < 0 ? 0 : k > 1 ? 1 : k;
-  const ease = k => { k = clamp01(k); return 1 - Math.pow(1 - k, 3); };
-  const easeBack = k => { k = clamp01(k); const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  const ease = k => EASE.out(k), easeBack = k => EASE.back(k, 1.7);   // общий набор изингов (assets.js)
   const P = (g, c, p, r, s) => ({ g, c, p, r, s });
   const bx = (w, h, d) => Models.box(+w.toFixed(2), +h.toFixed(2), +d.toFixed(2));
   const cy = (rt, rb, h, n) => Models.cyl(+rt.toFixed(2), +rb.toFixed(2), +h.toFixed(2), n);
@@ -674,7 +682,7 @@ const RaidX = (() => {
       for (const h of list){
         if (!h || h.kind !== 'burst' || R.t >= h.hitAt || R.zombies.some(z => z.id === h.src)) continue;
         let o = W.fuses.get(h.id);
-        if (!o){ o = Models.make('zombie_bloater'); o.rotation.set(0, (h.id * 1.3) % 6.28, -1.35); o.userData.s0 = RCFG.CHAR_SCALE; Render.raidG.add(o); W.fuses.set(h.id, o); }
+        if (!o){ o = Models.make('zombie_bloater'); o.rotation.set(0, (h.id * 1.3) % 6.28, -1.35); o.userData.s0 = RCFG.CHAR_SCALE_RAID || RCFG.CHAR_SCALE; Render.raidG.add(o); W.fuses.set(h.id, o); }
         const k = clamp01((R.t - h.tellAt) / Math.max(0.01, h.hitAt - h.tellAt)), sw = 1 + 0.35 * k + (rm() ? 0 : 0.06 * Math.sin(vt * (10 + 30 * k)));
         o.position.set(h.shape.x, 0.35, -h.shape.y); o.scale.set(o.userData.s0 * sw, o.userData.s0 * sw, o.userData.s0 * sw);
         Models.flash(o, Math.sin(vt * (8 + 36 * k)) > 0 ? 0.5 + 0.5 * k : 0.05, 0xff3020);
@@ -706,14 +714,17 @@ const RaidX = (() => {
     hud.radio = mk('div', 'rx-radio', frame, '<div class="rx-ava">' + RADIO_SVG + '</div><div class="rx-bub"><b></b><span></span></div>');
     hud.cons = mk('div', 'rx-cons', frame);
     hud.find = mk('div', 'rx-find', frame);
+    hud.note = mk('div', 'rx-note', frame);
+    hud.quest = mk('div', 'rx-chip rx-quest', hud.mid); hud.mid.insertBefore(hud.quest, hud.truck);   // строка задания — под зоной
     hud.reload = mk('div', 'rx-reload', frame, '<span>Перезарядка</span><div class="rx-bar"><i></i></div>');
     hud.pad = mk('div', 'edge rx-edge rx-pad', layer, UI.icon('truck'));
     hud.pass = mk('div', 'edge rx-edge rx-pass', layer, UI.icon('gate') + '<b></b>');
     hud.bossE = mk('div', 'edge rx-edge rx-bossE', layer, UI.icon('skull'));
     hud.cons.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; e.stopPropagation(); useCons(+b.dataset.i); });
     hud.cons.addEventListener('pointerdown', e => e.stopPropagation());
-    for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE']) showE(hud[k], false);
-    hud.radioQ = []; hud.radioUntil = 0; hud.plaqueUntil = 0; hud.findUntil = 0;
+    for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest']) showE(hud[k], false);
+    hud.radioQ = []; hud.radioUntil = 0; hud.plaqueUntil = 0; hud.findUntil = 0; hud.noteQ = []; hud.noteUntil = 0; hud.xpN = 0; hud.xpAt = -9;
+    hud.frame = frame;
     return hud;
   }
   function useCons(i){
@@ -721,7 +732,7 @@ const RaidX = (() => {
     if (typeof Sfx !== 'undefined') Sfx.init();
     glog('input', 'tap', 'cons:' + i);
     const ok = Game.cmd({ type: 'cons', i });
-    if (!ok){ sfx('tap'); if (typeof UI !== 'undefined') UI.toast('Сейчас нельзя', 900); }
+    if (!ok){ sfx('tap'); note('Сейчас нельзя', { bad: true, s: 0.9 }); }
   }
   function placeEdge(e, p){
     const s = Render.size(), pad = XCFG.EDGE_PAD, cx = s.w / 2, cyy = s.h / 2;
@@ -750,13 +761,26 @@ const RaidX = (() => {
       setH(h.truck, 't', TRUCK_SVG + '<span>' + txt + '</span>'); if (h.truck.className !== cls) h.truck.className = cls;
       if (h.truckPulseUntil > vt){ if (!h.truck.classList.contains('pulse')) h.truck.classList.add('pulse'); } else h.truck.classList.remove('pulse');
     }
+    // строка задания (пакет «Мета» 0.3.2: Game.questLine() → { icon, text, progress }) — компактно под зоной
+    let ql = null; try { ql = v3 && typeof Game !== 'undefined' && typeof Game.questLine === 'function' ? Game.questLine() : null; } catch (er) { ql = null; }
+    showE(h.quest, !!(ql && ql.text));
+    if (ql && ql.text){ const pr = ql.progress != null ? Math.round(clamp01(ql.progress) * 100) : -1;
+      setH(h.quest, 'q', (ql.icon ? '<i class="rx-qi">' + (String(ql.icon).indexOf('<') >= 0 ? ql.icon : UI.icon(ql.icon)) + '</i>' : '') + '<span>' + String(ql.text).replace(/</g, '&lt;') + '</span>' + (pr >= 0 ? '<em><b style="width:' + pr + '%"></b></em>' : '')); }
+    // бой рядом: сообщения и рация полупрозрачнее (класс на кадре)
+    let fight = false; if (play) for (const z of R.zombies){ if (!z.idle && Math.abs(z.x - R.hero.x) < XCFG.FIGHT_R && Math.abs(z.y - R.hero.y) < XCFG.FIGHT_R){ fight = true; break; } }
+    if (h.frame && h.fight !== fight){ h.fight = fight; h.frame.classList.toggle('rx-fight', fight); }
+    // очередь сообщений: по одному; в очереди — короче
+    if (vt >= h.noteUntil && h.noteQ.length){ const m = h.noteQ.shift(); showNote(m, vt); }
+    showE(h.note, vt < h.noteUntil);
+    if (h.xpC) showE(h.xpC, vt < (h.xpCUntil || 0));
     // босс
     const B = R.boss, bossOn = !!(B && B.state === 'fight' && play);
+    if (h.frame) h.frame.classList.toggle('rx-bossbar', bossOn);
     showE(h.boss, bossOn);
     if (bossOn){ const k = Math.round(clamp01(B.hp / (B.hpMax || 1)) * 100); setH(h.bossName, 'n', XNAMES[B.type] || B.type); if (h.bossK !== k){ h.bossK = k; h.bossFill.style.width = k + '%'; } }
     // плашка зоны, рация, находка — по времени
     showE(h.plaque, vt < h.plaqueUntil);
-    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radio.querySelector('b').textContent = m.who || 'Рация'; setH(h.radio.firstChild, 'a', radioAva(m.who)); h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + XCFG.RADIO_S + (m.text || '').length * 0.03; h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
+    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radio.querySelector('b').textContent = m.who || 'Рация'; setH(h.radio.firstChild, 'a', radioAva(m.who)); h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + (XCFG.RADIO_S + (m.text || '').length * XCFG.RADIO_CH_S) * (h.radioQ.length ? 0.75 : 1); h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
     showE(h.radio, vt < h.radioUntil && R.phase !== 'won');
     showE(h.find, vt < h.findUntil);
     // расходники
@@ -786,19 +810,43 @@ const RaidX = (() => {
     else showE(h.bossE, false);
   }
   function bossZ(R){ const B = R.boss; if (!B) return null; for (const z of R.zombies) if (z.id === B.zid) return z; return null; }
+  // Сообщение рейда: html, o = { kind: 'zone'|'find'|'big'|'', small — надстрочник, bad, s — длительность, key — без повторов }.
+  // Одно на экране; новые ждут в очереди (короче, если очередь длинная). Полоса — под верхним HUD, по центру.
+  function note(html, o){
+    o = o || {}; const h = ensureHud(), vt = typeof Game !== 'undefined' && Game.vt ? Game.vt() : 0;
+    if (o.key && (h.noteKey === o.key && vt < h.noteUntil || h.noteQ.some(q => q.key === o.key))) return;
+    if (o.kind === 'zone') for (let i = h.noteQ.length - 1; i >= 0; i--) if (h.noteQ[i].kind === 'zone') h.noteQ.splice(i, 1);   // зона — только последняя
+    h.noteQ.push(Object.assign({ html }, o));
+    while (h.noteQ.length > XCFG.NOTE_Q) h.noteQ.splice(h.noteQ.findIndex(q => q.kind !== 'find' && q.kind !== 'big') >= 0 ? h.noteQ.findIndex(q => q.kind !== 'find' && q.kind !== 'big') : 0, 1);
+    if (o.now && vt < h.noteUntil){ h.noteUntil = vt; }   // важное (находка) — сразу, прошлое уходит
+  }
+  function showNote(m, vt){
+    const h = hud, big = m.kind === 'find' || m.kind === 'big';
+    h.note.className = 'rx-note' + (m.kind ? ' k-' + m.kind : '') + (m.bad ? ' bad' : '');
+    h.note.innerHTML = (m.small ? '<small>' + m.small + '</small>' : '') + '<div class="rx-nb">' + m.html + '</div>';
+    h.note.classList.remove('in'); void h.note.offsetWidth; h.note.classList.add('in');
+    const base = m.s || (big ? XCFG.NOTE_BIG_S : XCFG.NOTE_S), q = h.noteQ.length;
+    h.noteUntil = vt + Math.max(Math.min(base, XCFG.NOTE_MIN_S), base * (q ? Math.max(0.6, 1 - q * 0.15) : 1)) * (h.fight && !big ? 0.85 : 1);
+    h.noteKey = m.key || null;
+  }
   function plaque(R, e, vt){
-    const h = ensureHud(), zi = zoneInfo(R), n = zi.n, d = (e.zone !== undefined ? e.zone : zi.zi) + 1;   // depth ядра — индекс самой глубокой зоны, на плашке — номер текущей
-    h.plaque.innerHTML = '<small>' + (e.first ? 'Новая зона · ' : '') + 'глубина ' + d + '/' + n + '</small><b>' + (e.name || zi.name) + '</b>';
-    h.plaque.classList.toggle('first', !!e.first);
-    h.plaque.classList.remove('in'); void h.plaque.offsetWidth; h.plaque.classList.add('in');
-    h.plaqueUntil = vt + XCFG.ZONE_PLAQUE_S * (e.first ? 1 : 0.7);
+    const zi = zoneInfo(R), n = zi.n, d = (e.zone !== undefined ? e.zone : zi.zi) + 1;   // depth ядра — индекс самой глубокой зоны, на плашке — номер текущей
+    note('<b>' + (e.name || zi.name) + '</b>', { kind: 'zone', small: (e.first ? 'Новая зона · ' : '') + 'глубина ' + d + '/' + n, s: XCFG.ZONE_PLAQUE_S * (e.first ? 1 : 0.7) });
   }
   function findCard(id, vt, title){
-    const h = ensureHud();
-    h.find.innerHTML = '<small>' + (title || 'Редкая находка') + '</small>' + UI.icon(id) + '<b>' + (typeof nameOf === 'function' ? nameOf(id) : id) + '</b>';
-    h.find.classList.remove('in'); void h.find.offsetWidth; h.find.classList.add('in');
-    h.findUntil = vt + XCFG.FIND_CARD_S;
+    note(UI.icon(id) + '<b>' + (typeof nameOf === 'function' ? nameOf(id) : id) + '</b>', { kind: 'find', small: title || 'Редкая находка', s: XCFG.FIND_CARD_S * 0.8, now: true });
   }
+  // жетон опыта долетел (juice.js): вспышка полосы опыта и счётчик серии «+N» рядом с ней
+  function xpPing(){
+    const h = ensureHud(), vt = typeof Game !== 'undefined' && Game.vt ? Game.vt() : 0, bar = document.getElementById('xpBar'); if (!bar) return;
+    h.xpN = vt - h.xpAt < XCFG.XP_STREAK_S ? h.xpN + 1 : 1; h.xpAt = vt;
+    bar.classList.remove('rx-xpf'); void bar.offsetWidth; bar.classList.add('rx-xpf');
+    if (!h.xpC || h.xpC.parentNode !== bar.parentNode){ h.xpC = mk('div', 'rx-xps', bar.parentNode); }
+    if (h.xpN >= 2){ h.xpC.textContent = '×' + h.xpN; h.xpC.classList.remove('in'); void h.xpC.offsetWidth; h.xpC.classList.add('in'); h.xpCUntil = vt + 0.9; h.xpC.style.setProperty('--hue', Math.min(1, h.xpN / 12).toFixed(2)); }
+  }
+  // надпись над героем уходит вбок: не закрывает героя и ближний бой (смещение к свободной стороне кадра)
+  let floatSide = 1;
+  function floatBy(html, P, vt){ if (typeof UI === 'undefined') return; floatSide = -floatSide; UI.float(html, P.x + 1.0 * floatSide, P.y + 2.5, vt); }   // выше круга ближнего боя и в сторону
   function radioSay(who, text){ const h = ensureHud(); if (h.radioQ.length < 4) h.radioQ.push({ who, text }); }
   // портрет в пузыре рации: Марта и Док — их иконки, остальные (водитель, лесничий) — сама рация
   function radioAva(who){ const id = { 'Марта': 'marta', 'Док': 'doc' }[who]; return id ? UI.icon(id) : UI.icon('radio'); }
@@ -838,14 +886,14 @@ const RaidX = (() => {
   // ==================================================================================================================
   function start(R){
     ensureHud();
-    hud.radioQ.length = 0; hud.radioUntil = 0; hud.plaqueUntil = 0; hud.findUntil = 0; hud.truckPulseUntil = 0; hud.bossK = -1;
-    for (const k of ['boss', 'plaque', 'radio', 'find', 'reload']) showE(hud[k], false);
+    hud.radioQ.length = 0; hud.radioUntil = 0; hud.plaqueUntil = 0; hud.findUntil = 0; hud.truckPulseUntil = 0; hud.bossK = -1; hud.noteQ.length = 0; hud.noteUntil = 0; hud.xpN = 0; hud.xpCUntil = 0;
+    for (const k of ['boss', 'plaque', 'radio', 'find', 'reload', 'note']) showE(hud[k], false);
     if (W && W.R !== R) W = null;                 // мир строится в buildRaid; без зон (старое ядро) — W пуст
     armWeapon(R);
     if (W){ W.truck.awayT = 0; if (R.truck && R.truck.state === 'away') hud.truckPulseUntil = 2; }
   }
   function end(){
-    if (hud) for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE']) showE(hud[k], false);
+    if (hud){ for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest']) showE(hud[k], false); if (hud.xpC) showE(hud.xpC, false); hud.noteQ.length = 0; hud.noteUntil = 0; if (hud.frame) hud.frame.classList.remove('rx-fight', 'rx-bossbar'); hud.fight = false; }
     if (hz) for (const q of hz.list){ q.id = null; q.g.visible = false; }
     if (axeArc) axeArc.visible = false;
     freeClones();
@@ -858,11 +906,11 @@ const RaidX = (() => {
       case 'zone': plaque(R, e, vt); sfx('zone', { first: e.first }); if (e.first) vib(15); fxlog('zonePlaque', XCFG.ZONE_PLAQUE_S, 'zone=' + e.zone); break;
       case 'radio': radioSay(XWHO[e.who] || e.who, e.text || (typeof RADIO !== 'undefined' && RADIO[e.id] && (RADIO[e.id].text || RADIO[e.id])) || ''); break;
       case 'truckAway': if (W) W.truck.awayT = R.t; sfx('truckAway'); if (hud) hud.truckPulseUntil = vt + 2; fxlog('truckLeave', XCFG.TRUCK_LEAVE_S, 'back=' + (e.backAt || 0).toFixed(1)); break;
-      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; if (typeof UI !== 'undefined') UI.toast(UI.icon('truck') + ' Пикап вернулся — можно грузиться', 1800); break;
+      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; note(UI.icon('truck') + 'Пикап вернулся — можно грузиться', { key: 'truckBack' }); break;
       case 'truckCall': sfx('radio', { len: 10 }); if (hud) hud.truckPulseUntil = vt + 2;  break;
       case 'truckArrive': sfx('truckArrive'); if (hud) hud.truckPulseUntil = vt + 2; break;
-      case 'padOpen': { sfx('padOpen'); vib([20, 40, 20]); if (typeof UI !== 'undefined') UI.banner('Новая высадка!', 1800); const p = W && W.pads[e.pad]; if (p){ p.shownAt = vt; FX.ring(p.pd.x, p.pd.y, 0x7fe0d4, 1, 6, 0.8); } fxlog('padReveal', 0.8, 'pad=' + e.pad); break; }
-      case 'doorLocked': { sfx('doorLocked'); const d = W && W.doors.find(q => q.d.id === e.id); if (d) d.rattleAt = vt; if (typeof UI !== 'undefined') UI.toast('Заперто. Нужен ключ' + (e.key === 'firepost' || e.key === 'key_firepost' ? ' — он в диспетчерской депо' : ''), 1800); break; }
+      case 'padOpen': { sfx('padOpen'); vib([20, 40, 20]); note('<b>Новая высадка!</b>', { kind: 'big' }); const p = W && W.pads[e.pad]; if (p){ p.shownAt = vt; FX.ring(p.pd.x, p.pd.y, 0x7fe0d4, 1, 6, 0.8); } fxlog('padReveal', 0.8, 'pad=' + e.pad); break; }
+      case 'doorLocked': { sfx('doorLocked'); const d = W && W.doors.find(q => q.d.id === e.id); if (d) d.rattleAt = vt; note('Заперто. Нужен ключ' + (e.key === 'firepost' || e.key === 'key_firepost' ? ' — он в диспетчерской депо' : ''), { bad: true, key: 'locked' }); break; }
       case 'doorOpen': { sfx('doorOpen'); vib(25); const d = W && W.doors.find(q => q.d.id === e.id); if (d){ d.openAt = vt; FX.burst(d.d.x + d.d.w / 2, 1, d.d.y + d.d.h / 2, 0xe0b23c, 10, 4); } fxlog('doorSwing', XCFG.DOOR_OPEN_S, 'id=' + e.id); break; }
       case 'stashGone': { const st = stashOf(R, e.id); if (st && st.goneAt < 0) st.goneAt = vt; sfx('stashGone'); break; }
       case 'stashEmpty': { const st = stashOf(R, e.id); if (st && st.emptyAt < 0) st.emptyAt = vt; sfx('stashEmpty'); break; }
@@ -883,10 +931,10 @@ const RaidX = (() => {
         if (e.dmg > 0){ vib(40); Render.shake(1, 0); }
         break;
       }
-      case 'bossWake': { if (typeof UI !== 'undefined') UI.banner(XNAMES[e.type] || 'Босс', 1600); sfx('bossWake'); vib([40, 60, 40]); Render.shake(1, 1); if (j) j.flash(0xd8402c, 0.45, 0.8); fxlog('bossWake', 1.6, e.type); break; }
+      case 'bossWake': { note('<b>' + (XNAMES[e.type] || 'Босс') + '</b>', { kind: 'big', small: 'Проснулся' }); sfx('bossWake'); vib([40, 60, 40]); Render.shake(1, 1); if (j) j.flash(0xd8402c, 0.45, 0.8); fxlog('bossWake', 1.6, e.type); break; }
       case 'bossAttack': sfx('bossAttack', { kind: e.kind }); break;
       case 'bossDown': {
-        sfx('bossDown'); vib([60, 40, 60]); if (typeof UI !== 'undefined') UI.banner((XNAMES[e.type] || 'Босс') + ' повержен!', 2000);
+        sfx('bossDown'); vib([60, 40, 60]); note('<b>' + (XNAMES[e.type] || 'Босс') + ' повержен!</b>', { kind: 'big', now: true });
         const z = W && W.boss; if (z){ FX.burst(z.x, 1.2, z.y, 0xffd36b, 22, 6); if (j){ j.flash(0xffd36b, 0.5, 0.9); j.streaks(z.x, 1.5, z.y, 0xfff0b0, 14, 2.2, 0.6); } }
         if (typeof G !== 'undefined' && G && !G.driving) G.freezeUntil = performance.now() + 160;
         fxlog('bossDown', 2, e.type + ' part=' + (e.part || '')); break;
@@ -901,13 +949,13 @@ const RaidX = (() => {
       case 'shortcut': { const sc = W && W.shortcuts.find(q => q.sc.id === e.id); if (e.phase === 'start'){ sfx('shortcut', { kind: sc ? sc.sc.kind : 'chute' }); fxlog('ride', sc ? sc.sc.time || 2 : 2, e.id); } else { sfx('shortcutEnd'); if (sc) sc.done = true; FX.burst(H.x, 0.3, H.y, 0xc9ad80, 8, 2); } break; }
       case 'cons': {
         if (e.id === 'firebomb'){ sfx('consThrow'); if (W) W.flyers.push({ at: vt, dur: 0.42, x0: H.x, y0: H.y, x1: e.x !== undefined ? e.x : H.x, y1: e.y !== undefined ? e.y : H.y, o: null }); }
-        else if (e.id === 'stim'){ sfx('stim'); FX.ring(H.x, H.y, 0x7fe05a, 0.4, 3, 0.5); if (j){ j.flash(0x7fe05a, 0.35, 0.6); for (let i = 0; i < 8; i++) j.star(H.x, 1.2, H.y, 0x9ff07a, 0.6, 0.6, Math.cos(i) * 2, 3, Math.sin(i) * 2); } if (typeof UI !== 'undefined') UI.float(UI.icon('stim') + ' стимулятор', H.x, H.y, vt); }
+        else if (e.id === 'stim'){ sfx('stim'); FX.ring(H.x, H.y, 0x7fe05a, 0.4, 3, 0.5); if (j){ j.flash(0x7fe05a, 0.35, 0.6); for (let i = 0; i < 8; i++) j.star(H.x, 1.2, H.y, 0x9ff07a, 0.6, 0.6, Math.cos(i) * 2, 3, Math.sin(i) * 2); } floatBy(UI.icon('stim') + ' стимулятор', H, vt); }
         break;
       }
       case 'perk': {
         sfx('perk'); FX.ring(H.x, H.y, 0xffd36b, 0.4, 2.6, 0.4); if (j){ j.flash(0xffd36b, 0.22, 0.35); for (let i = 0; i < 6; i++){ const a = i / 6 * 6.28; j.star(H.x, 1.4, H.y, 0xffe08a, 0.55, 0.5, Math.cos(a) * 2.5, 2.5, Math.sin(a) * 2.5); } }
         const U = typeof UPGRADES !== 'undefined' ? (Array.isArray(UPGRADES) ? UPGRADES.find(u => u.id === e.id) : UPGRADES[e.id]) : null;
-        if (typeof UI !== 'undefined' && (!W || vt - (W.perkFloatAt || -9) > 0.6)){ if (W) W.perkFloatAt = vt; UI.float('★ ' + ((U && U.name) || e.id), H.x, H.y, vt); }
+        if (typeof UI !== 'undefined' && (!W || vt - (W.perkFloatAt || -9) > 0.6)){ if (W) W.perkFloatAt = vt; floatBy('★ ' + ((U && U.name) || e.id), H, vt); }
         break;
       }
       case 'reload': if (W) W.reload = { t0: vt, t1: vt + (e.time || 1) }; sfx('reload', { time: e.time }); break;
@@ -981,7 +1029,7 @@ const RaidX = (() => {
       if (s.gone){
         if (st.goneAt < 0) st.goneAt = vt - 9;
         const u = (vt - st.goneAt) / 0.35;
-        if (u >= 1){ st.o.visible = false; } else { st.o.scale.setScalar(Math.max(0.01, 1 - ease(u))); st.o.position.y = -u * 0.2; if (J() && !st.puffed){ st.puffed = true; J().puff(s.x, 0.4, s.y, 0xe8dcc0, 2, 0.6, 0, 1, 0, 0.6); FX.burst(s.x, 0.4, s.y, W.depot ? 0xb8c0c8 : 0xd59b4d, 10, 3); } }
+        if (u >= 1){ st.o.visible = false; } else { const sq = u < 0.35 ? EASE.squash(u / 0.35, 0.3) : [1, 1], k = Math.max(0.01, 1 - EASE.inBack(u, 2)); st.o.scale.set(k * sq[0], k * sq[1], k * sq[0]); st.o.position.y = -u * 0.2; if (J() && !st.puffed){ st.puffed = true; J().puff(s.x, 0.4, s.y, 0xe8dcc0, 2, 0.6, 0, 1, 0, 0.6); FX.burst(s.x, 0.4, s.y, W.depot ? 0xb8c0c8 : 0xd59b4d, 10, 3); } }
         st.ring.visible = false; st.glow.visible = false;
       }
     }
@@ -1066,6 +1114,6 @@ const RaidX = (() => {
   }
   // для кадров и проверок: состояние оболочки рейда
   function debug(){ return W ? { map: W.mapId, gates: W.gates.map(g => +(g.openAt >= 0)), doors: W.doors.map(d => +(d.openAt >= 0)), pads: W.pads.map(p => p.grp.visible), hazards: hz ? hz.list.filter(q => q.id !== null).length : 0, slots: hz ? hz.list.filter(q => q.id !== null).map(q => ({ id: q.id, vis: q.g.visible, pos: q.g.position.toArray().map(v => +v.toFixed(1)), ry: +q.g.rotation.y.toFixed(2), sc: q.m.scale.toArray(), lane: q.m.geometry === hz.lane, type: q.mat.uniforms.uType.value, prog: +q.mat.uniforms.uProg.value.toFixed(2), inScene: !!q.g.parent })) : [], truck: W.truck.pose } : null; }
-  return { start, event, frame, labels, end, buildWorld, buildTruck, truckSync, swingS, debug, radioSay };
+  return { start, event, frame, labels, end, buildWorld, buildTruck, truckSync, swingS, debug, radioSay, note, floatBy, xpPing };
 })();
 window.RaidX = RaidX;

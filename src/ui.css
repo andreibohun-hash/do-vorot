@@ -24,7 +24,11 @@
   /* сетка и радиусы */
   --u:8px; --hit:48px; --rad-s:10px; --rad:14px; --rad-l:20px;
   --frame-w:430px; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
-  --hud-h:52px;                       /* высота верхней полосы ресурсов двора: лист базы начинается под ней */
+  --hud-h:52px;
+  /* движение: один набор кривых и длительностей на весь интерфейс (JS — Ease в ui.js); линейных переходов нет */
+  --e-out:cubic-bezier(.22,1,.36,1);  --e-in:cubic-bezier(.55,0,.8,.2);  --e-inout:cubic-bezier(.65,0,.35,1);
+  --e-back:cubic-bezier(.2,1.5,.4,1); --e-back-s:cubic-bezier(.2,1.25,.4,1); --e-pop:cubic-bezier(.2,1.7,.4,1);
+  --d-xs:.07s; --d-s:.2s; --d-m:.32s; --d-l:.5s;                       /* высота верхней полосы ресурсов двора: лист базы начинается под ней */
   /* обводка заголовков: восемь теней по кругу */
   --stroke:-2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink),2px 2px 0 var(--ink),0 -2px 0 var(--ink),0 2px 0 var(--ink),-2px 0 0 var(--ink),2px 0 0 var(--ink),0 4px 0 var(--ink);
   --stroke-s:-1.5px -1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px 1.5px 0 var(--ink),0 2.5px 0 var(--ink);
@@ -56,7 +60,7 @@ button{font-family:inherit}
   background:linear-gradient(180deg,var(--b-hi) 0%,var(--b) 46%,var(--b) 70%,var(--b-lo) 100%);
   box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -4px 0 rgba(0,0,0,.16),0 4px 0 var(--ink),0 6px 8px rgba(0,0,0,.28);
   color:var(--b-tx);font:1000 var(--f-l)/1.05 "Nunito",system-ui,sans-serif;text-shadow:var(--stroke-s);letter-spacing:.2px;
-  transition:transform .06s ease-out,box-shadow .06s ease-out,filter .12s}
+  transition:transform var(--d-xs) var(--e-out),box-shadow var(--d-xs) var(--e-out),filter .12s var(--e-out)}
 .btn::after{content:"";position:absolute;left:10px;right:40%;top:5px;height:5px;border-radius:4px;background:rgba(255,255,255,.38);pointer-events:none}
 .btn:active,.btn.press{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.16),0 0 0 var(--ink),0 2px 3px rgba(0,0,0,.25)}
 .btn img{width:24px;height:24px;flex:none;filter:drop-shadow(0 1px 0 var(--ink))}
@@ -73,7 +77,7 @@ button{font-family:inherit}
 .btn[disabled]:active{transform:none}
 .btn-round{pointer-events:auto;cursor:pointer;width:var(--hit);height:var(--hit);border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
   border:3px solid var(--ink);background:radial-gradient(circle at 50% 30%,var(--pn-hi),var(--pn-2) 70%);color:var(--tx);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 3px 0 var(--ink),0 5px 8px rgba(0,0,0,.3);box-sizing:border-box;position:relative;transition:transform .06s}
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 3px 0 var(--ink),0 5px 8px rgba(0,0,0,.3);box-sizing:border-box;position:relative;transition:transform var(--d-xs) var(--e-out)}
 .btn-round:active,.btn-round.press{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 0 0 var(--ink)}
 .btn-round svg path{fill:#e8eef4}
 .row{display:flex;gap:var(--u)}
@@ -87,7 +91,7 @@ button{font-family:inherit}
 
 /* ===== полоса прогресса ===== */
 .pbar{position:relative;height:12px;border-radius:7px;background:var(--pn-0);border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(0,0,0,.35);overflow:hidden}
-.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(var(--gn-hi),var(--gn) 55%,var(--gn-lo));transition:width .35s cubic-bezier(.2,.9,.3,1)}
+.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(var(--gn-hi),var(--gn) 55%,var(--gn-lo));transition:width .35s var(--e-out)}
 .pbar i::after{content:"";position:absolute;left:3px;right:3px;top:2px;height:2px;border-radius:2px;background:rgba(255,255,255,.45)}
 .pbar.or i{background:linear-gradient(var(--or-hi),var(--or) 55%,var(--or-lo))}
 .pbar.tl i{background:linear-gradient(var(--tl-hi),var(--tl) 55%,var(--tl-lo))}
@@ -102,7 +106,7 @@ button{font-family:inherit}
 .chip.zero{color:var(--tx-3)}
 .chip.zero img{filter:grayscale(.6) brightness(.8)}
 .chip.tok{background:linear-gradient(#5a4a22,#2c2410);border-color:var(--ink)}
-.chip.pulse{animation:pulse .4s cubic-bezier(.2,1.6,.4,1)}
+.chip.pulse{animation:pulse .4s var(--e-pop)}
 @keyframes pulse{0%{transform:scale(1.35)}100%{transform:scale(1)}}
 .chip.rare{background:linear-gradient(#7a5a12,#3a2a08);box-shadow:0 0 0 2px var(--gd),0 0 10px rgba(255,208,74,.6)}
 
@@ -149,9 +153,9 @@ button{font-family:inherit}
 #overlay.dlg .card::before{inset:-3px;height:auto;background:var(--cTL) left top/28px no-repeat,var(--cTR) right top/28px no-repeat,var(--cBR) right bottom/28px no-repeat,var(--cBL) left bottom/28px no-repeat}
 #overlay.lvl .card{background:none;border:0;box-shadow:none}
 #overlay.lvl .card::before{display:none}
-.card.go,#overlay.on .card.go{animation:sheetIn .26s cubic-bezier(.2,1.25,.4,1)}
-#overlay.dlg .card.go{animation:dlgIn .24s cubic-bezier(.2,1.4,.4,1)}
-#overlay.closing .card{animation:sheetOut .14s ease-in forwards}
+.card.go,#overlay.on .card.go{animation:sheetIn .26s var(--e-back-s)}
+#overlay.dlg .card.go{animation:dlgIn .24s var(--e-back)}
+#overlay.closing .card{animation:sheetOut .14s var(--e-in) forwards}
 @keyframes sheetIn{0%{transform:translateY(64px)}100%{transform:none}}
 @keyframes sheetOut{0%{transform:none}100%{transform:translateY(40px)}}
 @keyframes dlgIn{0%{transform:scale(.92)}100%{transform:none}}
@@ -178,8 +182,8 @@ button{font-family:inherit}
 .opt img{width:44px;height:44px}
 .opt .t{font-weight:900}
 .opt.sel{box-shadow:0 0 0 3px var(--or)}
-.sb.tabin-r{animation:tabR .2s ease-out}
-.sb.tabin-l{animation:tabL .2s ease-out}
+.sb.tabin-r{animation:tabR var(--d-s) var(--e-out)}
+.sb.tabin-l{animation:tabL var(--d-s) var(--e-out)}
 @keyframes tabR{0%{transform:translateX(22px)}100%{transform:none}}
 @keyframes tabL{0%{transform:translateX(-22px)}100%{transform:none}}
 /* секция */
@@ -191,7 +195,7 @@ button{font-family:inherit}
 .tabs{display:flex;gap:6px;margin:2px 0 8px;padding:0 12px;flex:none}
 .tab{flex:1;min-width:0;min-height:56px;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 2px 5px;
   border:3px solid var(--ink);border-radius:14px;background:linear-gradient(var(--pn-3),var(--pn-2));box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 3px 0 var(--ink);
-  color:var(--tx-2);font:900 var(--f-xs)/1.05 "Nunito",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .06s}
+  color:var(--tx-2);font:900 var(--f-xs)/1.05 "Nunito",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform var(--d-xs) var(--e-out)}
 .tab img,.tab svg{width:32px;height:32px;flex:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.4))}
 .tab:active,.tab.press{transform:translateY(2px)}
 .tab.on{background:linear-gradient(var(--or-hi),var(--or) 50%,var(--or-lo));color:#fff;text-shadow:var(--stroke-s);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 3px 0 var(--ink)}
@@ -209,7 +213,7 @@ button{font-family:inherit}
 .icard.dim{background:linear-gradient(#26313f,#1d2633)}
 .icard.dim .nm{color:var(--tx-2)}
 .icard.done{background:linear-gradient(#24423a,#1b3029)}
-.icard.flash{animation:flash .6s ease-out}
+.icard.flash{animation:flash .6s var(--e-out)}
 @keyframes flash{0%{box-shadow:0 0 0 4px var(--gd),0 0 26px 8px rgba(255,208,74,.85);transform:scale(1.03)}100%{box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 3px 0 rgba(0,0,0,.4);transform:none}}
 /* арт в рамке редкости */
 .art{--rc:var(--r-com);position:relative;width:72px;height:72px;box-sizing:border-box;border-radius:14px;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;
@@ -235,7 +239,7 @@ button{font-family:inherit}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
 .tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px 7px;min-height:var(--hit);pointer-events:auto;cursor:pointer;
   border:3px solid var(--ink);border-radius:14px;background:linear-gradient(var(--pn-3),var(--pn-2));box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 3px 0 rgba(0,0,0,.45);
-  color:var(--tx);font:900 var(--f-xs)/1.1 "Nunito",sans-serif;text-align:center;transition:transform .06s}
+  color:var(--tx);font:900 var(--f-xs)/1.1 "Nunito",sans-serif;text-align:center;transition:transform var(--d-xs) var(--e-out)}
 .tile:active,.tile.press{transform:translateY(2px)}
 .tile .art{width:56px;height:56px;border-radius:12px}
 .tile.sel{background:linear-gradient(#4a3416,#2e2110);box-shadow:0 0 0 3px var(--or),0 0 14px rgba(255,157,46,.6),0 3px 0 rgba(0,0,0,.45)}
@@ -250,7 +254,7 @@ button{font-family:inherit}
 #toast img{width:24px!important;height:24px!important;vertical-align:-6px!important}
 /* в рейде тост ниже верхнего HUD и карточки находки, над героем */
 .m-raid #toast{top:38%}
-#toast.go{animation:toastIn .28s cubic-bezier(.2,1.5,.4,1)}
+#toast.go{animation:toastIn .28s var(--e-back)}
 #toast.bad{box-shadow:inset 0 0 0 2px rgba(255,91,74,.7),0 4px 0 var(--ink),0 8px 18px rgba(0,0,0,.45)}
 @keyframes toastIn{0%{transform:translateX(-50%) translateY(-10px) scale(1.08)}100%{transform:translateX(-50%)}}
 
@@ -311,7 +315,7 @@ button{font-family:inherit}
 .wl.zz{background:rgba(30,40,58,.6);color:#dfe8ff;border-color:rgba(11,15,21,.5);font-size:12px;letter-spacing:2px;font-style:italic;box-shadow:none;padding:0 8px;height:24px}
 .wl.zz::after{display:none}
 .wl .mini{display:inline-block;position:relative;width:44px;height:8px;border-radius:5px;background:var(--pn-0);border:1.5px solid var(--ink);overflow:hidden;margin:0 2px}
-.wl .mini i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(var(--gn-hi),var(--gn));border-radius:4px}
+.wl .mini i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(var(--gn-hi),var(--gn));border-radius:4px;transition:width var(--d-m) var(--e-out)}
 .wl .ck{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--gn);border:2px solid var(--ink);box-sizing:border-box;position:relative}
 .wl .ck::after{content:"";position:absolute;left:3.5px;top:1px;width:4px;height:7px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(40deg)}
 .wl.pile{height:26px;padding:0 8px 0 3px;font-size:14px;gap:2px}
@@ -323,13 +327,13 @@ button{font-family:inherit}
 .wl .dot{min-width:18px;height:18px;margin-left:2px;padding:0 4px;box-sizing:border-box;border-radius:9px;border:2px solid var(--ink);background:var(--rd);color:#fff;font:1000 11px/14px "Nunito",sans-serif;text-align:center}
 .fl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-weight:1000;font-size:19px;color:#fff;text-shadow:var(--stroke-s);white-space:nowrap;z-index:4;pointer-events:none}
 .fl img{width:26px;height:26px;vertical-align:-6px}
-#vig{position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 0 rgba(255,60,40,0);transition:box-shadow .2s}
+#vig{position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 0 rgba(255,60,40,0);transition:box-shadow var(--d-s) var(--e-out)}
 #vig.low{box-shadow:inset 0 0 70px 18px rgba(255,60,40,.5)}
 .banner{position:absolute;left:0;right:0;top:36%;text-align:center;font-weight:1000;font-size:46px;color:#fff6dc;text-shadow:var(--stroke),0 0 18px rgba(255,190,80,.8);letter-spacing:1px;text-transform:uppercase;z-index:7;pointer-events:none;display:none}
-.banner.go{animation:bannerIn 1.6s ease-out forwards}
+.banner.go{animation:bannerIn 1.6s var(--e-out) forwards}
 @keyframes bannerIn{0%{transform:scale(1.4)}15%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
 #warm{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(circle at 50% 70%,rgba(255,214,140,.0) 0,rgba(255,200,110,.38) 100%);display:none}
-#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:13;transition:opacity .25s}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:13;transition:opacity .25s var(--e-inout)}
 
 /* ===== рюкзак ===== */
 .grid{display:grid;gap:5px;margin:6px auto 4px;width:max-content;padding:8px;border-radius:16px;background:rgba(11,15,21,.5);border:2px solid rgba(0,0,0,.55);box-shadow:inset 0 3px 0 rgba(0,0,0,.35)}
@@ -361,8 +365,8 @@ button{font-family:inherit}
 /* ===== настройки ===== */
 .toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:56px;padding:4px 4px 4px 8px;border-bottom:2px solid rgba(0,0,0,.35);font-weight:900;font-size:var(--f-m)}
 .toggle .btn{width:auto;min-width:92px;margin:0;font-size:var(--f-m)}
-.sw{position:relative;width:64px;height:36px;border-radius:18px;border:3px solid var(--ink);background:var(--pn-0);box-shadow:inset 0 2px 0 rgba(0,0,0,.4);pointer-events:auto;cursor:pointer;padding:0;flex:none;transition:background .15s}
-.sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff,#c9d4df);border:2px solid var(--ink);box-sizing:border-box;transition:transform .15s cubic-bezier(.2,1.4,.4,1)}
+.sw{position:relative;width:64px;height:36px;border-radius:18px;border:3px solid var(--ink);background:var(--pn-0);box-shadow:inset 0 2px 0 rgba(0,0,0,.4);pointer-events:auto;cursor:pointer;padding:0;flex:none;transition:background .15s var(--e-out)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff,#c9d4df);border:2px solid var(--ink);box-sizing:border-box;transition:transform .15s var(--e-back)}
 .sw.on{background:linear-gradient(var(--gn-hi),var(--gn) 50%,var(--gn-lo))}
 .sw.on::after{transform:translateX(28px)}
 .cheats{margin-top:12px;display:flex;flex-direction:column;gap:8px}
@@ -372,3 +376,83 @@ button{font-family:inherit}
   .chip.pulse,.card.go,#overlay.on .card.go,#overlay.dlg .card.go,#overlay.closing .card,.sb.tabin-r,.sb.tabin-l,#toast.go,.icard.flash,.banner.go{animation:none}
 }
 body.rm .chip.pulse,body.rm .card.go,body.rm #overlay.on .card.go,body.rm #overlay.dlg .card.go,body.rm #overlay.closing .card,body.rm .sb.tabin-r,body.rm .sb.tabin-l,body.rm #toast.go,body.rm .icard.flash,body.rm .banner.go{animation:none}
+
+/* ===== двор 0.3.2: бейдж «у объекта», кнопка действия, трекер задания, указатель, награда ===== */
+.chip.dip{animation:dip var(--d-m) var(--e-back)}
+@keyframes dip{0%{transform:translateY(3px) scale(.92)}100%{transform:none}}
+.chip b{font-weight:inherit;font-variant-numeric:tabular-nums}
+#ration small{font-size:11px;opacity:.75}
+#ration.pulse{animation:pulse .4s var(--e-pop)}
+.wl.pop{animation:wlPop .42s var(--e-pop)}
+@keyframes wlPop{0%{scale:.6}100%{scale:1}}
+.wl.near{pointer-events:auto;cursor:pointer;height:36px;padding:0 12px 0 6px;font-size:15px;border-width:3px;border-radius:18px;z-index:4;
+  background:linear-gradient(var(--or-hi),var(--or) 50%,var(--or-lo));box-shadow:0 0 0 3px rgba(255,255,255,.85),0 4px 0 var(--ink),0 0 18px rgba(255,180,80,.7)}
+.wl.near img{width:28px;height:28px}
+.wl.near::before{content:"";position:absolute;inset:-7px;border-radius:24px;pointer-events:none;
+  background:conic-gradient(#fff calc(var(--k,0) * 360deg),transparent 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
+.wl.near.lock{background:linear-gradient(#5a6678,#36404f);box-shadow:0 0 0 3px rgba(255,255,255,.55),0 4px 0 var(--ink)}
+.wl.full{background:linear-gradient(#e0a43a,#9a5f12);height:30px}
+.actbtn{position:absolute;left:50%;bottom:calc(20px + var(--safe-b));z-index:7;display:flex;align-items:center;gap:8px;min-width:184px;max-width:72%;min-height:64px;box-sizing:border-box;
+  padding:6px 18px 8px 6px;border:3px solid var(--ink);border-radius:34px;cursor:pointer;pointer-events:none;
+  --b:var(--or);--b-hi:var(--or-hi);--b-lo:var(--or-lo);
+  background:linear-gradient(180deg,var(--b-hi) 0%,var(--b) 48%,var(--b-lo) 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 5px 0 var(--ink),0 8px 14px rgba(0,0,0,.35);
+  color:#fff;font:1000 var(--f-l)/1.05 "Nunito",sans-serif;text-shadow:var(--stroke-s);
+  transform:translate(-50%,calc(100% + 40px)) scale(.8);transition:transform var(--d-m) var(--e-in)}
+.actbtn.on{pointer-events:auto;transform:translate(-50%,0);transition:transform var(--d-m) var(--e-back)}
+.actbtn.on.press{transform:translate(-50%,3px) scale(.97);transition:transform var(--d-xs) var(--e-out)}
+.actbtn.go{--b:var(--tl);--b-hi:var(--tl-hi);--b-lo:var(--tl-lo)}
+.actbtn.lock{--b:#56637a;--b-hi:#7d8aa0;--b-lo:#36404f}
+.actbtn.poor{--b:#b97a3a;--b-hi:#e0a86a;--b-lo:#7a4a1a}
+.actbtn.quest{box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 5px 0 var(--ink),0 0 0 3px var(--gd),0 0 22px 4px rgba(255,208,74,.65)}
+.actbtn.swap .ab-t{animation:abSwap var(--d-m) var(--e-back)}
+@keyframes abSwap{0%{transform:translateY(8px)}100%{transform:none}}
+.ab-ic{position:relative;flex:none;width:50px;height:50px;border-radius:50%;border:2.5px solid var(--ink);box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 35%,#4a5d78,var(--pn-1))}
+.ab-ic img{width:34px;height:34px}
+.ab-ring{position:absolute;left:-6px;top:-6px;width:58px;height:58px;transform:rotate(-90deg);pointer-events:none}
+.ab-ring circle{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-dasharray:157.1;stroke-dashoffset:calc(157.1px * (1 - var(--k,0)));opacity:0;transition:opacity var(--d-s) var(--e-out)}
+.actbtn.count .ab-ring circle{opacity:1}
+.ab-lk{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px}
+.ab-lk img{width:24px;height:24px}
+.ab-t{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ab-t small{font:900 12px/1.1 "Nunito",sans-serif;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.actbtn .dot{position:absolute;right:-6px;top:-8px;min-width:24px;height:24px;box-sizing:border-box;border-radius:12px;border:2.5px solid var(--ink);background:var(--rd);font:1000 13px/19px "Nunito",sans-serif;text-align:center;padding:0 5px}
+.qp{position:absolute;left:10px;right:10px;bottom:calc(94px + var(--safe-b));z-index:6;display:flex;align-items:center;gap:8px;box-sizing:border-box;
+  padding:6px 10px 7px 6px;border-radius:16px;border:3px solid var(--ink);background:linear-gradient(var(--pn-3),var(--pn-1));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.12),inset 0 0 0 2px rgba(255,208,74,.45),0 4px 0 rgba(0,0,0,.45);color:#fff;pointer-events:auto;cursor:pointer;
+  transition:transform var(--d-m) var(--e-out)}
+.qp.plain{box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 0 rgba(0,0,0,.45)}
+.qp.hide{transform:translateY(calc(100% + 120px));pointer-events:none;transition:transform var(--d-m) var(--e-in)}
+.qp.in{animation:qpIn .5s var(--e-back)}
+@keyframes qpIn{0%{transform:translateX(-110%)}100%{transform:none}}
+.qp.done{background:linear-gradient(#5d8f3c,#2f5a1c)}
+.qp.flash{animation:qpFlash .6s var(--e-out)}
+@keyframes qpFlash{0%{transform:scale(1.06);box-shadow:0 0 0 4px var(--gd),0 0 30px 10px rgba(255,208,74,.9)}100%{transform:none}}
+.qp.done .qp-ic::after{content:"";position:absolute;left:12px;top:5px;width:10px;height:20px;border:solid #fff;border-width:0 5px 5px 0;transform:rotate(40deg);filter:drop-shadow(0 2px 0 var(--ink));animation:wlPop .4s var(--e-pop)}
+.qp-ic{position:relative;flex:none;width:42px;height:42px;border-radius:50%;border:2.5px solid var(--ink);box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 35%,#ffe28a,var(--gd) 55%,var(--gd-lo))}
+.qp-ic.dim{background:radial-gradient(circle at 50% 35%,#4a5d78,var(--pn-1))}
+.qp-ic img{width:30px;height:30px}
+.qp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.qp-t b{font:1000 var(--f-s)/1.15 "Nunito",sans-serif;text-shadow:0 1.5px 0 var(--ink)}
+.qp-t small{font:800 12px/1.15 "Nunito",sans-serif;color:var(--tx-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qp-bar{position:relative;display:block;height:12px;margin-top:2px;border-radius:7px;background:var(--pn-0);border:2px solid var(--ink);overflow:hidden}
+.qp-bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(var(--gd),var(--gd-lo));border-radius:5px}
+.qp-bar em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:1000 10px/1 "Nunito",sans-serif;font-style:normal;text-shadow:var(--stroke-s)}
+.qp-n{flex:none;align-self:flex-start;font:1000 11px/1 "Nunito",sans-serif;color:var(--tx-3)}
+.qarrow{position:absolute;left:0;top:0;z-index:5;width:0;height:0;pointer-events:none}
+.qarrow i{position:absolute;left:-15px;top:-34px;width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:24px solid var(--gd);
+  filter:drop-shadow(0 0 0 var(--ink)) drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink)) drop-shadow(0 3px 0 var(--ink));animation:qBob .7s var(--e-inout) infinite alternate}
+@keyframes qBob{0%{transform:translateY(-10px)}100%{transform:translateY(0)}}
+.qarrow.edge i{left:-13px;top:-13px;border-top:none;border-bottom:22px solid var(--gd);border-left-width:13px;border-right-width:13px;transform-origin:13px 13px;transform:rotate(var(--a,0deg)) translateY(-30px);animation:none}
+.qarrow.edge b{position:absolute;left:-21px;top:-21px;width:42px;height:42px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 35%,#ffe28a,var(--gd) 55%,var(--gd-lo));box-shadow:0 3px 0 rgba(0,0,0,.4)}
+.qarrow.edge b img{width:28px;height:28px}
+.qfly{position:absolute;left:0;top:0;z-index:12;display:flex;align-items:center;gap:2px;padding:2px 8px 2px 2px;border-radius:14px;border:2.5px solid var(--ink);pointer-events:none;
+  background:linear-gradient(#ffe28a,var(--gd) 50%,var(--gd-lo));color:#fff;font:1000 16px/1 "Nunito",sans-serif;text-shadow:var(--stroke-s);white-space:nowrap}
+.qfly img{width:24px;height:24px}
+@media (prefers-reduced-motion: reduce){ .chip.dip,#ration.pulse,.wl.pop,.qp.in,.qp.flash,.qarrow i,.actbtn.swap .ab-t,.qp.done .qp-ic::after{animation:none} .actbtn,.actbtn.on,.qp,.qp.hide{transition:none} }
+body.rm .chip.dip,body.rm #ration.pulse,body.rm .wl.pop,body.rm .qp.in,body.rm .qp.flash,body.rm .qarrow i,body.rm .actbtn.swap .ab-t,body.rm .qp.done .qp-ic::after{animation:none}
+body.rm .actbtn,body.rm .actbtn.on,body.rm .qp,body.rm .qp.hide{transition:none}
+/* во дворе низ занят кнопкой действия и плашкой задания: чип пайков — под полосой ресурсов */
+#frame.m-farm #ration{bottom:auto;top:calc(var(--hud-h) + 6px + var(--safe-t))}

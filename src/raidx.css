@@ -43,7 +43,7 @@
 .rx-truck.pulse{animation:rxPulse .5s ease-in-out infinite alternate}
 @keyframes rxPulse{0%{transform:scale(1)}100%{transform:scale(1.12)}}
 /* --- полоса босса: череп-значок, имя, красная полоса --- */
-.rx-boss{position:absolute;left:50%;transform:translateX(-50%);top:calc(146px + var(--safe-t));width:min(270px,74%);z-index:6;pointer-events:none;display:flex;align-items:center}
+.rx-boss{position:absolute;left:50%;transform:translateX(-50%);top:calc(182px + var(--safe-t));width:min(270px,74%);z-index:6;pointer-events:none;display:flex;align-items:center}
 .rx-boss .rx-skull{flex:none;width:46px;height:46px;border-radius:50%;border:3px solid var(--ink);box-sizing:border-box;background:radial-gradient(circle at 50% 35%,#ff8a6a,var(--rd) 55%,var(--rd-lo));display:flex;align-items:center;justify-content:center;z-index:2;box-shadow:0 3px 0 rgba(0,0,0,.45)}
 .rx-boss .rx-skull img{width:30px;height:30px}
 .rx-boss .rx-bw{flex:1;margin-left:-10px;padding:3px 8px 6px 16px;border-radius:0 12px 12px 0;border:2.5px solid var(--ink);border-left:0;background:linear-gradient(rgba(48,66,90,.95),rgba(21,29,41,.95))}
@@ -52,7 +52,7 @@
 .rx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#ff9c87,var(--rd) 50%,var(--rd-lo));transition:width .15s}
 .rx-bar i::after{content:"";position:absolute;left:3px;right:3px;top:2px;height:2px;background:rgba(255,255,255,.4);border-radius:2px}
 /* --- шильдик зоны: компактная плашка под верхним HUD, держится 1,7 с --- */
-.rx-plaque{position:absolute;left:50%;top:calc(146px + var(--safe-t));transform:translateX(-50%);z-index:7;pointer-events:none;text-align:center;max-width:80%;box-sizing:border-box;
+.rx-plaque{position:absolute;left:50%;top:calc(182px + var(--safe-t));transform:translateX(-50%);z-index:7;pointer-events:none;text-align:center;max-width:80%;box-sizing:border-box;
   padding:3px 16px 6px;border-radius:14px;border:3px solid var(--ink);background:linear-gradient(rgba(52,70,95,.95),rgba(29,40,56,.95));
   box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 0 0 2px rgba(255,157,46,.6),0 4px 0 var(--ink)}
 .rx-plaque small{display:block;white-space:nowrap;font:1000 11px/1.3 "Nunito",sans-serif;letter-spacing:.08em;color:var(--or-hi);text-transform:uppercase;text-shadow:0 1.5px 0 var(--ink)}
@@ -141,3 +141,39 @@
 
 @media (prefers-reduced-motion: reduce){ .rx-truck.pulse,.rx-plaque.in,.rx-find.in,.rx-radio.in .rx-ava,.rx-radio.in .rx-bub,.lv-card{animation:none} }
 body.rm .rx-truck.pulse,body.rm .rx-plaque.in,body.rm .rx-find.in,body.rm .rx-radio.in .rx-ava,body.rm .rx-radio.in .rx-bub,body.rm .lv-card{animation:none}
+
+/* --- 0.3.2: один набор изингов (те же кривые, что EASE в assets.js) --- */
+:root{--ez-out:cubic-bezier(.33,1,.68,1);--ez-back:cubic-bezier(.34,1.56,.64,1);--ez-in:cubic-bezier(.32,0,.67,0);--ez-io:cubic-bezier(.37,0,.63,1)}
+/* --- 0.3.2: очередь сообщений рейда — одна компактная полоса под верхним HUD, не над героем --- */
+.rx-note{position:absolute;left:50%;top:calc(182px + var(--safe-t));transform:translateX(-50%);z-index:8;pointer-events:none;max-width:78%;box-sizing:border-box;text-align:center;
+  padding:3px 12px 5px;border-radius:12px;border:2.5px solid var(--ink);background:linear-gradient(rgba(48,66,90,.9),rgba(21,29,41,.9));box-shadow:0 3px 0 rgba(0,0,0,.4);
+  color:#fff;font:900 14px/1.2 "Nunito",sans-serif;text-shadow:0 1.5px 0 var(--ink);transition:opacity .2s var(--ez-out)}
+.rx-note small{display:block;font:1000 10px/1.3 "Nunito",sans-serif;letter-spacing:.08em;color:var(--or-hi);text-transform:uppercase}
+.rx-note .rx-nb{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx-note img{width:24px;height:24px}
+.rx-note.k-find,.rx-note.k-big{box-shadow:inset 0 0 0 2px var(--gd),0 3px 0 rgba(0,0,0,.4)}
+.rx-note.k-find b,.rx-note.k-big b{color:#fff1c2;font-size:17px}
+.rx-note.k-find img{width:34px;height:34px}
+.rx-note.bad{box-shadow:inset 0 0 0 2px rgba(255,91,74,.7),0 3px 0 rgba(0,0,0,.4)}
+.rx-note.in{animation:rxNote .32s var(--ez-back)}
+@keyframes rxNote{0%{transform:translateX(-50%) translateY(-10px) scale(1.06)}100%{transform:translateX(-50%)}}
+#frame.rx-bossbar .rx-note{top:calc(236px + var(--safe-t))}
+#frame.rx-fight .rx-note,#frame.rx-fight .rx-radio{opacity:.78}
+.m-raid #toast{top:calc(182px + var(--safe-t))}
+/* рация компактнее */
+.rx-ava{width:44px;height:44px}.rx-ava img,.rx-ava svg{width:36px;height:36px}
+.rx-bub{padding:4px 9px 5px;font-size:13px}
+/* строка задания под зоной */
+.rx-quest{max-width:236px;height:30px;font-size:12px;gap:5px}
+.rx-quest .rx-qi img{width:20px;height:20px;display:block}
+.rx-quest em{flex:none;width:34px;height:6px;border-radius:3px;background:var(--pn-0);overflow:hidden;display:block}
+.rx-quest em b{display:block;height:100%;background:var(--gd);transition:width .3s var(--ez-out)}
+/* полосы HUD доезжают, опыт вспыхивает, счётчик серии */
+.rh-bars .bar i,.rh-bars .bar>:first-child{transition:width .28s var(--ez-out)}
+.rx-xpf{animation:rxXpf .35s var(--ez-out)}
+@keyframes rxXpf{0%{filter:brightness(1.9) drop-shadow(0 0 6px #9fe8ff)}100%{filter:none}}
+.rx-xps{position:absolute;right:-4px;bottom:-14px;font:1000 13px/1 "Nunito",sans-serif;color:hsl(calc(45 + var(--hue,0) * 150),100%,70%);text-shadow:var(--stroke-s);pointer-events:none}
+.rx-xps.in{animation:rxXps .3s var(--ez-back)}
+@keyframes rxXps{0%{transform:scale(1.6)}100%{transform:none}}
+@media (prefers-reduced-motion: reduce){ .rx-note.in,.rx-xps.in,.rx-xpf{animation:none} }
+body.rm .rx-note.in,body.rm .rx-xps.in,body.rm .rx-xpf{animation:none}

@@ -318,7 +318,9 @@ const Base = (() => {
   function mapScreen(M, group){
     if (group && MAPS[group]) S.group = group;
     const g = S.group = MAPS[S.group] ? S.group : Object.keys(MAPS)[0];
-    const gt = '<div class="gtabs">' + Object.keys(MAPS).map(k => '<button class="gtab' + (k === g ? ' on' : '') + '" data-act="open" data-arg="map-' + k + '" style="background-image:url(assets/ui/zone-' + k + '-0.jpg)"><span>' + MAPS[k].name + '</span></button>').join('') + '</div>';
+    // задание цепочки: его группа — с меткой на вкладке, его узел маршрута — подсвечен и подписан
+    const qn = call('questNow', null, M), qw = qn && qn.where && qn.where.group ? qn.where : null;
+    const gt = '<div class="gtabs">' + Object.keys(MAPS).map(k => '<button class="gtab' + (k === g ? ' on' : '') + (qw && qw.group === k ? ' qt' : '') + '" data-act="open" data-arg="map-' + k + '" style="background-image:url(assets/ui/zone-' + k + '-0.jpg)"><span>' + MAPS[k].name + '</span></button>').join('') + '</div>';
     const I = call('mapInfo', null, M, g);
     const foot = loadStrip(M) + '<div class="row go-row">' + back('close', null, '✕') + btn('go', g, 'Ехать', 'green big') + '</div>';
     if (!I || !Array.isArray(I.zones)){   // старое ядро: одна карта без зон
@@ -326,7 +328,8 @@ const Base = (() => {
     }
     const need = I.need || [], goalsL = (call('goals', [], M) || []).filter(q => !q.group || q.group === g);
     let h = '';
-    if (goalsL.length){ const q = goalsL[0]; h += '<div class="goal" data-act="why" data-arg="' + esc(q.text + (q.where ? ' · ' + q.where : '')) + '"><span class="gi"></span><span>' + q.text + '</span></div>'; }
+    if (qn) h += '<div class="goal qg" data-act="why" data-arg="' + esc(qn.text + ' — ' + qn.sub) + '"><span class="gq">' + ic(qn.icon) + '</span><span><b>' + qn.text + '</b>' + (qw && qw.group !== g ? '<small>' + MAPS[qw.group].name + ' — соседняя вкладка</small>' : qn.sub ? '<small>' + qn.sub + '</small>' : '') + '</span></div>';
+    else if (goalsL.length){ const q = goalsL[0]; h += '<div class="goal" data-act="why" data-arg="' + esc(q.text + (q.where ? ' · ' + q.where : '')) + '"><span class="gi"></span><span>' + q.text + '</span></div>'; }
     const drops = I.drops || [{ index: 0, name: 'У ворот', open: true }], cur = I.drop || 0;
     const dropOf = zi => zi === 0 ? drops.find(d => d.index === 0) : zi === I.zones.length - 1 ? drops.find(d => d.index === 1) : null;
     // дверь поста (лесопилка, зона 1) и ключница (депо, ремзона)
@@ -337,13 +340,14 @@ const Base = (() => {
     const doorSt = onSaw ? (ds === 'open' ? 'open' : ds === 'haskey' ? 'key' : 'lock') : (key ? 'open' : 'key');
     h += '<div class="route">';
     for (let zi = I.zones.length - 1; zi >= 0; zi--){
-      const z = I.zones[zi], d = dropOf(zi), isCur = d && d.index === cur, boss = zi === I.zones.length - 1;
+      const z = I.zones[zi], d = dropOf(zi), isCur = d && d.index === cur, boss = zi === I.zones.length - 1, qt = qw && qw.group === g && (qw.zone || 0) === zi;
       const parts = (z.parts || []).map(p => { const want = need.some(n => n.part === p); return '<span class="lp' + (want ? ' want' : '') + '">' + ic(p) + (want ? '<em>нужно</em>' : '') + '</span>'; }).join('');
       const act = d ? (d.open ? 'setDrop' : 'why') : '', arg = d ? (d.open ? g + ':' + d.index : (d.why || 'Высадка откроется победой над мини-боссом этой группы')) : '';
-      h += '<div class="node' + (isCur ? ' cur' : '') + (d && !d.open ? ' locked' : '') + (d ? ' drop' : '') + '"' + (act ? ' data-act="' + act + '" data-arg="' + esc(arg) + '"' : '') + ' style="background-image:linear-gradient(rgba(16,21,29,.05),rgba(16,21,29,0) 45%,rgba(16,21,29,.78)),url(assets/ui/zone-' + g + '-' + zi + '.jpg)">' +
+      h += '<div class="node' + (isCur ? ' cur' : '') + (d && !d.open ? ' locked' : '') + (d ? ' drop' : '') + (qt ? ' qt' : '') + (qt && qw.drop && d && d.open && !isCur ? ' qdrop' : '') + '"' + (act ? ' data-act="' + act + '" data-arg="' + esc(arg) + '"' : '') + ' style="background-image:linear-gradient(rgba(16,21,29,.05),rgba(16,21,29,0) 45%,rgba(16,21,29,.78)),url(assets/ui/zone-' + g + '-' + zi + '.jpg)">' +
         '<div class="nh"><b>' + (zi + 1) + '</b><span>' + z.name + '</span>' + (boss ? '<span class="nboss">' + ic('skull') + '</span>' : '') + '</div>' +
         '<div class="nl">' + (z.res || []).map(r => '<span class="lr">' + ic(r) + '</span>').join('') + parts + '</div>' +
         (d ? '<span class="pin' + (isCur ? ' on' : '') + '">' + (d.open ? ic('truck') : ic('lock')) + '<i>' + (isCur ? 'высадка' : d.open ? 'сюда' : 'закрыто') + '</i></span>' : '') +
+        (qt ? '<span class="nq">' + ic(qn.icon) + '<i>' + (qw.res ? 'за ' + lower(RES[qw.res] ? (RES[qw.res].acc || RES[qw.res].name) : qw.res) : 'задание') + '</i></span>' : '') +
         (zi === doorZone ? '<span class="ndoor ' + doorSt + '" data-act="why" data-arg="' + esc(doorTx || '') + '">' + ic(onSaw ? 'door' : 'key_firepost') + '</span>' : '') +
         '</div>';
     }
@@ -381,9 +385,9 @@ const Base = (() => {
         lostParts.map(p => '<span class="ci plain">' + ic(p) + '</span>').join('') + (sum.lostKey ? '<span class="ci plain">' + ic('key_firepost') + '</span>' : '') + '</div>' +
         '<div class="ln">' + (sum.lostKey ? 'Ключ снова в диспетчерской депо. ' : '') + (lostParts.length ? 'Детали лежат там, где нашёл. ' : '') + 'Постройки и склад целы.</div></div>';
     } else if (!won) h += '<p class="sub" style="margin-top:8px">Постройки и склад целы</p>';
-    const notes = (sum.notes || []).slice(0, 1), next = (call('goals', [], M) || [])[0];
+    const notes = (sum.notes || []).slice(0, 1), qn = call('questNow', null, M), next = qn ? { text: qn.text, where: qn.sub, icon: qn.icon } : (call('goals', [], M) || [])[0];
     for (const n of notes) h += '<p class="sub note">' + n + '</p>';
-    if (next) h += '<div class="goal next" data-act="why" data-arg="' + esc(next.text + (next.where ? ' · ' + next.where : '')) + '"><span class="gi"></span><span><b>Дальше:</b> ' + next.text + '</span></div>';
+    if (next) h += '<div class="goal next' + (next.icon ? ' qg' : '') + '" data-act="why" data-arg="' + esc(next.text + (next.where ? ' · ' + next.where : '')) + '">' + (next.icon ? '<span class="gq">' + ic(next.icon) + '</span>' : '<span class="gi"></span>') + '<span><b>Дальше:</b> ' + next.text + (next.where ? '<small>' + next.where + '</small>' : '') + '</span></div>';
     else if (sum.buildHint) h += '<p class="sub">' + sum.buildHint + '</p>';
     return sheet({ title: won ? 'Вывезли!' : 'Не дошёл', plq: won ? 'gold' : 'red', icon: won ? ic('truck') : ic('skull'), body: h, foot: btn('home', null, 'Домой', (won ? 'green' : 'teal') + ' big') });
   }
