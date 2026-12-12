@@ -6,11 +6,14 @@
 // Ядро — четыре файла одного блока (порядок загрузки): core.js (рейд, мир) → combat.js (бой) → meta.js (мета) → bots.js.
 // Координаты: метры, x — вправо, y — «вглубь карты» (от ворот к глубокой цели). В сцене: X = x, Z = -y.
 // Контракт — PLAN.md §Контракт ядра (формы R, MAPS, события, raidOutcome). Владелец файла — тред «Мир».
-// v0.3 «Мир за воротами»: группа = одна карта из трёх зон вглубь, горловины, пикап уезжает и возвращается, площадки и вызов,
+// v0.4 — пикап по вызову, трофеи на поясе, выбор у шкафа,
 // тайники crate/cabinet, двери и ключ, короткие пути, давление от глубины, крикун, пухляк, мини-боссы и R.hazards.
 // ---------------------------------------------------------------------------
 const CFG = {
   DT: 1 / 60,                 // шаг симуляции рейда, с
+  // Запас импульсов учитывается отдельно от клеток сумки.
+  PULSE_FIRST: 8, PULSE_REPEAT: 4, PULSE_STORE: 16, PULSE_SUPPLY: 6,
+  PULSE_RANGE: 8, PULSE_CD: 0.75, PULSE_DMG: 18,
   // герой
   HERO_HP: 100,               // здоровье героя (без улучшений базы; база — R.setup.hero.hpMax)
   HERO_SPEED: 3.6,            // скорость героя, м/с (0.3.2: было 3,2 — бег читался тяжёлым; бегун по-прежнему быстрее — его надо бить)
@@ -54,6 +57,9 @@ const CFG = {
   NAV_PAD: 0.5,               // запас от стены для проходимости клетки, м
   SPAWN_FAR: 40,              // вход дальше этого (по пути) почти не выбирается, м — пачки приходят из зоны героя и соседних
   // тайники, мастерская
+  STASH_GRACE: 0.2,           // сколько хранить прогресс вне круга, с
+  FIRST_WOOD: 4,              // досок в ближнем ящике лесопилки
+  MILL_MIN_BOLTS: 6,          // минимум крепежа в шкафу цеха лесопилки
   STASH_TIME: 0.7,            // сколько стоять у сундука, с
   CABINET_TIME: 1.1,          // сколько стоять у шкафа (ключницы, поста), с
   STASH_R: 2.2,               // радиус обыска, м
@@ -75,12 +81,13 @@ const CFG = {
   PART_NEED_MUL: 1.8,         // множитель шанса, если деталь в R.setup.need (нужна базе)
   PART_PITY: 4,               // после стольких пустых открытий источника (R.setup.pity[part]) деталь гарантирована
   BOSS_PART: 0.6,             // шанс детали с мини-босса
+  BOSS_PACK_INTERVAL: 2,      // множитель интервала обычных подкреплений, пока идёт бой с боссом
+  BOSS_REST: 25,              // после победы подкреплений нет до окончания одной подачи, с
   BOSS_RES: [10, 14],         // ресурса с мини-босса (по профилю его зоны)
-  BOSS_PICKUP: 4,             // MAPS[].boss.pickup: после победы пикап сам приезжает к глубокой площадке через, с (шофёр ждал за погрузочной линией)
   // пикап и площадки
-  TRUCK_TIME: 2.0,            // сколько заводится пикап, с
-  TRUCK_AWAY: 35,             // в начале рейда пикап уезжает отвести стадо, вернётся через, с
-  TRUCK_CALL: 7,              // через сколько приезжает по вызову на другую площадку, с
+  TRUCK_TIME: 2,              // погрузка внутри зоны, с
+  TRUCK_CALL: 10,             // подача к воротам, с
+  TRUCK_DEEP: 25,             // подача к боковому въезду, с
   PAD_CALL_T: 1.0,            // сколько стоять на пустой открытой площадке, чтобы вызвать пикап, с
   // двери и короткие пути
   DOOR_R: 1.4,                // дверь «слышит» героя ближе этого к её прямоугольнику, м
@@ -103,13 +110,15 @@ const CFG = {
 
 function mulberry32(seed){
   let a = seed >>> 0;
-  return function(){
+  function random(){
     a = (a + 0x6D2B79F5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  }
+  random.state = () => a;
+  return random;
 }
 
 // --- контент: декларативные таблицы ---
@@ -197,11 +206,9 @@ function isPart(id){ const I = itemDef(id); return I.kind === 'part' || !!I.part
 
 // Реплики рации (событие radio). who — кто говорит: 'driver' шофёр пикапа · 'ranger' рация лесничества · 'marta' Марта.
 const RADIO = {
-  truckAway:    { who: 'driver', text: 'Отведу стадо от ворот, вернусь через 0:' + String(CFG.TRUCK_AWAY).padStart(2, '0') + '.' },
-  truckBack:    { who: 'driver', text: 'Я на месте. Грузись, когда будешь готов.' },
+  truckIdle:    { who: 'driver', text: 'Остановись у знака, когда будешь готов.' },
   truckCall:    { who: 'driver', text: 'Понял, еду к тебе. Держись.' },
   truckArrive:  { who: 'driver', text: 'Подъехал. Прыгай в кузов!' },
-  truckWait:    { who: 'driver', text: 'Ещё не вернулся — продержись.' },
   zone_sawmill_1: { who: 'driver', text: 'Цех. Там тесно — смотри двери.' },
   zone_sawmill_2: { who: 'driver', text: 'Погрузочная линия. Говорят, там Бригадир.' },
   zone_depot_1:   { who: 'driver', text: 'Ремзона. Диспетчерская справа, у стены.' },
@@ -213,7 +220,7 @@ const RADIO = {
   bossWake_foreman: { who: 'driver', text: 'Бригадир! Отходи с полосы, когда он пригнётся.' },
   bossWake_driver:  { who: 'driver', text: 'Вожатый! Сходи с рельсов, когда загудит.' },
   bossDown:     { who: 'driver', text: 'Свалил его! Теперь заберу тебя и отсюда.' },
-  padOpen:      { who: 'driver', text: 'Глубокая площадка открыта — могу высаживать прямо здесь.' },
+  padOpen:      { who: 'driver', text: 'Площадка свободна. У знака вызови пикап.' },
   scream:       { who: 'driver', text: 'Крикун! Бей его первым.' },
 };
 
@@ -287,7 +294,7 @@ const MAPS = {
       { id: 'dock_crate2',  x: 24, y: 158, zone: 2, kind: 'crate' },
     ],
     shortcuts: [ { id: 'chute', kind: 'chute', from: { x: 3, y: 103, r: 1.4 }, to: { x: 15, y: 9 }, time: 4.5 } ],
-    boss: { type: 'foreman', x: 22, y: 135, r: 8, pickup: true },   // pickup: после победы шофёр сам едет к глубокой площадке (погрузочная линия рядом)
+    boss: { type: 'foreman', x: 22, y: 135, r: 8 },
     spawns: [
       { x: 0, y: 12, zone: 0 }, { x: 44, y: 14, zone: 0 }, { x: 0, y: 33, zone: 0 }, { x: 44, y: 40, zone: 0 }, { x: 0, y: 47, zone: 0, after: 40 }, { x: 44, y: 52, zone: 0, after: 40 },
       { x: 0, y: 58, zone: 1 }, { x: 44, y: 58, zone: 1 }, { x: 44, y: 84, zone: 1 }, { x: 0, y: 90, zone: 1 }, { x: 44, y: 107, zone: 1 }, { x: 0, y: 107, zone: 1 },
@@ -368,12 +375,55 @@ const MAPS = {
     camps: [
       { x: 10, y: 32, n: 2, zone: 0 }, { x: 32, y: 28, n: 3, zone: 0 }, { x: 21, y: 38, n: 3, zone: 0 }, { x: 42, y: 45, n: 2, zone: 0 },
       { x: 28, y: 66, n: 3, zone: 1 }, { x: 12, y: 82, n: 3, zone: 1 }, { x: 40, y: 83, n: 3, zone: 1, mix: { screamer: 1 } }, { x: 20, y: 97, n: 3, zone: 1 },
-      { x: 30, y: 101, n: 3, zone: 1, mix: { bloater: 1 } },
+      { x: 30, y: 101, n: 3, zone: 1, mix: { runner: 1 } },
+      { x: 9, y: 99, n: 3, zone: 1, mix: { screamer: 1 } },
+      { x: 16, y: 104, n: 2, zone: 1, mix: { bloater: 1 } },
       { x: 11, y: 121, n: 3, zone: 2 }, { x: 33, y: 129, n: 3, zone: 2, mix: { bloater: 1 } }, { x: 18, y: 157, n: 4, zone: 2, mix: { screamer: 1 } },
       { x: 42, y: 152, n: 3, zone: 2 },
     ],
     loose: [ { x: 31, y: 34, n: 4, zone: 0 }, { x: 31, y: 76, n: 4, zone: 1 }, { x: 10, y: 104, n: 4, zone: 1 }, { x: 13, y: 140, n: 5, zone: 2 }, { x: 30, y: 146, n: 5, zone: 2 } ],
     arena: { x: 20, y: 40 },
+  },
+  // Оба пути ведут к одному запасу и дрезине. Эстакаду от нижней дороги отделяет длинная яма.
+  industry: {
+    name:'Промзона', w:44, h:100,
+    zones:[
+      {id:'entry',name:'Проходная',y0:0,y1:28,res:{metal:1},mark:{x:4,y:23,kind:'water_tower'}},
+      {id:'fork',name:'Эстакада и нижний путь',y0:28,y1:64,res:{metal:0.6,bolts:0.4},mark:{x:22,y:46,kind:'crane'}},
+      {id:'return',name:'Погрузочный двор',y0:64,y1:100,res:{elec:0.6,cloth:0.4},mark:{x:38,y:88,kind:'mast'}}
+    ],
+    walls:[
+      W_(3,12,6,5,'booth'), W_(35,11,4,8,'tram'),
+      W_(0,27,6,1,'fence'), W_(38,27,6,1,'fence'),
+      W_(18,27,8,32,'pit'), W_(4,31,2,23,'fence'), W_(14,31,1,7,'fence'), W_(14,49,1,7,'fence'),
+      W_(7,46,6,3,'booth'), W_(31,46,7,3,'stack'), W_(28,31,3,7,'tram'), W_(38,53,4,5,'stack'),
+      W_(0,63,18,1,'fence'), W_(26,63,18,1,'fence'),
+      W_(5,70,6,7,'booth'), W_(34,71,5,3,'stack'), W_(31,85,3,8,'tram'), W_(7,88,7,4,'stack')
+    ],
+    rounds:[O_(16,20,0.5,'barrel'),O_(40,41,0.6,'pole'),O_(18,75,0.5,'barrel'),O_(27,86,0.6,'pole')],
+    water:[], rails:[{x:22,y0:74,y1:96}],
+    gates:[{id:'g1',x:6,y:27,w:32,h:1,from:0,to:1},{id:'g2',x:18,y:63,w:8,h:1,from:1,to:2}],
+    doors:[], pads:[pad('gate',22,5,0,'start')], drops:[{pad:0,hero:{x:22,y:11}}],
+    stashes:[
+      {id:'entry_crate',x:13,y:19,zone:0,kind:'crate'}, {id:'entry_crate2',x:31,y:19,zone:0,kind:'crate'},
+      {id:'garage',x:10,y:44,zone:1,kind:'cabinet'}, {id:'warehouse',x:34,y:44,zone:1,kind:'cabinet'},
+      {id:'supply',x:22,y:72,zone:2,kind:'cabinet'}
+    ],
+    shortcuts:[{id:'industry_handcar',kind:'handcar',from:{x:22,y:84,r:1.4},to:{x:22,y:9},time:5}],
+    boss:null,
+    spawns:[
+      {x:0,y:8,zone:0},{x:44,y:22,zone:0},{x:0,y:25,zone:0},
+      {x:0,y:29,zone:1},{x:44,y:34,zone:1},{x:0,y:57,zone:1},{x:44,y:61,zone:1},
+      {x:0,y:67,zone:2},{x:44,y:82,zone:2},{x:24,y:100,zone:2}
+    ],
+    camps:[
+      {x:24,y:22,n:3,zone:0},
+      {x:10,y:36,n:3,zone:1,mix:{screamer:1}}, {x:10,y:54,n:3,zone:1,mix:{screamer:1}},
+      {x:34,y:34,n:8,zone:1,mix:{runner:7}}, {x:29,y:43,n:10,zone:1,mix:{runner:9}},
+      {x:40,y:44,n:10,zone:1,mix:{runner:9}}, {x:34,y:53,n:8,zone:1,mix:{runner:7}},
+      {x:25,y:76,n:3,zone:2,mix:{bloater:1}}, {x:18,y:86,n:3,zone:2,mix:{runner:1}}
+    ],
+    loose:[], arena:{x:22,y:18}
   },
 };
 // Поля v0.2 для оболочки до сведения: hero — высадка 0, truck — площадка 0, res — главный ресурс зоны 1, uniq — деталь станка зоны 1.
@@ -574,14 +624,20 @@ function setupDefault(M, mapId){                   // мета v0.2 (до све
 //   drop — индекс высадки (по умолчанию R.setup.drop); demo (или seed = CFG.DEMO_SEED) — деталь в первом станке; god — без урона;
 //   noSpawn — без волн, спящих групп и россыпи; noBoss — без мини-босса.
 function createRaid(M, mapId, seed, opts){
+  if (!canTravel(M,mapId)) return null;
   const map = MAPS[mapId];
   opts = opts || {};
   let S = typeof raidSetup === 'function' ? raidSetup(M, mapId) : setupDefault(M, mapId);
   if (opts.setup) S = Object.assign({}, S, opts.setup);
   S = setupFix(S, M, mapId);
-  const drops = map.drops, drop = clamp(opts.drop != null ? opts.drop : S.drop, 0, drops.length - 1), d0 = drops[drop];
+  const drops = map.drops, request = opts.drop ?? S.drop;
+  const drop = Number.isInteger(request) && request >= 0 && request <= S.drops && drops[request] ? request : 0;
+  S.drop = drop;
+  S.priority = M.quest?.selected === 'doc' ? 'freqlog' : 'axehead';
+  const d0 = drops[drop];
   const R = {
-    mapId, seed, opts, setup: S, rnd: mulberry32(seed), tick: 0, t: 0, phase: 'play', nextId: 1,
+    hasPulse:!!S.hasPulse, ammo:S.ammo, ammoFound:0, ammoSpent:0, firing:false, pulseAt:0,
+    mapId, seed, opts, setup: S, hasKey: false, trophy: null, targetId: null, rewards: [], rnd: mulberry32(seed), tick: 0, t: 0, phase: 'play', nextId: 1,
     hero: { x: d0.hero.x, y: d0.hero.y, vx: 0, vy: 0, face: Math.PI / 2, aim: Math.PI / 2, hp: S.hero.hpMax, hpMax: S.hero.hpMax,
             xp: 0, level: 1, xpNext: CFG.XP_BASE, swingAt: -9, swings: 0, hurtAt: -9, rations: S.rations, ride: null },
     zombies: [],      // { id, type, x, y, face, hp, hpMax, hitAt, atkAt, slow, kx, ky, windAt, spd, idle?, camp?, cast?, boss?, hasteUntil? }
@@ -613,8 +669,8 @@ function createRaid(M, mapId, seed, opts){
   };
   R.pity = S.pity;                                  // совместимость v0.2
   const p0 = map.pads[map.drops[drop].pad];
-  R.truck = { state: 'away', pad: map.drops[drop].pad, x: p0.x, y: p0.y, w: p0.w, h: p0.h, body: padBody(p0),
-              stand: { x: p0.x, y: p0.y + p0.bh / 2 + 0.9 }, backAt: CFG.TRUCK_AWAY, eta: 0, progress: 0, inZone: false, armed: false };
+  R.truck = { state: 'idle', pad: map.drops[drop].pad, x: p0.x, y: p0.y, w: p0.w, h: p0.h, body: padBody(p0),
+              stand: { x: p0.x, y: p0.y + p0.bh / 2 + 0.9 }, backAt: 0, eta: 0, progress: 0, inZone: false, armed: false };
   R.dir = { packAt: WAVES.first, loaderAt: WAVES.loaderAt, hordeAt: WAVES.hordeAt, runnersSeen: false };
   R.nav = navGrid(mapId, R.doors.filter(d => d.open).map(d => d.id));
   R.navDist = new Int32Array(R.nav.cols * R.nav.rows); R.navAt = -9;
@@ -641,8 +697,8 @@ function createRaid(M, mapId, seed, opts){
   // ключница: ключ уже дома или дверь открыта — пусто с начала; пожарный пост за дверью
   for (const s of R.stashes) if (s.kind === 'keybox' && (S.keys.firepost || S.doors.firepost)){ s.opened = true; s.empty = true; s.progress = 1; }
   R.events.length = 0;                             // стартовые группы — часть карты, не «вход»
-  emit(R, 'truckAway', { backAt: R.truck.backAt, reason: 'herd' });
-  radio(R, 'truckAway');
+  startProgress(M, R);
+  radio(R, 'truckIdle');
   emit(R, 'zone', { zone: R.zone, name: map.zones[R.zone].name, depth: R.depthMax, first: true });
   return R;
 }
@@ -667,6 +723,7 @@ function bagFindSpot(R, id, used){                 // первая подход�
 }
 // Сколько единиц id поместится (ресурс — штук, вещь — 0/1).
 function bagRoom(R, id){
+  if (id === 'key_firepost') return R.hasKey ? 0 : 1;
   const B = R.bag, used = bagUsed(R), free = B.cols * B.rows - used.size, st = bagStack(R);
   if (RES[id]){ let room = free * st; for (const it of B.items) if (it.id === id) room += st - it.n; return room; }
   if (!itemDef(id).shape.length) return 1;
@@ -674,6 +731,7 @@ function bagRoom(R, id){
 }
 // Положить сколько влезет. → сколько не поместилось (0 — всё).
 function bagPut(R, id, n, from){
+  if (id === 'key_firepost'){ R.hasKey = true; return 0; }
   const B = R.bag, st = bagStack(R); n = n || 1;
   if (RES[id]){
     for (const it of B.items){ if (it.id === id && it.n < st){ const k = Math.min(n, st - it.n); it.n += k; n -= k; if (!n) return 0; } }
@@ -687,8 +745,8 @@ function bagPut(R, id, n, from){
 }
 // Положить целиком или ничего. → true, если поместилось.
 function bagAdd(R, id, n, from){ n = n || 1; if (bagRoom(R, id) < n) return false; bagPut(R, id, n, from); return true; }
-function bagHas(R, id){ return R.bag.items.some(it => it.id === id); }
-function bagCount(R, id){ let n = 0; for (const it of R.bag.items) if (it.id === id) n += it.n; return n; }
+function bagHas(R, id){ return id === "key_firepost" ? R.hasKey : R.bag.items.some(it => it.id === id); }
+function bagCount(R, id){ if (id === 'key_firepost') return Number(R.hasKey); let n = 0; for (const it of R.bag.items) if (it.id === id) n += it.n; return n; }
 function bagItem(R, uid){ return R.bag.items.find(it => it.uid === uid) || null; }
 function bagNeighbors(R, uid){                     // вещи в соседних клетках (по стороне) — для пружины и подсветки
   const B = R.bag, it = bagItem(R, uid); if (!it) return [];
@@ -698,6 +756,7 @@ function bagNeighbors(R, uid){                     // вещи в соседни
 }
 // Переложить вещь: якорь в cell, поворот rot (по умолчанию прежний, затем другой). Одноклеточные соседи меняются местами.
 function bagMoveItem(R, uid, cell, rot){
+  if (!Number.isInteger(cell) || (rot != null && rot !== 0 && rot !== 1)) return false;
   const B = R.bag, it = bagItem(R, uid); if (!it) return false;
   const rots = rot != null ? [rot] : (it.cells.length > 1 ? [it.rot || 0, 1 - (it.rot || 0)] : [0]);
   for (const r of rots){
@@ -720,7 +779,7 @@ function bagDrop(R, uid){
   R.shots = R.shots.filter(s => s.uid !== uid);
   const H = R.hero, a = H.face + Math.PI, res = !!RES[it.id];
   const p = { id: R.nextId++, kind: res ? 'res' : 'item', n: it.n, x: H.x + Math.cos(a) * 0.7, y: H.y + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5,
-              bornAt: R.t, readyAt: R.t + CFG.DROP_READY, ignore: true, from: it.from, src: it.src };
+              bornAt: R.t, readyAt: R.t + CFG.DROP_READY, ignore: true, noPrompt:true, from: it.from, src: it.src };
   if (res) p.res = it.id; else p.item = it.id;
   R.pickups.push(p);
   emit(R, 'drop', { uid, id: it.id, n: it.n, pid: p.id, x: p.x, y: p.y });
@@ -792,6 +851,14 @@ function hazardsTick(R){
   const H = R.hero, t = R.t;
   for (const h of R.hazards){
     if (t < h.hitAt || t > h.endAt) continue;
+    // Состояние приёма полностью в данных, чтобы продолжить после JSON.
+    if (h.kind === 'burst' && h.hitsZombies && !h.fired){
+      h.fired = true; R.stats.bursts++; emit(R,'burst',{id:h.src,x:h.shape.x,y:h.shape.y,r:h.shape.r});
+    }
+    if (h.kind === 'charge' && !h.debug){
+      const k = clamp((t-h.hitAt)/(h.endAt-h.hitAt),0,1), d = h.shape.len*k;
+      h.liveShape = { ...h.shape, from:Math.max(0,d-1.6), to:d+0.6 };
+    }
     if (h.onTick) h.onTick(R, h);
     const sh = h.liveShape || h.shape;
     if (h.hitsHero && !H.ride && (h.heroAt < 0 || (h.every && t - h.heroAt >= h.every)) && inShape(sh, H.x, H.y, CFG.HERO_R)){
@@ -816,6 +883,7 @@ function hazardsTick(R){
 
 // --- крикун, пухляк ---
 function cancelCast(R, z){
+  if (z.cast?.kind === 'scream') emit(R, 'interrupt', { id:z.id, x:z.x, y:z.y, kind:'scream' });
   if (z.cast && z.cast.hz){ const h = R.hazards.find(q => q.id === z.cast.hz); if (h) h.dead = true; }
   z.cast = null; z.castAt = R.t + ENEMIES[z.type].castCd * 0.6;
 }
@@ -852,8 +920,7 @@ function bloaterFuse(R, z){
   const E = ENEMIES.bloater;
   z.cast = { kind: 'burst', at: R.t, until: R.t + E.fuse };
   addHazard(R, { kind: 'burst', shape: { type: 'circle', x: z.x, y: z.y, r: E.burstR }, lead: E.fuse, hit: 0.12, dmg: E.burstDmg, dmgZ: E.burstZ,
-                 src: z.id, hitsHero: true, hitsZombies: true, knock: 1.2,
-                 onTick: (RR, h) => { if (!h.fired){ h.fired = true; RR.stats.bursts++; emit(RR, 'burst', { id: z.id, x: h.shape.x, y: h.shape.y, r: h.shape.r }); } } });
+                 src: z.id, hitsHero: true, hitsZombies: true, knock: 1.2 });
 }
 function waterMul(R, z){ return 1 - waterSlow(MAPS[R.mapId], z.x, z.y); }
 
@@ -914,8 +981,7 @@ function bossMove(R, z, B, E){
   if (kind === 'charge'){
     const ax = dx / d, ay = dy / d, len = Math.min(M.len, d + 3);
     const lane = { type: 'lane', x: z.x, y: z.y, ax, ay, w: M.w, len };
-    h = addHazard(R, { kind, shape: lane, lead: M.lead, hit: M.hit, dmg: M.dmg, src,
-                       onTick: (RR, hz) => { const k = clamp((RR.t - hz.hitAt) / (hz.endAt - hz.hitAt), 0, 1); hz.liveShape = Object.assign({}, lane, { from: Math.max(0, len * k - 1.6), to: len * k + 0.6 }); } });
+    h = addHazard(R, { kind, shape: lane, lead: M.lead, hit: M.hit, dmg: M.dmg, src });
     z.cast = { kind, at: R.t, hitAt: h.hitAt, endAt: h.endAt, lane, hz: h.id };
   } else if (kind === 'log'){
     const tx = clamp(H.x, 1, map.w - 1), ty = clamp(H.y, 1, map.h - 1);
@@ -940,23 +1006,19 @@ function bossMove(R, z, B, E){
 function bossDown(R, z){
   const B = R.boss, map = MAPS[R.mapId]; if (!B || B.state === 'dead') return;
   B.state = 'dead'; B.hp = 0; R.world.boss = true;
+  R.dir.packAt=Math.max(R.dir.packAt,R.t+CFG.BOSS_REST);
   for (const h of R.hazards) if (h.src === z.id) h.dead = true;
   const zi = zoneAt(map, z.y), n = rndInt(R, CFG.BOSS_RES[0], CFG.BOSS_RES[1]);
   let part = null;
+  const trophy = z.type === 'foreman' ? 'cable' : 'suspension';
+  if (!R.setup.trophies[trophy]) R.trophy = trophy;
   if (R.rnd() < CFG.BOSS_PART){ part = bossPart(R, z.type); }
   spill(R, null, z.x, z.y, lootSplit(R, zi, n), part ? [part] : [], 'boss');
   let padI = null;
   map.pads.forEach((p, i) => { if (p.unlock === 'boss'){ const P = R.pads[i]; if (!P.open){ P.open = true; padI = i; R.world.padOpened = i; } } });
-  emit(R, 'bossDown', { boss: z.type, kind: z.type, part, pad: padI });
+  emit(R, 'bossDown', { boss: z.type, kind: z.type, part, trophy: R.trophy, pad: padI });
   radio(R, 'bossDown');
   if (padI != null){ emit(R, 'padOpen', { pad: padI }); radio(R, 'padOpen'); }
-  // шофёр сам едет за героем к глубокой площадке (тот же вызов, что со стоянки на площадке: событие truckCall)
-  const di = map.pads.findIndex(p => p.unlock === 'boss'), T = R.truck;
-  if (map.boss.pickup && di >= 0 && T.pad !== di && T.state !== 'coming'){
-    const p = map.pads[di];
-    if (T.state === 'away'){ T.pad = di; T.x = p.x; T.y = p.y; emit(R, 'truckCall', { pad: di, eta: T.backAt }); }
-    else { T.state = 'coming'; T.pad = di; T.eta = R.t + CFG.BOSS_PICKUP; T.x = p.x; T.y = p.y; T.body = padBody(p); raidSolids(R); emit(R, 'truckCall', { pad: di, eta: T.eta }); }
-  }
 }
 // Какая деталь с босса: из его таблицы — сначала нужные базе (R.setup.need), иначе любая из таблицы.
 const BOSS_PARTS = { foreman: ['disc'], driver: ['coil', 'pneumo'] };
@@ -1016,7 +1078,8 @@ function directorTick(R){
     const share = t >= W.runnersAt ? lerpTable(W.runner, t) : 0, kinds = packKinds(R, n, share);
     const firstRun = !D.runnersSeen && kinds.includes('runner'); if (firstRun) D.runnersSeen = true;
     schedulePack(R, firstRun ? 'runner' : 'pack', kinds, firstRun ? CFG.WARN_LEAD_BIG : CFG.WARN_LEAD);
-    D.packAt = t + lerpTable(W.every, t) * Dp.every * (0.85 + 0.3 * R.rnd()); R.spawnAt = D.packAt;
+    const interval=Dp.every*(R.boss?.state==='fight' ? CFG.BOSS_PACK_INTERVAL : 1);
+    D.packAt = t + lerpTable(W.every, t) * interval * (0.85 + 0.3 * R.rnd()); R.spawnAt = D.packAt;
   }
   if (t >= D.loaderAt - CFG.WARN_LEAD_BIG){
     const kinds = ['loader']; if (R.zone >= 2) kinds.push('walker', 'walker');
@@ -1094,7 +1157,9 @@ function wakeCamp(R, ci){ for (const o of R.zombies) if (o.idle && o.camp === ci
 // (вернул число — это новый урон).
 function hurtHero(R, dmg, src){
   const H = R.hero; if (R.opts.god || H.ride) return;
+  const raw = dmg;
   dmg *= R.setup && R.setup.hero ? R.setup.hero.dmgMul : 1;
+  if (dmg < raw) emit(R, 'armor', { saved: raw-dmg, survived: raw >= H.hp && dmg < H.hp, x:H.x, y:H.y });
   if (typeof combatOnHurt === 'function'){ const r = combatOnHurt(R, dmg, src); if (typeof r === 'number') dmg = r; }
   if (!(dmg > 0)) return;
   H.hp -= dmg; H.hurtAt = R.t; R.stats.dmgTaken += dmg;
@@ -1158,13 +1223,19 @@ function pickupsTick(R){
     } else if (p.vx || p.vy){ p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= damp; p.vy *= damp; if (Math.abs(p.vx) + Math.abs(p.vy) < 0.05){ p.vx = 0; p.vy = 0; } }
     if (H.ride) continue;
     const d = Math.hypot(p.x - H.x, p.y - H.y);
-    if (p.ignore && d > pr + CFG.IGNORE_AWAY) p.ignore = false;
+    if (p.ignore){
+      // После отказа не зовём игрока к той же кучке заново. Катушка тоже ждёт места.
+      p.noPrompt=true;
+      if (d>pr+CFG.IGNORE_AWAY) p.leftArea=true;
+      if (!p.leftArea || bagRoom(R,p.item||p.res)<(p.n||1)) continue;
+      p.ignore=false;
+    }
     if (R.t < (p.readyAt || 0)) continue;
     if (p.kind === 'xp'){
       if (!p.mag && d < mr) p.mag = true;
       if (p.mag){
         const k = Math.min(1, CFG.MAGNET_SPEED * dt / (d || 1)); p.x += (H.x - p.x) * k; p.y += (H.y - p.y) * k; p.vx = 0; p.vy = 0;
-        if (Math.hypot(p.x - H.x, p.y - H.y) < CFG.XP_TAKE_R){ H.xp += p.n; R.stats.xp += p.n; p.dead = true; emit(R, 'pickup', { kind: 'xp', n: p.n, pid: p.id, pulled: !!p.pull }); if (p.pull && typeof sparkQueue === 'function') sparkQueue(R); }
+        if (Math.hypot(p.x - H.x, p.y - H.y) < CFG.XP_TAKE_R){ giveCharge(R,p.n); R.stats.xp += p.n; p.dead = true; emit(R, 'pickup', { kind: 'xp', n: p.n, pid: p.id, pulled: !!p.pull }); if (p.pull && typeof sparkQueue === 'function') sparkQueue(R); }
       }
       continue;
     }
@@ -1180,6 +1251,11 @@ function pickupsTick(R){
 // Положить находку. → true, если всё влезло; иначе фаза bagfull с выбором.
 function tryPickup(R, p){
   const id = p.res || p.item, room = bagRoom(R, id);
+  if (id === 'key_firepost'){
+    if (!R.hasKey){ R.hasKey = true; emit(R,'keyFound',{id}); radio(R,'keyFound'); }
+    emit(R,'pickup',{kind:'item', id, n:1, pid:p.id}); p.dead = true;
+    return true;
+  }
   if (p.kind === 'res'){
     const k = Math.min(room, p.n);
     if (k > 0){ bagPut(R, id, k); p.n -= k; emit(R, 'pickup', { kind: 'res', id, n: k, pid: p.id, left: p.n }); }
@@ -1196,6 +1272,14 @@ function tryPickup(R, p){
     }
     return true;
   }
+  // Приоритет у редкой находки. Россыпь и обычное сырьё не останавливают бой.
+  const source=p.stash || p.src;
+  if (p.noPrompt || (source && R.decided?.[source]) || (p.kind==='res' && !p.stash) ||
+      !bagSwapPlan({bag:R.bag,phase:'bagfull',choice:{pickup:p}})){
+    p.ignore=true; p.noPrompt=true; p.pull=false; p.leftArea=true;
+    return true;
+  }
+  if (source) (R.decided ||= {})[source]=true;
   R.phase = 'bagfull'; R.stats.bagFulls++;
   R.choice = { pickup: p, kind: p.kind, id, n: p.n || 1, fits: false, cells: RES[id] ? 1 : itemDef(id).cells };
   emit(R, 'bagFull', { pid: p.id, kind: p.kind, id, n: p.n || 1 });
@@ -1220,13 +1304,19 @@ function stashesTick(R){
     if (s.opened) continue;
     if (s.door){ const d = R.doors.find(q => q.id === s.door); if (d && !d.open) continue; }
     const inR = Math.hypot(s.x - H.x, s.y - H.y) < CFG.STASH_R, K = STASH_KINDS[s.kind] || STASH_KINDS.crate, need = CFG[K.time] * (R.mods.search || 1);
-    if (!inR){ if (s.progress > 0){ s.progress = 0; emit(R, 'stashCancel', { id: s.id, kind: s.kind }); } continue; }
+    if (!inR){
+      if (s.progress > 0 && R.t - s.lastIn > CFG.STASH_GRACE + 1e-9){
+        s.progress = 0; emit(R, 'stashCancel', { id: s.id, kind: s.kind });
+      }
+      continue;
+    }
+    s.lastIn = R.t;
     if (s.progress === 0){
       emit(R, 'stashStart', { id: s.id, kind: s.kind, time: need });
       if (s.kind === 'workshop' && !R.noiseDone) workshopNoise(R, s);
     }
     s.progress += dt / need;
-    if (s.progress >= 1) openStash(R, s, map);
+    if (s.progress >= 1 - 1e-9) openStash(R, s, map);
   }
 }
 // Станок шумит: просыпаются группы рядом, с тыла идёт орда (раз за рейд, с предупреждением).
@@ -1259,20 +1349,27 @@ function spill(R, s, x, y, list, items, src){
   list.forEach(([res, n], i) => {
     if (n <= 0) return;
     const b = a + (i - (list.length - 1) / 2) * 0.7;
-    R.pickups.push({ id: R.nextId++, kind: 'res', res, n, x, y, vx: Math.cos(b) * 6, vy: Math.sin(b) * 6, bornAt: R.t, readyAt: R.t + CFG.DROP_READY, stash: s ? s.id : undefined });
+    R.pickups.push({ id: R.nextId++, kind: 'res', res, n, x, y, vx: Math.cos(b) * 6, vy: Math.sin(b) * 6, bornAt: R.t, readyAt: R.t + CFG.DROP_READY, src, stash: s ? s.id : undefined });
   });
+  const firstItem=R.pickups.length;
   items.forEach((id, i) => {
     if (!id) return;
     const part = isPart(id), b = a + (i % 2 ? -0.9 : 0.9) * (1 + Math.floor(i / 2) * 0.5), hov = part ? CFG.UNIQ_HOVER : CFG.FIND_HOVER;
     R.pickups.push({ id: R.nextId++, kind: 'item', item: id, n: 1, x, y, vx: Math.cos(b) * 3.5, vy: Math.sin(b) * 3.5, bornAt: R.t,
                      hoverUntil: R.t + hov, readyAt: R.t + hov + 0.1, from: 'raid', stash: s ? s.id : undefined, src: part || itemDef(id).kind === 'key' || itemDef(id).kind === 'intel' ? src : undefined });
   });
+  if (src==='boss' && R.pickups.length>firstItem){
+    const prizes=R.pickups.splice(firstItem);
+    for (const p of R.pickups) if (p.src===src) p.readyAt=prizes[0].readyAt;
+    R.pickups.unshift(...prizes);
+  }
 }
 function dropLoot(R, x, y, res, n, item){          // грузчик (v0.2): ресурс и находка
   spill(R, null, x, y, n ? [[res, n]] : [], item ? [item] : [], 'loader');
   emit(R, 'loot', { x, y, res, n, item });
 }
 function partChance(R, part){
+  if (part === 'pneumo' && R.setup.need.includes(part)) return 1;
   if (R.demo && !R.demoDone) return 1;
   const P = R.setup.pity, src = MAPS[R.mapId].stashes.find(s => s.part === part);   // гарантия: счётчик по детали или (мета v0.3) по группе для станка зоны 1
   if ((P[part] || 0) >= CFG.PART_PITY || (src && src.kind === 'workshop' && (P[R.mapId] || 0) >= CFG.PART_PITY)) return 1;
@@ -1280,9 +1377,32 @@ function partChance(R, part){
 }
 function openStash(R, s, map){
   s.opened = true; s.progress = 1; R.world.stashes.push(s.id);
+  if (R.mapId==='industry' && ['garage','warehouse','supply'].includes(s.id)){
+    const first=s.id==='garage' && !R.hasPulse;
+    if (first){
+      R.hasPulse=true;
+      emit(R,'pulseFound',{x:s.x,y:s.y});
+    }
+    const n=first ? CFG.PULSE_FIRST : s.id==='garage' ? CFG.PULSE_REPEAT : s.id==='warehouse' ? CFG.PULSE_STORE : CFG.PULSE_SUPPLY;
+    R.ammo+=n; R.ammoFound+=n;
+    emit(R,'ammo',{id:s.id,n,left:R.ammo});
+    emit(R,'stashOpen',{id:s.id,kind:s.kind,res:null,n:0,loot:[],items:[],zone:s.zone,ammo:n});
+    stashLootCheck(R);
+    return;
+  }
   const K = STASH_KINDS[s.kind] || STASH_KINDS.crate, Dp = DEPTH[s.zone] || DEPTH[0], S = R.setup;
   let n = K.n[1] > 0 ? Math.round(rndInt(R, K.n[0], K.n[1]) * (s.kind === 'workshop' ? 1 : Dp.loot)) : 0;
+  if (R.mapId === 'sawmill' && s.id === 'yard_crate') n = CFG.FIRST_WOOD;
   let list = n ? lootSplit(R, s.zone, n) : [];
+  if (s.id==='mill_cabinet'){
+    const bolts=list.find(([r])=>r==='bolts');
+    const extra=Math.max(0,CFG.MILL_MIN_BOLTS-(bolts?.[1]||0));
+    if (bolts) bolts[1]+=extra;
+    else if (extra) list.push(['bolts',extra]);
+    n+=extra;
+  }
+  // У бокового въезда в депо всегда есть электрика, до рельсов идти не обязательно.
+  if (s.id==='station_crate2' && !list.some(([r])=>r==='elec')) list=[['elec',n]];
   const items = []; let part = null, find = null;
   if (s.part){
     if (s.kind === 'workshop') R.uniqRolled = true;
@@ -1299,7 +1419,17 @@ function openStash(R, s, map){
   } else if (R.rnd() < (s.kind === 'workshop' ? CFG.FIND_WORKSHOP : CFG.FIND_STASH)){
     find = pickFind(R); if (find) items.push(find);
   }
+  const start = R.pickups.length;
   spill(R, s, s.x, s.y, list, items, s.id);
+  // Сначала предлагаем постоянную вещь, даже если сырьё обычно падает быстрее.
+  if (part || s.kind === 'firepost'){
+    const loot = R.pickups.splice(start);
+    const important = p => p.item && (isPart(p.item) || p.item === 'freqlog');
+    const at = Math.max(...loot.filter(important).map(p=>p.readyAt));
+    for (const p of loot) p.readyAt = Math.max(at, p.readyAt);
+    loot.sort((a,b)=>Number(b.item===S.priority)-Number(a.item===S.priority));
+    R.pickups.push(...loot.filter(important), ...loot.filter(p=>!important(p)));
+  }
   const res = list.length ? list[0][0] : null;
   emit(R, 'stashOpen', { id: s.id, kind: s.kind, res, n, loot: list.map(l => ({ id: l[0], n: l[1] })), items, part, uniq: part, find, zone: s.zone });
   if (!list.length && !items.length){ s.empty = true; emit(R, 'stashEmpty', { id: s.id }); }
@@ -1340,7 +1470,7 @@ function shortcutsTick(R){
     if (!inR){ sc.progress = 0; return; }
     sc.progress += dt / CFG.SHORTCUT_T;
     if (sc.progress >= 1){
-      sc.riding = true; R.stats.rides++;
+      sc.riding = true; R.stats.rides++; R.world.seen.push(def.id);
       H.ride = { id: def.id, t0: R.t, t1: R.t + def.time, fromX: H.x, fromY: H.y, toX: def.to.x, toY: def.to.y };
       emit(R, 'shortcut', { id: def.id, phase: 'start' });
     }
@@ -1360,7 +1490,8 @@ function zoneTick(R){
 }
 
 // --- пикап и площадки ---
-// away → (через TRUCK_AWAY) parked на площадке высадки; parked + герой постоял на другой открытой площадке → coming → parked там.
+// idle → вызов на доступной площадке → coming → parked. Дальняя площадка требует больше времени.
+function truckDelay(i){ return i === 0 ? CFG.TRUCK_CALL : CFG.TRUCK_DEEP; }
 function truckPark(R, i){
   const p = MAPS[R.mapId].pads[i], T = R.truck;
   T.state = 'parked'; T.pad = i; T.x = p.x; T.y = p.y; T.w = p.w; T.h = p.h; T.body = padBody(p); T.stand = { x: p.x, y: p.y + p.bh / 2 + 0.9 };
@@ -1368,28 +1499,26 @@ function truckPark(R, i){
 }
 function truckTick(R, moving){
   const H = R.hero, T = R.truck, map = MAPS[R.mapId], dt = CFG.DT;
-  if (T.state === 'away' && R.t >= T.backAt){ truckPark(R, T.pad); emit(R, 'truckBack', { pad: T.pad }); radio(R, 'truckBack'); }
-  if (T.state === 'coming' && R.t >= T.eta){ truckPark(R, T.pad); emit(R, 'truckArrive', { pad: T.pad }); radio(R, 'truckArrive'); }
-  // вызов: герой стоит на открытой площадке, где пикапа нет
+  if (T.state === 'coming' && R.t + 1e-9 >= T.eta){ truckPark(R, T.pad); emit(R, 'truckArrive', { pad: T.pad }); radio(R, 'truckArrive'); }
   R.pads.forEach((P, i) => {
     const on = !H.ride && Math.abs(H.x - P.x) < P.w / 2 && Math.abs(H.y - P.y) < P.h / 2;
-    if (!on || !P.open || T.pad === i || T.state === 'coming'){ if (P.calling){ P.calling = 0; } return; }
+    if (!on || moving || !P.open || T.state === 'coming' || (T.state === 'parked' && T.pad === i)){ P.calling = 0; return; }
     P.calling += dt / CFG.PAD_CALL_T;
-    if (P.calling >= 1){
-      P.calling = 0;
-      if (T.state === 'away'){ T.pad = i; const p = map.pads[i]; T.x = p.x; T.y = p.y; emit(R, 'truckCall', { pad: i, eta: T.backAt }); radio(R, 'truckCall'); }
-      else { T.state = 'coming'; T.pad = i; T.eta = R.t + CFG.TRUCK_CALL; const p = map.pads[i]; T.x = p.x; T.y = p.y; T.body = padBody(p); raidSolids(R); emit(R, 'truckCall', { pad: i, eta: T.eta }); radio(R, 'truckCall'); }
-    }
+    if (P.calling < 1 - 1e-9) return;
+    P.calling = 0;
+    const p = map.pads[i];
+    Object.assign(T, {state:'coming', pad:i, eta:R.t + truckDelay(i), x:p.x, y:p.y, w:p.w, h:p.h, body:padBody(p),
+      stand:{x:p.x,y:p.y+p.bh/2+0.9}, armed:true});
+    raidSolids(R);
+    emit(R, 'truckCall', {pad:i, eta:T.eta}); radio(R, 'truckCall');
   });
   const inside = !H.ride && Math.abs(H.x - T.x) < T.w / 2 && Math.abs(H.y - T.y) < T.h / 2;
   if (!inside) T.armed = false; else if (moving) T.armed = true;      // мотор заводит только сам вошедший герой: толпа не «впихнёт» стоящего
   const inZone = inside && T.armed && T.state === 'parked';
-  if (inside && T.armed && T.state !== 'parked' && !T.waitSaid){ T.waitSaid = true; radio(R, 'truckWait'); }
-  if (!inside) T.waitSaid = false;
   if (inZone && !T.inZone) emit(R, 'truckStart', { time: CFG.TRUCK_TIME });
   if (!inZone && T.inZone) emit(R, 'truckCancel', { progress: T.progress });
   T.inZone = inZone; T.progress = inZone ? T.progress + dt / CFG.TRUCK_TIME : 0;
-  if (T.progress >= 1){
+  if (T.progress >= 1 - 1e-9){
     T.progress = 1; R.phase = 'won';
     const O = raidOutcome(R);
     emit(R, 'extract', { t: R.t, cargo: O.cargo, depth: R.depthMax, pad: T.pad, wood: bagCount(R, 'wood'), metal: bagCount(R, 'metal'), uniq: R.uniqFound });
@@ -1416,11 +1545,14 @@ function rationDeath(R){
 function raidOutcome(R){
   const res = {}; for (const r in RES) res[r] = bagCount(R, r);
   const items = []; for (const it of R.bag.items) if (!RES[it.id]) items.push({ id: it.id, n: it.n, from: it.from, src: it.src || R.partFrom[it.id] || null });
+  if (R.hasKey) items.push({id:'key_firepost', n:1, from:'raid', src:'keybox'});
   const ws = R.stashes.find(s => s.kind === 'workshop');
   return {
+    hasPulse:R.hasPulse, ammoSpent:R.ammoSpent, ammoFound:R.ammoFound,
+    trophy:R.trophy, rewards:R.rewards, taken:R.setup.cons, weapon:R.weapon, weaponKills:R.stats.killsBy[R.weapon] || 0,
     outcome: R.phase === 'won' ? 'won' : 'dead', group: R.mapId, t: R.t, kills: R.kills, level: R.hero.level, depth: R.depthMax, drop: R.drop,
     cargo: { res, items },
-    world: { boss: !!R.world.boss, padOpened: R.world.padOpened, doorsOpened: R.world.doorsOpened.slice(), stashes: R.world.stashes.slice(), seen: R.world.seen.slice() },
+    world: { ...R.world, boss: !!R.world.boss, padOpened: R.world.padOpened, doorsOpened: R.world.doorsOpened.slice(), stashes: R.world.stashes.slice(), seen: R.world.seen.slice() },
     raidId: R.setup.raidId != null ? R.setup.raidId : null,
     cons: R.cons.map(c => ({ id: c.id, n: c.n })), rations: R.hero.rations,
     pity: { workshop: !!(ws && ws.opened), part: ws && ws.opened && R.uniqFound ? R.uniqFound : null },
@@ -1434,6 +1566,7 @@ function stepRaid(R, input){
   const dt = CFG.DT, map = MAPS[R.mapId], H = R.hero;
   R.tick++; R.t = R.tick * dt;
 
+  if (!R.opts.cards && H.xp && H.chargeUntil<=R.t) H.xp=0;
   // герой (во время поездки по короткому пути ведёт shortcutsTick)
   let mx = input ? input.mx || 0 : 0, my = input ? input.my || 0 : 0; const ml = Math.hypot(mx, my);
   if (ml > 1){ mx /= ml; my /= ml; }
@@ -1467,7 +1600,8 @@ function stepRaid(R, input){
 
   // подбор, опыт, тайники, двери, зоны, пикап
   pickupsTick(R);
-  if (typeof levelCheck === 'function') levelCheck(R);
+  if (R.phase !== 'play') return R;
+  if (R.opts.cards) levelCheck(R);
   stashesTick(R);
   doorsTick(R);
   zoneTick(R);
@@ -1475,15 +1609,59 @@ function stepRaid(R, input){
   return R;
 }
 
+// Решение для всей находки. Проверка на копии списка, без вынимания предметов из реальной сумки.
+// Запрещены автоматическая потеря экипировки и замена пачки на тот же ресурс.
+function bagSwapPlan(R,uid){
+  const p = R.choice?.pickup;
+  if (R.phase !== 'bagfull' || !p || p.dead) return null;
+  const id = p.res || p.item, n = p.n || 1, rows = R.bag.items;
+  if (bagRoom(R,id) >= n) return null;
+  const stacks = rows.filter(it=>RES[it.id] && it.id !== id);
+  const max = RES[id] ? Math.ceil(n / bagStack(R)) : itemDef(id).cells;
+  let best = null, cost = Infinity;
+  function search(i,removed,total){
+    if (total >= cost) return;
+    if (removed.length === max || (!RES[id] && removed.length)){
+      const uids = removed.map(it=>it.uid);
+      if (uid == null || uids.includes(uid)){
+        const bag = {...R.bag, items:rows.filter(it=>!uids.includes(it.uid))};
+        if (bagRoom({bag},id) >= n){
+          const loss = {};
+          for (const it of removed) loss[it.id] = (loss[it.id] || 0) + it.n;
+          best = {uids,loss}; cost = total; return;
+        }
+      }
+    }
+    if (removed.length < max) for (; i < stacks.length; i++) search(i+1,removed.concat(stacks[i]),total+stacks[i].n);
+  }
+  search(0,[],0);
+  return best;
+}
+function bagSwap(R,uids){
+  if (!Array.isArray(uids) || !uids.length || new Set(uids).size !== uids.length) return false;
+  const p = R.choice.pickup;
+  if (!R.pickups.includes(p) || p.dead || p.ignore) return false;
+  // Допустим как минимальный план, так и явно выбранная игроком конкретная пачка.
+  if (!uids.some(uid=>{
+    const plan = bagSwapPlan(R,uid);
+    return plan && plan.uids.length === uids.length && plan.uids.every(u=>uids.includes(u));
+  })) return false;
+  for (const uid of uids) bagDrop(R,uid);
+  return bagRetake(R);
+}
+
 // Команды вне тика:
 //  { type:'upgrade', i }                       — выбор улучшения (фаза levelup)
 //  { type:'bag', action:'leave' }              — оставить находку на земле (фаза bagfull)
-//  { type:'bag', action:'swap', uid }          — вынуть свою вещь uid на землю и взять находку
+//  { type:'bag', action:'swap', uids }         — вынуть подтверждённые пачки на землю и взять находку
 //  { type:'bag', action:'take' }               — попробовать взять находку (после перекладки)
 //  { type:'drop', uid }                        — вынуть вещь на землю (play/bagfull)
 //  { type:'bagMove', uid, cell, rot? }         — переложить (play/levelup/bagfull)
 //  { type:'cons', i }                          — расходник (передаётся combatCommand «Боя»)
 function raidCommand(R, cmd){
+  if (cmd.type==='fire' && R.phase==='play' && R.hasPulse && R.ammo>0){
+    R.firing=!R.firing; emit(R,'firing',{on:R.firing}); return true;
+  }
   if (cmd.type === 'upgrade' && R.phase === 'levelup'){
     const u = R.choice[cmd.i]; if (!u) return false;
     applyUpgrade(R, u); R.choice = null; R.phase = 'play'; emit(R, 'upgrade', { id: u.id, lv: R.upLv[u.id] });
@@ -1491,8 +1669,8 @@ function raidCommand(R, cmd){
   }
   if (cmd.type === 'bag' && R.phase === 'bagfull'){
     const p = R.choice.pickup;
-    if (cmd.action === 'leave'){ p.ignore = true; R.choice = null; R.phase = 'play'; emit(R, 'bagLeave', { pid: p.id, id: p.res || p.item }); return true; }
-    if (cmd.action === 'swap'){ if (!bagDrop(R, cmd.uid)) return false; return bagRetake(R); }
+    if (cmd.action === 'leave'){ p.ignore = true; p.noPrompt=true; p.pull=false; R.choice = null; R.phase = 'play'; emit(R, 'bagLeave', { pid: p.id, id: p.res || p.item }); return true; }
+    if (cmd.action === 'swap') return bagSwap(R,cmd.uids ?? [cmd.uid]);
     if (cmd.action === 'take') return bagRetake(R);
     return false;
   }
@@ -1512,8 +1690,54 @@ function raidCommand(R, cmd){
 }
 function bagRetake(R){                             // в фазе bagfull: влезла ли находка теперь
   const p = R.choice.pickup;
+  if (p.dead || bagRoom(R,p.item || p.res) < (p.n || 1)) return false;
   R.phase = 'play'; R.choice = null;
   if (tryPickup(R, p)){ R.pickups = R.pickups.filter(q => !q.dead); stashLootCheck(R); return true; }
   return false;                                    // всё ещё не влезает — снова bagfull (choice обновлён)
+}
+// Снимок активного рейда. Без производных сеток, событий уже показанного кадра и ссылки на двор.
+// Контрольная сумма нужна для отбраковки оборванных/испорченных локальных данных.
+function raidChecksum(s){
+  let h=2166136261;
+  for (let i=0;i<s.length;i++) h=Math.imul(h^s.charCodeAt(i),16777619);
+  return h >>> 0;
+}
+function saveRaid(R){
+  if (!R || !['play','bagfull'].includes(R.phase) || !R.rnd?.state) return null;
+  const {nav,navDist,solids,solidGrid,events,rnd,...live} = R;
+  const data = JSON.stringify({...live, rng:rnd.state()}, (k,v) =>
+    v instanceof Set || v instanceof Map ? Array.from(v) : v);
+  return {v:4,raidId:R.setup.raidId,checksum:raidChecksum(data),data};
+}
+function restoreRaid(M,s){
+  try {
+    if (s?.v!==4 || s.raidId!==M.seedCounter || M.receipts?.[s.raidId] || typeof s.data!=='string' || raidChecksum(s.data)!==s.checksum) return null;
+    const R=JSON.parse(s.data), map=MAPS[R.mapId];
+    if (!canTravel(M,R.mapId) || !['play','bagfull'].includes(R.phase) || R.setup.raidId!==s.raidId ||
+        !Number.isInteger(R.rng) || R.t!==R.tick*CFG.DT || !Number.isFinite(R.hero.x+R.hero.y+R.hero.hp) ||
+        !['idle','coming','parked'].includes(R.truck.state) || !R.pads[R.truck.pad] ||
+        !R.zombies.every(z=>ENEMIES[z.type] && Number.isFinite(z.x+z.y+z.hp))) return null;
+    // Снимки первых сборок v4 ещё не содержали вспомогательный слот.
+    R.setup.ammo??=0; R.ammo??=0; R.ammoFound??=0; R.ammoSpent??=0;
+    R.hasPulse??=false; R.firing??=false; R.pulseAt??=0;
+    if (![R.setup.ammo,R.ammo,R.ammoFound,R.ammoSpent].every(n=>Number.isSafeInteger(n) && n>=0) ||
+        R.ammo!==R.setup.ammo+R.ammoFound-R.ammoSpent || R.setup.ammo!==M.ammo ||
+        (R.firing && (!R.ammo || !R.hasPulse))) return null;
+    R.rnd=mulberry32(R.rng); delete R.rng; R.events=[]; R.pity=R.setup.pity;
+    if (R.phase==='bagfull'){
+      const p=R.pickups.find(p=>p.id===R.choice.pickup.id);
+      if (!p || p.dead || p.ignore) return null;
+      R.choice.pickup=p;
+    }
+    for (const h of R.hazards) h.hitZ=h.every ? new Map(h.hitZ) : new Set(h.hitZ);
+    R.wstate.fires=R.wstate.fires.map(f=>R.hazards.find(h=>h.id===f.id) || f);
+    raidSolids(R);
+    const g=R.nav=navGrid(R.mapId,R.doors.filter(d=>d.open).map(d=>d.id));
+    const i=R.navCellAt;
+    R.navDist=i>=0 ? navField(g,(i%g.cols+0.5)*g.c,(Math.floor(i/g.cols)+0.5)*g.c) : new Int32Array(g.cols*g.rows);
+    if (R.bot) restoreBotPlan(R);
+    raidProfiles.set(R,M);
+    return R;
+  } catch { return null; }
 }
 /* КОНЕЦ ЯДРА */

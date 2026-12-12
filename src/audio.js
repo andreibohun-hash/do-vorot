@@ -6,10 +6,12 @@ const ACFG = {
   HORDE_MAX: 0.16,    // громкость фонового гула орды при толпе рядом
   HORDE_NEAR: 9,      // радиус, в котором зомби «слышно», м
   TRUCK_CRANK: 0.42,  // интервал между попытками стартера, с
+  DUCK: 0.3,          // §7: на время крика добыча, рация и бытовые звуки тише во столько раз
+  DUCK_S: 1.6,        // сколько держится приглушение после начала крика, с
 };
 const Sfx = (() => {
   let ac = null, master = null, noiseBuf = null, muted = false, logFn = null;
-  let hordeGain = null, truckBus = null, discOsc = null, discGain = null, hordeDuck = 1;
+  let hordeGain = null, truckBus = null, discOsc = null, discGain = null, hordeDuck = 1, duckBus = null, curDest = null, vibeOn = true;
   const lastAt = {};
 
   function init(){
@@ -18,6 +20,7 @@ const Sfx = (() => {
     master = ac.createGain(); master.gain.value = muted ? 0 : ACFG.MASTER;
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     master.connect(comp); comp.connect(ac.destination);
+    duckBus = ac.createGain(); duckBus.gain.value = 1; duckBus.connect(master);   // шина «бытовых» звуков: приглушается криком
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); let seed = 0x1234567;
     for (let i = 0; i < d.length; i++){ seed = (seed * 1664525 + 1013904223) >>> 0; d[i] = seed / 2147483648 - 1; }
@@ -41,7 +44,7 @@ const Sfx = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
     let node = osc;
     if (o.lp){ const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; node.connect(f); node = f; }
-    node.connect(g); g.connect(o.dest || master); osc.start(t0); osc.stop(t0 + o.dur + 0.05);
+    node.connect(g); g.connect(o.dest || curDest || master); osc.start(t0); osc.stop(t0 + o.dur + 0.05);
     return osc;
   }
   function noise(o){
@@ -50,7 +53,7 @@ const Sfx = (() => {
     if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t0 + o.dur);
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(o.vol || 0.2, t0 + (o.a || 0.003));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
-    src.connect(f); f.connect(g); g.connect(o.dest || master); src.start(t0, (o.off || 0) % 0.9); src.stop(t0 + o.dur + 0.05);
+    src.connect(f); f.connect(g); g.connect(o.dest || curDest || master); src.start(t0, (o.off || 0) % 0.9); src.stop(t0 + o.dur + 0.05);
   }
 
   // --- рецепты ---
@@ -180,7 +183,20 @@ const Sfx = (() => {
     bossAttack(){ tone({ type: 'sawtooth', f: 110, f2: 80, dur: 0.3, vol: 0.14, lp: 600 }); },
     bossDown(){ tone({ type: 'sawtooth', f: 160, f2: 40, dur: 1.2, vol: 0.25, lp: 600 }); tone({ f: 50, f2: 30, dur: 0.6, vol: 0.8, at: 0.5 }); noise({ ft: 'lowpass', f: 500, dur: 0.6, vol: 0.5, at: 0.5 });
       [523, 659, 784].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.4, vol: 0.12, at: 1.2 + i * 0.12 })); },
-    screamWind(){ noise({ f: 600, f2: 2400, q: 2, dur: 0.5, vol: 0.08, a: 0.4 }); },
+    // §7: подготовка крика — высокий тонкий вой с дрожью (не шум, как замах топора); на это время добыча и рация тише
+    screamWind(){ duck(ACFG.DUCK_S); const o = tone({ type: 'sawtooth', f: 900, f2: 1900, dur: 0.6, vol: 0.06, lp: 4200, a: 0.35 });
+      try { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 22; lg.gain.value = 60; l.connect(lg); lg.connect(o.frequency); l.start(); l.stop(now() + 0.65); } catch (e) {} },
+    screamCut(){ tone({ type: 'sawtooth', f: 1500, f2: 300, dur: 0.12, vol: 0.1, lp: 3000 }); noise({ ft: 'highpass', f: 3000, dur: 0.05, vol: 0.25 }); unduck(); },
+    // замах топора — низкий нарастающий «вдох» железа; промах — короткий свист
+    axeWind(){ noise({ ft: 'lowpass', f: 260, f2: 700, dur: 0.24, vol: 0.18, a: 0.16 }); tone({ type: 'triangle', f: 70, f2: 110, dur: 0.24, vol: 0.18, a: 0.15 }); },
+    axeWhiff(){ noise({ f: 500, f2: 1300, q: 1.5, dur: 0.18, vol: 0.1, a: 0.05 }); },
+    swingHeavy(){ noise({ f: 420, f2: 1600, q: 1.2, dur: 0.16, vol: 0.16, a: 0.03 }); tone({ type: 'triangle', f: 90, f2: 60, dur: 0.12, vol: 0.15 }); },
+    armor(){ tone({ type: 'square', f: 1250, f2: 900, dur: 0.06, vol: 0.06, lp: 4000 }); noise({ ft: 'highpass', f: 4200, dur: 0.04, vol: 0.2 }); tone({ type: 'triangle', f: 380, dur: 0.08, vol: 0.12, at: 0.02 }); },
+    chargeReady(){ [988, 1319].forEach((f, i) => tone({ type: 'triangle', f, dur: 0.12, vol: 0.08, at: i * 0.06 })); },
+    // этап 4: импульсник — короткий электрический «пиу»; последний заряд — ниже и с хвостом; вкл/выкл — щелчок вверх/вниз
+    pulse(o){ const last = o && o.last; tone({ type: 'square', f: last ? 1400 : 1900, f2: last ? 260 : 520, dur: last ? 0.16 : 0.08, vol: 0.07, lp: 5200 }); noise({ ft: 'highpass', f: 3500, dur: 0.04, vol: 0.12 }); },
+    pulseOn(){ tone({ type: 'triangle', f: 660, f2: 1320, dur: 0.1, vol: 0.1 }); },
+    pulseOff(){ tone({ type: 'triangle', f: 990, f2: 440, dur: 0.1, vol: 0.08 }); },
     scream(){ tone({ type: 'sawtooth', f: 800, f2: 1500, dur: 0.25, vol: 0.12, lp: 3500 }); tone({ type: 'sawtooth', f: 1500, f2: 650, dur: 0.55, vol: 0.12, lp: 3000, at: 0.22 }); noise({ f: 1800, q: 1.4, dur: 0.75, vol: 0.14 }); },
     fuseTick(o){ tone({ type: 'square', f: 1700 + ((o && o.k) || 0) * 600, dur: 0.035, vol: 0.06, lp: 5000 }); },
     burst(){ noise({ ft: 'lowpass', f: 1400, f2: 90, dur: 0.7, vol: 0.8 }); tone({ f: 70, f2: 28, dur: 0.6, vol: 0.9 }); noise({ f: 900, q: 3, dur: 0.25, vol: 0.25, at: 0.05 }); },
@@ -195,17 +211,24 @@ const Sfx = (() => {
     axeSwing(){ noise({ f: 380, f2: 1700, q: 1.3, dur: 0.24, vol: 0.16, a: 0.08 }); },
     axeHit(){ noise({ ft: 'lowpass', f: 1300, dur: 0.1, vol: 0.5 }); tone({ type: 'triangle', f: 120, f2: 60, dur: 0.16, vol: 0.5 }); tone({ f: 55, f2: 32, dur: 0.3, vol: 0.8, at: 0.01 }); },
   };
+  // приглушение «бытовой» шины (добыча, рация, опыт) на время крика
+  let duckT = 0;
+  function duck(sec){ if (!duckBus) return; duckBus.gain.setTargetAtTime(ACFG.DUCK, now(), 0.03); clearTimeout(duckT); duckT = setTimeout(unduck, (sec || ACFG.DUCK_S) * 1000); }
+  function unduck(){ if (!duckBus) return; clearTimeout(duckT); duckBus.gain.setTargetAtTime(1, now(), 0.12); }
+  const DUCKED = { xp: 1, item: 1, wood: 1, metal: 1, plank: 1, radio: 1, stashTick: 1, stashOpen: 1, uniq: 1, perk: 1, tap: 1, bird: 1, chargeReady: 1 };
   function truckStop(fade){
     if (!truckBus) return; const b = truckBus; truckBus = null;
     b.gain.setTargetAtTime(0, now(), (fade || 0.1) / 3); setTimeout(() => { try { b.disconnect(); } catch (e) {} }, (fade || 0.1) * 1000 + 400);
   }
   // play(name, opts): throttle — не чаще раза в minGap с (толпа не забивает микшер)
-  const GAP = { bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08, fuseTick: 0.04, revBeep: 0.3, doorLocked: 1.0, hazardTell: 0.12, hazardHit: 0.08, burst: 0.08, nailBurst: 0.04, axeHit: 0.05, scream: 0.2, screamWind: 0.2, radio: 0.4, perk: 0.15, step: 0.12 };
+  const GAP = { pulse: 0.06, pulseOn: 0.1, pulseOff: 0.1, axeWind: 0.15, axeWhiff: 0.1, swingHeavy: 0.08, armor: 0.12, screamCut: 0.1, chargeReady: 0.5, bounce: 0.05, alarmRing: 0.5, nail: 0.05, spark: 0.05, shot: 0.05, warn: 0.4, wake: 0.15, shove: 0.06, zAttack: 0.08, hit: 0.03, xp: 0.035, swing: 0.05, kill: 0.04, stashTick: 0.1, plank: 0.03, hurt: 0.08, fuseTick: 0.04, revBeep: 0.3, doorLocked: 1.0, hazardTell: 0.12, hazardHit: 0.08, burst: 0.08, nailBurst: 0.04, axeHit: 0.05, scream: 0.2, screamWind: 0.2, radio: 0.4, perk: 0.15, step: 0.12 };
   function play(name, o){
     if (logFn && !(o && o.quiet)) logFn('sound', name, o && o.info || '');   // quiet — частые звуки (шаг) не пишутся в журнал
     if (!ac || muted || !R[name]) return;
     const t = now(); if (GAP[name] && t - (lastAt[name] || -1) < GAP[name]) return; lastAt[name] = t;
+    curDest = DUCKED[name] ? duckBus : null;
     try { R[name](o); } catch (e) {}
+    curDest = null;
   }
   // гул орды: громкость от числа зомби рядом (вызывается каждый кадр рейда)
   function horde(near){ if (!ac || !hordeGain) return; const v = hordeDuck * Math.min(1, near / 12) * ACFG.HORDE_MAX; hordeGain.gain.setTargetAtTime(v, now(), 0.3); }
@@ -218,6 +241,8 @@ const Sfx = (() => {
     if (on){ discGain.gain.setTargetAtTime(0.05, now(), 0.05); discOsc.frequency.setTargetAtTime(380 + Math.max(0, 10 - (dist || 0)) * 45, now(), 0.05); }
     else { discGain.gain.setTargetAtTime(0, now(), 0.05); }
   }
-  function vibrate(p){ try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
-  return { init, play, setMuted, setLog, horde, hordeReset, discSet, vibrate, get ready(){ return !!ac; } };
+  // вибрация — отдельный переключатель (§5 «отделить звук, движение и вибрацию»)
+  function vibrate(p){ if (!vibeOn) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  function setVibe(on){ vibeOn = !!on; }
+  return { init, play, setMuted, setLog, setVibe, horde, hordeReset, discSet, vibrate, duck, unduck, get ready(){ return !!ac; } };
 })();

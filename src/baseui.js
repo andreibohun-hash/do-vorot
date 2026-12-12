@@ -44,6 +44,9 @@ const Base = (() => {
     for (const t of ['WEAPONS', 'GEAR', 'CONS', 'BLUEPRINTS', 'BUILDS', 'HERO_UPS', 'RECIPES', 'CONTACTS', 'WMODS']){ const x = tbl(t); if (x && x[id] && x[id].name) return x[id].name; }
     return nameOf(id);
   };
+  // короткие имена для плиток и кнопок (полное — в строке описания)
+  const SHORT = { bat: 'Бита', axe: 'Топор', nailer: 'Гвоздомёт', disc: 'Диск', coil: 'Катушка', stim: 'Стимулятор', firebomb: 'Огнесмесь', pulse: 'Импульсник' };
+  const short = id => SHORT[id] || nm(id);
   const ICON_OF = { bp_stand: 'stand', stand: 'stand', lab: 'lab', bp_lab: 'lab', tokens: 'token', key: 'key_firepost' };
   const ic = (id, cls) => UI.icon(ICON_OF[id] || id, cls);
   const lower = s => String(s || '').toLowerCase();
@@ -51,6 +54,8 @@ const Base = (() => {
 
   // --- цена: { wood: 3, tokens: 5, disc: 1 } → чипы «есть/нужно» и нехватка ---
   function haveOf(M, k){ if (k === 'tokens') return M.tokens || 0; if (isRes(k)) return (M.store && M.store[k]) || 0; return (M.parts && M.parts[k]) || 0; }
+  // доступно для продажи и заказа: излишек сверх стройки (sellable ядра); на старом ядре — весь склад
+  function availOf(M, r){ return has('sellable') ? Math.max(0, +call('sellable', 0, M, r) || 0) : ((M.store && M.store[r]) || 0); }
   function costList(cost){
     if (!cost) return [];
     if (Array.isArray(cost)) return cost.map(c => typeof c === 'string' ? { id: c, n: 1 } : { id: c.id, n: c.n || 1 });
@@ -87,7 +92,7 @@ const Base = (() => {
   // карточка предмета: арт в рамке редкости + название + строка + чипы цены и полоса + действие
   function icard(o){
     const fl = S.flash && S.flash === o.key;
-    return '<div class="icard' + (o.cls ? ' ' + o.cls : '') + (fl ? ' flash' : '') + '">' + UI.art(o.icon, { kind: o.kind, lock: o.lock, ok: o.ok, badge: o.badge, r: o.r }) +
+    return '<div class="icard' + (o.cls ? ' ' + o.cls : '') + (o.full ? ' full' : '') + (fl ? ' flash' : '') + '">' + UI.art(o.icon, { kind: o.kind, lock: o.lock, ok: o.ok, badge: o.badge, r: o.r }) +
       '<div class="hd"><div class="nm">' + o.name + '</div>' + (o.line ? '<div class="ln">' + o.line + '</div>' : '') + '</div>' +
       (o.foot || o.act ? '<div class="ft">' + (o.foot || '') + '</div><div class="act">' + (o.act || '') + '</div>' : '') + '</div>';
   }
@@ -107,10 +112,13 @@ const Base = (() => {
     if (!radioReady(M)){
       const need = BUILDS.radio ? call('buildNeed', BUILDS.radio.cost, M, 'radio') : null;
       return sheet({ title: 'Рация', icon: ic('radio'), body: need ? icard({ icon: 'radio', kind: 'build', name: 'Рация сломана', line: 'Антенна погнута, эфир молчит. Почини — выйдем на связь.', foot: costFoot(M, need) }) +
-        '<div style="margin-top:10px">' + hintChip('Подойди к рации во дворе — материалы перелетят сами', '', 'radio') + '</div>' : nometa('Ремонт рации'), foot: back() });
+        '<div style="margin-top:10px">' + hintChip('Подойди к рации во дворе и нажми «Чинить»', 'Материалы со склада уходят в ремонт кнопкой у рации', 'radio') + '</div>' : nometa('Ремонт рации'), foot: back() });
     }
     const list = contacts(M);
     let h = list.length ? '' : nometa('Список контактов');
+    // §8: за рацию — второй приём; выбор пары прямо здесь (то же действие skill, что в «С собой»)
+    const w = (M.loadout && M.loadout.weapon) || 'bat', sk = typeof Pact !== 'undefined' ? Pact.skills(M, w) : [];
+    if (sk.some(q => q.open !== false && !q.on) || sk.filter(q => q.on).length < 2 && sk.some(q => q.open !== false)) h += skillBlock(M, w, 'Приёмы · ' + short(w));
     for (const c of list){
       const o = c.order || call('orderOf', null, M, c.id);
       const hot = c.open && c.wants ? Object.keys(c.wants).filter(r => c.wants[r] > 1) : [];
@@ -131,26 +139,41 @@ const Base = (() => {
     const o = c.order || call('orderOf', null, M, id);
     if (o){
       const rew = o.reward && typeof o.reward === 'object' ? o.reward : { tokens: o.reward || 0 };
-      const have = haveOf(M, o.res), ok = !o.done && have >= o.n, need = {}; need[o.res] = o.n;
+      // §5: сдать можно столько же, сколько продать, — излишек сверх стройки (sellable ядра); остальное отложено
+      const all = haveOf(M, o.res), have = availOf(M, o.res), held = Math.max(0, all - have), ok = !o.done && have >= o.n;
+      const needChip = '<span class="cost"><span class="ci' + (have >= o.n ? '' : ' short') + '">' + ic(o.res) + Math.min(have, 999) + '<small>/' + o.n + '</small></span></span>';
+      const why = all >= o.n ? held + ' ' + lower(RES[o.res] ? (RES[o.res].acc || RES[o.res].name) : nm(o.res)) + ' отложено на стройку — сдашь, когда достроишь' : 'Не хватает ' + (o.n - have) + ' — привези с вылазки. Заказ ждёт до сдачи или отмены';
+      // выполненный заказ: одна короткая наводка на полезный тайник (ядро: orderTip → null | { group, zone, text })
+      const tip = o.done ? call('orderTip', null, M, id) : null;
       h += '<div class="sect">Заказ</div>' + icard({ key: 'order:' + id, icon: o.res, r: 'gold', cls: o.done ? 'done' : 'order', name: o.done ? 'Заказ выполнен' : 'Нужно ' + o.n + ' · ' + lower(RES[o.res] ? RES[o.res].name : nm(o.res)), line: o.done ? 'Новый — после вылазки' : '',
-        foot: o.done ? '' : costHtml(M, need) + costHtml(M, rew, true), act: o.done ? stamp('Сдан') : ok ? btn('order', id, 'Отдать', 'small green') : offBtn('Отдать', 'Не хватает ' + (o.n - have) + ' — привези с вылазки') });
+        foot: o.done ? (tip && tip.text ? '<span class="otip">' + ic('route') + '<span>' + esc(tip.text) + '</span></span>' : '') : needChip + costHtml(M, rew, true) + (has('cancelOrder') ? '<span class="why" data-act="cancelOrder" data-arg="' + id + '"><span>Отменить заказ</span></span>' : ''),
+        act: o.done ? stamp('Сдан') : ok ? btn('order', id, 'Отдать', 'small green') : offBtn('Отдать', why) }) +
+        (!o.done && !ok && held > 0 ? '<p class="sub">Ещё ' + ic(o.res) + held + ' отложено на стройку — не сдаётся</p>' : '');
     }
     // продажа: товары плитками, выбранный — степпер и кнопка
     h += '<div class="sect">Продать</div>';
+    // §5: продаётся только излишек сверх выбранной стройки (sellable ядра); на старом ядре — весь склад
+    const canSell = r => availOf(M, r);
     const sellable = resIds().filter(r => call('sellPrice', 0, M, id, r) > 0);
     let sel = S.sellSel[id];
-    if (!sel || !((M.store && M.store[sel]) > 0) || !sellable.includes(sel)) sel = sellable.find(r => (M.store && M.store[r]) > 0) || sellable[0];
+    if (!sel || !(canSell(sel) > 0) || !sellable.includes(sel)) sel = sellable.find(r => canSell(r) > 0) || sellable[0];
     S.sellSel[id] = sel;
     h += '<div class="tiles sell5">' + resIds().map(r => {
-      const have = (M.store && M.store[r]) || 0, price = call('sellPrice', 0, M, id, r), hot = c.wants && c.wants[r] > 1;
+      const have = canSell(r), price = call('sellPrice', 0, M, id, r), hot = c.wants && c.wants[r] > 1;
       return '<div class="tile' + (r === sel ? ' sel' : '') + (have && price ? '' : ' empty') + '" data-act="sellSel" data-arg="' + id + ':' + r + '">' + UI.art(r, { size: 'sm', badge: have }) +
         '<span class="pr">' + (price ? ic('tokens') + price : '—') + '</span>' + (hot ? '<span class="hot">спрос</span>' : '') + '</div>';
     }).join('') + '</div>';
     if (sel){
-      const have = (M.store && M.store[sel]) || 0, price = call('sellPrice', 0, M, id, sel), k = 'q.' + id + '.' + sel;
+      const have = canSell(sel), all = (M.store && M.store[sel]) || 0, price = call('sellPrice', 0, M, id, sel), k = 'q.' + id + '.' + sel;
       let q = Math.min(have, S.qty[k] === undefined ? Math.min(have, BCFG.QTY_STEP) : S.qty[k]); S.qty[k] = q;
       h += '<div class="sellbar well">' + (have ? '<div class="step"><button data-act="qty" data-arg="' + id + ':' + sel + ':-1">−</button><b class="num">' + q + '</b><button data-act="qty" data-arg="' + id + ':' + sel + ':1">+</button><button class="all" data-act="qty" data-arg="' + id + ':' + sel + ':all">все</button></div>' +
-        btn('sell', id + ':' + sel, 'Продать ' + ic('tokens') + (price * q), 'small teal', !q) : '<span class="ln" style="padding:6px">Склад пуст — привези с вылазки</span>') + '</div>';
+        btn('sell', id + ':' + sel, 'Продать ' + ic('tokens') + (price * q), 'small teal', !q) : '<span class="ln" style="padding:6px">' + (all ? 'Всё ' + ic(sel) + all + ' отложено на стройку' : 'Склад пуст — привези с вылазки') + '</span>') + '</div>' +
+        (have && all > have ? '<p class="sub">Ещё ' + ic(sel) + (all - have) + ' отложено на стройку — не продаётся</p>' : '');
+    }
+    // проба Дока (§3 «Лаборатория»): стимулятор даром до покупки рецепта — сразу в расходники на старт
+    if (id === 'doc' && has('takeSample') && !M.sampleTaken && call('bpState', 'none', M, 'stim') === 'none'){
+      const cn = tbl('CONS'), d = (tbl('RECIPES') || {}).stim && (tbl('RECIPES').stim.desc) || (cn && cn.stim && cn.stim.desc) || 'Лечит и разгоняет на бегу';
+      h += '<div class="sect">Проба</div>' + icard({ key: 'sample', icon: 'stim', kind: 'recipe', r: 'teal', name: 'Стимулятор · проба', line: d, foot: '<span class="ln">Одна доза даром — попробуй в пути</span>', act: btn('sample', 'doc', 'Взять пробу', 'small green') });
     }
     // чертежи
     const sells = c.sells || [];
@@ -176,7 +199,9 @@ const Base = (() => {
     const list = bps(M), nR = list.filter(b => b.state === 'owned' && !lackText(M, call('researchNeed', b.cost, M, b.id))).length;
     const nA = list.filter(b => (b.kind === 'weapon' || b.kind === 'gear') && b.state === 'known' && !call('isMade', false, M, b.made || b.item || b.id) && !lackText(M, call('assembleNeed', null, M, b.made || b.item || b.id))).length;
     const nH = (call('heroUpList', [], M) || []).filter(u => !(u.owned || u.have || u.state === 'done') && u.open !== false && !lackText(M, u.cost)).length;
-    return tabs([['bench-bp', 'Чертежи', 'bp', nR], ['bench-make', 'Сборка', 'wrench', nA], ['bench-start', 'Старт', 'rack'], ['hero', 'Герой', 'hero', nH]], cur);
+    // v0.4: доставка открывает вещь сразу — вкладки «Сборка» нет (экран bench-make остался для старого ядра и хеша)
+    const make = has('goalList') ? [] : [['bench-make', 'Сборка', 'wrench', nA]];
+    return tabs([['bench-bp', 'Чертежи', 'bp', nR]].concat(make, [['bench-start', 'С собой', 'rack'], ['hero', 'Герой', 'hero', nH]]), cur);
   }
   function benchSheet(M, cur, body){ return sheet({ title: 'Верстак', icon: ic('wrench'), tabs: benchTabs(M, cur), body, foot: back() }); }
   function benchBp(M){
@@ -211,7 +236,7 @@ const Base = (() => {
   function afterKnown(b){ return { weapon: 'Собери во вкладке «Сборка»', gear: 'Собери во вкладке «Сборка»', build: 'Строй во дворе', hero: 'Улучшай во вкладке «Герой»', recipe: 'Вари в лаборатории' }[b.kind] || 'Готово'; }
   function benchMake(M){
     const list = bps(M).filter(b => b.kind === 'weapon' || b.kind === 'gear'); if (!list.length) return benchSheet(M, 'bench-make', nometa('Сборка'));
-    let h = partsRow(M);
+    let h = has('goalList') ? '' : partsRow(M);
     for (const b of list){
       const id = b.made || b.item || b.id.replace(/^bp_/, ''), made = call('isMade', false, M, id), need = call('assembleNeed', null, M, id);
       const base = { key: id, icon: id, kind: b.kind, name: b.name || nm(id), line: b.desc || kindName(b.kind) };
@@ -230,26 +255,69 @@ const Base = (() => {
     for (const g of Object.keys(MAPS)){ const I = call('mapInfo', null, M, g); const w = I && (I.need || []).find(n => miss.includes(n.part)); if (w) return '. ' + nm(w.part) + ': ' + w.where; }
     return '';
   }
-  // старт: оружие, оснастка, расходники — плитками; выбранное подсвечено, закрытое — силуэтом, тап — причина
-  function benchStart(M){
-    if (!has('loadoutOptions') && !has('setLoadout')) return benchSheet(M, 'bench-start', oldKits(M));
+  // комплект (§5 «С собой», §2 «Два места»): оружие, два приёма с эффектом пары, оснастка, расходники.
+  // Открывается поверх карты и возвращает к ней («Готово» → kitBack); на верстаке — вкладка «Старт» с тем же содержимым.
+  // «новое» в комплекте: чтение не трогает настройки; отметка — только когда показали новую вещь, и сразу в сейв
+  function seenKit(){ const s = typeof G !== 'undefined' && G.settings && G.settings.seenKit; return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; }
+  function markKitSeen(ids){
+    if (!ids.length || typeof G === 'undefined' || !G.settings) return;
+    G.settings.seenKit = Object.assign({}, seenKit()); for (const id of ids) G.settings.seenKit[id] = true;
+    if (typeof save === 'function') save();
+  }
+  function newKit(M){ const o = call('loadoutOptions', {}, M) || {}, seen = seenKit(); return [].concat(o.weapons || o.weapon || [], o.gear || []).map(x => x.id || x).filter(id => id !== 'bat' && !seen[id]); }
+  // Приёмы оружия (§2 «Два места»): срабатывают САМИ по условию боя; игрок явно выбирает ПАРУ из открытых.
+  // Пара полная — у свободного приёма кнопки «Вместо …» (исключающие друг друга — только вместо своего соперника).
+  function skillBlock(M, w, title){
+    const sk = typeof Pact !== 'undefined' ? Pact.skills(M, w) : []; if (!sk.length) return '';
+    const on = sk.filter(q => q.on), U = typeof UPGRADES !== 'undefined' ? UPGRADES : [], ex = id => (U.find(u => u.id === id) || {}).excl || null;
+    const rival = q => on.filter(o => ex(q.id) && ex(o.id) === ex(q.id));
+    let h = '<div class="sect">' + esc(title) + ' · пара ' + on.length + ' из 2</div><p class="skhint"><b>Срабатывают сами</b>, когда в бою сложилось условие. <b>Пару выбираешь ты</b> — бесплатно, между поездками.</p><div class="skills">';
+    h += sk.map(q => {
+      let b = '';
+      if (q.open === false) b = '';
+      else if (q.on) b = '<span class="skon">в паре</span>';
+      else if (on.length < 2 && !rival(q).length) b = btn('skill', w + ':' + q.id, 'Взять', 'small green');
+      else b = (rival(q).length ? rival(q) : on).map(o => btn('skill', w + ':' + q.id + ':' + o.id, 'Вместо «' + esc(o.name || o.id) + '»', 'small green')).join('');
+      return '<div class="skl v4' + (q.on ? ' on' : '') + (q.open === false ? ' locked' : '') + '"' + (q.open === false ? ' data-act="why" data-arg="' + esc(q.why || 'Откроется позже') + '"' : '') + '>' +
+        '<span class="art sm' + (q.open === false ? ' lock' : ' epic') + '">' + (typeof UI.perkImg === 'function' ? UI.perkImg(q.id, w) : UI.icon(w)) + '</span><span class="sk-t"><b>' + esc(q.name || q.id) + '</b><small>' + esc(q.open === false ? (q.why || '') : (q.desc || '')) + '</small>' +
+        (b ? '<span class="skb">' + b + '</span>' : '') + '</span></div>';
+    }).join('') + '</div>';
+    if (on.length === 2) h += '<div class="pair"><b>В паре:</b> ' + esc(on[0].name) + ' + ' + esc(on[1].name) + '</div>';
+    return h;
+  }
+  function kitBody(M){
     const o = call('loadoutOptions', {}, M) || {}, L = M.loadout || {};
     const descOf = id => { const t = tbl('WEAPONS'), q = tbl('GEAR'), r = tbl('RECIPES'); return (t && t[id] && t[id].desc) || (q && q[id] && q[id].desc) || (ITEMS[id] && ITEMS[id].desc) || (r && r[id] && r[id].desc) || ''; };
-    const avail = (arr, id) => (arr || []).some(x => (x.id || x) === id);
-    const tile = (id, on, act, why, kind, badge) => '<div class="tile' + (on ? ' sel' : '') + (why ? ' locked' : '') + '" data-act="' + (why ? 'why' : act) + '" data-arg="' + esc(why || id) + '">' + UI.art(id === 'none' ? 'rack' : id, { kind, r: id === 'none' ? '' : undefined, lock: !!why, badge }) + '<span class="tn">' + (id === 'none' ? 'Без' : nm(id)) + '</span></div>';
+    const avail = (arr, id) => (arr || []).some(x => (x.id || x) === id), fresh = newKit(M);
+    const tile = (id, on, act, why, kind, badge) => '<div class="tile' + (on ? ' sel' : '') + (why ? ' locked' : '') + '" data-act="' + (why ? 'why' : act) + '" data-arg="' + esc(why || id) + '">' + UI.art(id === 'none' ? 'rack' : id, { kind, r: id === 'none' ? '' : undefined, lock: !!why, badge }) + '<span class="tn">' + (id === 'none' ? 'Без' : short(id)) + '</span>' + (fresh.includes(id) ? '<span class="hot">новое</span>' : '') + '</div>';
     const wIds = Object.keys(tbl('WEAPONS') || {}).length ? Object.keys(tbl('WEAPONS')) : [].concat(o.weapons || o.weapon || ['bat']).map(x => x.id || x);
     const curW = L.weapon || 'bat', curG = L.gear || null;
     let h = '<div class="sect">Оружие в руке</div><div class="tiles t3">' + wIds.map(id => tile(id, curW === id, 'loadW', avail(o.weapons || o.weapon, id) ? '' : lockWhy(M, id), 'weapon')).join('') + '</div>' +
       '<div class="pick-d"><b>' + nm(curW) + '</b> — ' + (descOf(curW) || 'бьёт ближайших') + '</div>';
+    h += skillBlock(M, curW, 'Приёмы');
+    // этап 4: импульсник — доп. слот поверх оружия, не занимает клеток и не снимает пару приёмов
+    if (M.made && M.made.pulse) h += '<div class="sect">Доп. слот</div><div class="pulse-row">' + UI.art('pulse', { size: 'sm', kind: 'weapon', badge: M.ammo || 0 }) + '<span><b>Импульсник · всегда с собой</b><small>' + ((M.ammo || 0) > 0 ? 'Запас ' + M.ammo + ' зар. Кнопка огня в пути — вкл/выкл одним касанием.' : 'Зарядов нет — кнопка будет серой, бой и шаг не мешает. Заряды — Промзона: склад и гараж.') + '</small></span></div>';
     const gIds = Object.keys(tbl('GEAR') || {});
     h += '<div class="sect">Оснастка · одна вещь рюкзака</div><div class="tiles t3">' + tile('none', !curG, 'loadG', '', '') + gIds.map(id => tile(id, curG === id, 'loadG', avail(o.gear, id) ? '' : lockWhy(M, id), 'gear')).join('') + '</div>' +
       '<div class="pick-d">' + (curG ? '<b>' + nm(curG) + '</b> — ' + (descOf(curG) || 'работает из рюкзака') : 'Весь рюкзак — под добычу') + '</div>';
     const rIds = Object.keys(tbl('RECIPES') || {}), cons = o.cons || [];
-    h += '<div class="sect">Расходники</div><div class="tiles t3">' + rIds.map(id => { const n = (M.cons || {})[id] || 0, on = (L.cons || []).includes(id);
+    // расходники — те же места, что в пути (§6): порядок по таблице рецептов
+    h += '<div class="sect">Расходники · места как в пути</div><div class="tiles t3">' + rIds.map(id => { const n = (M.cons || {})[id] || 0, on = (L.cons || []).includes(id);
       return tile(id, on, 'loadC', n && avail(cons, id) ? '' : (n ? 'Пока нельзя' : 'Свари в лаборатории'), 'recipe', n); }).join('') + '</div>';
-    return benchSheet(M, 'bench-start', h);
+    return h;
+  }
+  function benchStart(M){
+    if (!has('loadoutOptions') && !has('setLoadout')) return benchSheet(M, 'bench-start', oldKits(M));
+    return benchSheet(M, 'bench-start', kitBody(M));
+  }
+  function kitScreen(M){
+    const h = kitBody(M); markKitSeen(newKit(M));   // новое отмечено как увиденное после первого показа
+    return sheet({ title: 'С собой', icon: ic('rack'), body: h, foot: btn('kitBack', null, 'Готово', 'teal big') });
   }
   function lockWhy(M, id){
+    // v0.4 (§9): одна доставка навсегда открывает вещь — причина говорит, что и откуда вывезти
+    if (has('goalList')){ const part = Object.keys(UNLOCK_OF).find(k => UNLOCK_OF[k] === id), ps = typeof PART_SITES !== 'undefined' && PART_SITES[part];
+      if (part) return 'Вывези ' + lower(nm(part)) + (ps && ps.where ? ': ' + ps.where : '') + '. Одна доставка — навсегда'; }
     const st = call('bpState', 'none', M, id), b = bps(M).find(q => q.id === id) || {};
     if (st === 'none') return 'Нет чертежа. ' + srcText(BLUEPRINTS[id] ? BLUEPRINTS[id].src : b.src);
     if (st === 'owned') return 'Чертёж есть — изучи на верстаке («Чертежи»)';
@@ -278,122 +346,310 @@ const Base = (() => {
     return '<div class="empty">' + UI.art(iconId, { size: 'lg', lock: true }) + '<div class="h-m">' + title + '</div><div class="steps">' + steps.map((t, i) => '<span class="stp"><b>' + (i + 1) + '</b>' + t + '</span>').join('') + '</div></div>';
   }
   function standScreen(M){
-    const ttl = { title: 'Оружейный стенд', icon: ic('stand'), foot: back() };
+    const ttl = { title: 'Стенд', icon: ic('stand'), foot: back() };
     if (!(M.built && M.built.stand)) return sheet(Object.assign(ttl, { body: emptyState('stand', 'Стенд не построен', ['Чертёж у Марты по рации', 'Изучить на верстаке', 'Построить на заднем дворе']) }));
     const ws = Object.keys(tbl('WEAPONS') || { bat: 1 }).filter(w => w === 'bat' || call('isMade', false, M, w));
     if (!S.standW || !ws.includes(S.standW)) S.standW = (M.loadout && ws.includes(M.loadout.weapon)) ? M.loadout.weapon : ws[0];
-    const wt = '<div class="tabs">' + ws.map(w => '<button class="tab wide' + (w === S.standW ? ' on' : '') + '" data-act="standW" data-arg="' + w + '">' + ic(w) + '<span>' + nm(w) + '</span></button>').join('') + '</div>';
+    const wt = '<div class="tabs">' + ws.map(w => '<button class="tab wide stw' + (w === S.standW ? ' on' : '') + '" data-act="standW" data-arg="' + w + '">' + ic(w) + '<span>' + short(w) + '</span></button>').join('') + '</div>';
     const list = call('wmodList', [], M, S.standW) || []; if (!list.length) return sheet(Object.assign(ttl, { tabs: wt, body: nometa('Модификации') }));
     const slots = []; for (const m of list) if (!slots.includes(m.slot)) slots.push(m.slot);
     let h = '';
     for (const sl of slots){
       h += '<div class="sect">' + slotName(sl) + '</div>';
       for (const m of list.filter(q => q.slot === sl)){
-        const base = { key: m.id, icon: 'slot_' + sl, kind: 'mod', name: m.name, line: m.desc || '' };
+        const base = { key: m.id, icon: 'slot_' + sl, kind: 'mod', name: m.name, line: m.desc || '', cls: 'stack' };
         if (m.on) h += icard(Object.assign(base, { ok: true, cls: 'done', foot: '<span class="ln">Стоит на оружии</span>', act: btn('wmodSet', S.standW + ':' + sl + ':', 'Снять', 'small steel') }));
-        else if (m.open) h += icard(Object.assign(base, { foot: '<span class="ln">Сделано — поставь в слот</span>', act: btn('wmodSet', S.standW + ':' + sl + ':' + m.id, 'Поставить', 'small teal') }));
-        else h += icard(Object.assign(base, { foot: costFoot(M, m.cost), act: payBtn(M, m.cost, 'wmodBuy', m.id, 'Сделать', '', m.reason) }));
+        else if (m.open) h += icard(Object.assign(base, { foot: previewHtml(M, m.id) + tryHtml(M, m.id) + '<span class="ln">Сделано — поставь в слот, смена бесплатна</span>', act: btn('wmodSet', S.standW + ':' + sl + ':' + m.id, 'Поставить', 'small teal') }));
+        else h += icard(Object.assign(base, { foot: previewHtml(M, m.id) + tryHtml(M, m.id) + costFoot(M, m.cost), act: payBtn(M, m.cost, 'wmodBuy', m.id, 'Сделать', '', m.reason) }));
       }
     }
     return sheet(Object.assign(ttl, { tabs: wt, body: h }));
+  }
+  // примерка (§3 «Верстак»): что изменится в цифрах — previewWmod ядра { before, after }; только отличающиеся параметры
+  const PARAM = { dmg: 'урон', cd: 'пауза', range: 'дальность', arc: 'ширина взмаха', hits: 'целей', knock: 'отброс', mag: 'лента', reload: 'перезарядка', rate: 'темп', speed: 'скорость', wind: 'замах', exec: 'добивание', heavyEvery: 'сильный раз в', heavy: 'сильный удар', spread: 'разброс', shots: 'гвоздей в очереди' };
+  function previewHtml(M, id){
+    if (!has('previewWmod')) return '';
+    const pv = call('previewWmod', null, M, id); if (!pv || !pv.before || !pv.after) return '';
+    const fmt = v => typeof v === 'number' ? (Math.abs(v) < 10 && v % 1 ? (+v.toFixed(2)).toString().replace('.', ',') : String(Math.round(v * 10) / 10).replace('.', ',')) : String(v);
+    const rows = Object.keys(pv.after).filter(k => pv.before[k] !== pv.after[k] && typeof pv.after[k] !== 'object').slice(0, 3);
+    return rows.length ? '<span class="pv">' + rows.map(k => '<span>' + (PARAM[k] || k) + ' ' + fmt(pv.before[k]) + ' → <b>' + fmt(pv.after[k]) + '</b></span>').join('') + '</span>' : '';
+  }
+  // Примерка (этап 3): бой на одиночной неподвижной мишени считает ядро — trialWmod(M,id) → null |
+  // { before:{walker,loader}, after:{walker,loader} }, у мишени { hits, seconds, reloads }. Оболочка ничего не досчитывает:
+  // нет API — нет кнопки. Вызов — только по явному «Примерить» для одной вещи; результат кешируется по ключу
+  // «вещь + пара приёмов + стоящие доработки», пересчёт — один раз, когда что-то из этого сменилось.
+  function trialKey(M, id){
+    const m = (tbl('WMODS') || {})[id], w = m && m.weapon; if (!w) return id;
+    const on = (call('wmodList', [], M, w) || []).filter(v => v.on).map(v => v.id).join(','), sk = typeof Pact !== 'undefined' ? Pact.skills(M, w).filter(q => q.on).map(q => q.id).join(',') : '';
+    return id + '|' + on + '|' + sk;
+  }
+  function trialOf(M, id){
+    const key = trialKey(M, id);
+    if (!S.trial || S.trial.key !== key){ S.trial = { key, res: call('trialWmod', null, M, id) }; if (typeof Game !== 'undefined' && Game.log) Game.log('event', 'trialWmod', key + (S.trial.res ? '' : ' null')); }
+    return S.trial.res;
+  }
+  function tryHtml(M, id){
+    if (!has('trialWmod')) return '';
+    if (S.tryMod !== id) return '<span class="trybtn" data-act="tryMod" data-arg="' + esc(id) + '">' + ic('target') + 'Примерить</span>';
+    const t = trialOf(M, id); if (!t || !t.before || !t.after) return '<div class="tryd" data-act="tryMod" data-arg="' + esc(id) + '"><div class="tr-n">Примерка для этой доработки недоступна</div></div>';
+    const E = typeof ENEMIES !== 'undefined' ? ENEMIES : {}, w = ((tbl('WMODS') || {})[id] || {}).weapon, unit = w === 'nailer' ? 'выстрелов' : 'ударов';
+    const sec = v => !Number.isFinite(v) ? '—' : (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10).replace('.', ',')) + ' с';
+    const cmp = (a, b) => b < a ? 'up' : b > a ? 'down' : '';
+    const rows = ['walker', 'loader'].filter(k => t.before[k] && t.after[k]).map(k => {
+      const a = t.before[k], b = t.after[k], same = sec(a.seconds) === sec(b.seconds);
+      let h = '<div class="tr-row"><span class="tr-foe">' + esc((E[k] && E[k].name) || k) + '</span><span>' + sec(a.seconds) + '</span><span class="tr-ar">→</span><b class="' + (same ? '' : cmp(a.seconds, b.seconds)) + '">' + sec(b.seconds) + '</b></div>';
+      const sub = [];
+      if (a.hits !== b.hits) sub.push(unit + ' ' + a.hits + ' → ' + b.hits);
+      if ((a.reloads || 0) !== (b.reloads || 0)) sub.push('перезарядок ' + (a.reloads || 0) + ' → ' + (b.reloads || 0));
+      if (sub.length) h += '<div class="tr-sub">' + sub.join(' · ') + '</div>';
+      else if (same) h += '<div class="tr-sub">на одной цели без разницы — меняется параметр выше</div>';
+      return h; }).join('');
+    return '<div class="tryd" data-act="tryMod" data-arg="' + esc(id) + '"><div class="tr-h">' + ic('target') + '<b>Мишень</b><small>до победы, было → станет</small></div>' + rows +
+      '<div class="tr-n">Одна неподвижная цель, твоя пара приёмов, полная лента. В толпе иначе. Зачёт — только в настоящем бою.</div></div>';
   }
   function slotName(sl){ const W = tbl('WSLOTS'); return (W && W[sl] && W[sl].name) || { grip: 'Рукоять', head: 'Ударная часть', haft: 'Топорище', blade: 'Обух и лезвие', mag: 'Магазин', barrel: 'Ствол', edge: 'Лезвие', handle: 'Рукоять' }[sl] || ('Слот ' + sl); }
 
   // --- лаборатория ---
   function labScreen(M){
-    const ttl = { title: 'Лаборатория', icon: ic('lab'), foot: back() };
+    const ttl = { title: 'Лаборатория', tcls: 'long', icon: ic('lab'), foot: back() };
     if (!(M.built && M.built.lab)) return sheet(Object.assign(ttl, { body: emptyState('lab', 'Лаборатории нет', ['Второй контакт — Док', 'Чертёж у Дока по рации', 'Построить на заднем дворе']) }));
     const list = call('labRecipes', [], M) || []; if (!list.length) return sheet(Object.assign(ttl, { body: nometa('Рецепты') }));
-    let h = '<p class="sub">Расходники в рейд — берёшь на «Старте» верстака</p>';
+    let h = '';
     for (const r of list){
       const open = r.open !== false && r.state !== 'none', n = r.n !== undefined ? r.n : (M.cons || {})[r.id] || 0;
       const base = { key: r.id, icon: r.id, kind: 'recipe', badge: n, name: r.name || nm(r.id), line: r.desc || ('В запасе ' + n + (r.max ? ' из ' + r.max : '')) };
       if (!open) h += icard(Object.assign(base, { lock: true, cls: 'dim', foot: hintChip('Рецепт у Дока', r.why || r.reason || 'Рецепт не изучен — купить у Дока по рации', 'doc') }));
-      else h += icard(Object.assign(base, { foot: costFoot(M, r.cost), act: payBtn(M, r.cost, 'craft', r.id, 'Сварить', '', r.reason) }));
+      else { const eff = r.desc || ((tbl('CONS') || {})[r.id] || {}).desc || '';
+        if (eff) base.line = eff + ' · в запасе ' + n;
+        h += icard(Object.assign(base, { full: true, cls: 'stack', foot: costFoot(M, r.cost), act: has('craftAndEquip') ? payBtn(M, r.cost, 'craftEquip', r.id, 'Сварить и взять', '', r.reason) : payBtn(M, r.cost, 'craft', r.id, 'Сварить', '', r.reason) })); }
     }
     return sheet(Object.assign(ttl, { body: h }));
   }
 
-  // --- карта у ворот: маршрут из трёх узлов (картинка зоны, добыча, детали), высадка, цель, дверь поста; внизу — с чем еду и «Ехать» ---
+  // --- карта у ворот (§5): «Пригород» — лесопилка и депо как два въезда одного района, по три участка.
+  // Порядок: цель и выбранный въезд → участки (угроза, добыча, высадка с временем подачи) → путь домой. Внизу — с чем еду и «Ехать». ---
+  // кого встретишь: справка для экрана (ядро — источник, если отдаёт zone.threats); правила здесь не задаются
+  const ZONE_THREAT = { sawmill: [['walker', 'runner'], ['walker', 'screamer'], ['loader', 'bloater', 'foreman']], depot: [['walker'], ['runner', 'screamer'], ['bloater', 'loader', 'driver']], industry: [['walker'], ['screamer', 'runner'], ['loader', 'runner']] };
+  const ENAME = id => { const E = typeof ENEMIES !== 'undefined' && ENEMIES[id]; return (E && E.name) || id; };
+  const HOME_WAY = { chute: 'Лоток из цеха — к пикапу у ворот', handcar: 'Дрезина из ремзоны — к пикапу у ворот' };
+  // этап 4: регионы и развилка Промзоны (подписи оболочки; числа и правила — в ядре)
+  const ZONE_ART = { sawmill: 1, depot: 1 };                      // для этих мест есть картинки assets/ui/zone-*.jpg
+  const REGION = { sawmill: 'Пригород', depot: 'Пригород', industry: 'Промзона' };
+  const MAP_SHORT = { sawmill: 'Лесопилка', depot: 'Депо', industry: 'Промзона' };
+  const mshort = k => MAP_SHORT[k] || (MAPS[k] && MAPS[k].name) || k;
+  const HOME_WAY_OF = { industry: { handcar: 'Дрезина с погрузочного двора — к пикапу у ворот' } };
+  // развилка Промзоны: сколько зарядов даёт каждая ветка — из CFG ядра (без своих чисел); склад — с припиской про огонь
+  const FORK = { industry: { zone: 1, ways: [
+    { icon: 'overpass', name: 'Эстакада', side: 'слева', threat: 'крикуны', stash: 'garage' },
+    { icon: 'warehouse', name: 'Нижний путь', side: 'справа', threat: 'бегуны', stash: 'warehouse' }] } };
+  const nAmmo = n => { const a = Math.abs(n) % 100, b = a % 10; return n + ' ' + (a > 10 && a < 20 ? 'зарядов' : b === 1 ? 'заряд' : b > 1 && b < 5 ? 'заряда' : 'зарядов'); };
+  const cfgN = k => (typeof CFG !== 'undefined' && Number.isFinite(CFG[k])) ? CFG[k] : null;
+  function travelWhy(M, g, I){ return (I && (I.why || I.reason)) || (typeof Pact !== 'undefined' && Pact.travelWhy ? Pact.travelWhy(M, g) : 'Дорога закрыта'); }
+  function forkWhat(M, stash){
+    const had = !!(M.made && M.made.pulse);
+    if (stash === 'garage'){ const n = cfgN(had ? 'PULSE_REPEAT' : 'PULSE_FIRST'); return had ? 'Гараж: ' + (n ? '+' + nAmmo(n) : 'заряды') : 'Гараж: импульсник' + (n ? ' и ' + nAmmo(n) : ' и заряды'); }
+    if (stash === 'warehouse'){ const n = cfgN('PULSE_STORE'); return 'Склад: ' + (n ? '+' + nAmmo(n) : 'заряды') + (had ? '. Береги огонь для толпы' : ''); }
+    return '';
+  }
+  function forkHtml(M, g, zi){
+    const F = FORK[g]; if (!F) return '';
+    if (F.zone === zi){
+      // совет о приёме — только если топор есть и «Обух о землю» уже открыт (имя — из skillOptions ядра)
+      const q = M.made && M.made.axe && typeof Pact !== 'undefined' ? (Pact.skills(M, 'axe') || []).find(o => o.id === 'axe_quake' && o.open === true) : null;
+      return '<div class="fork">' + F.ways.map(w => '<span class="fw"><b>' + ic(w.icon) + w.name + ' · ' + w.side + '</b><small>' + w.threat + ' · ' + forkWhat(M, w.stash) + '</small></span>').join('') + '</div>' +
+        (q && q.name ? '<div class="ng tipq">' + ic('axe') + 'В окружении поможет «' + esc(q.name) + '»</div>' : '');
+    }
+    // обе ветки сходятся у снабжения перед дрезиной: пополнение по пути
+    const sup = cfgN('PULSE_SUPPLY'), sz = MAPS[g] && (MAPS[g].stashes || []).find(s => s.id === 'supply');
+    if (sup && sz && sz.zone === zi) return '<div class="ng sup">' + ic('ammo') + 'Снабжение по пути: +' + nAmmo(sup) + '</div>';
+    return '';
+  }
+  function callTime(i, d){ if (d && Number.isFinite(d.eta)) return d.eta; if (d && Number.isFinite(d.call)) return d.call; return i === 0 ? CFG.TRUCK_CALL : (CFG.TRUCK_DEEP || CFG.TRUCK_CALL); }
   function mapScreen(M, group){
     if (group && MAPS[group]) S.group = group;
     const g = S.group = MAPS[S.group] ? S.group : Object.keys(MAPS)[0];
-    // задание цепочки: его группа — с меткой на вкладке, его узел маршрута — подсвечен и подписан
-    const qn = call('questNow', null, M), qw = qn && qn.where && qn.where.group ? qn.where : null;
-    const gt = '<div class="gtabs">' + Object.keys(MAPS).map(k => '<button class="gtab' + (k === g ? ' on' : '') + (qw && qw.group === k ? ' qt' : '') + '" data-act="open" data-arg="map-' + k + '" style="background-image:url(assets/ui/zone-' + k + '-0.jpg)"><span>' + MAPS[k].name + '</span></button>').join('') + '</div>';
-    const I = call('mapInfo', null, M, g);
-    const foot = loadStrip(M) + '<div class="row go-row">' + back('close', null, '✕') + btn('go', g, 'Ехать', 'green big') + '</div>';
-    if (!I || !Array.isArray(I.zones)){   // старое ядро: одна карта без зон
-      return sheet({ title: 'Вылазка', icon: ic('route'), tabs: gt, body: '<p class="sub">Зоны и высадки появятся с ядром мира v0.3.</p>', foot });
+    const ag = typeof Pact !== 'undefined' ? Pact.activeGoal(M) : null;
+    // после 7/7 — рекомендация свободного режима (app.js freeGoal), если она называет конкретное место
+    const fg = !ag && typeof freeGoal === 'function' ? freeGoal() : null;
+    const qn = ag || call('questNow', null, M) || (fg && fg.where && fg.where.group ? fg : null);
+    const qw = qn && qn.where && qn.where.group ? qn.where : null;
+    // этап 4: дороги по регионам; картинка вкладки — только для мест, у которых она есть (без обращений к несуществующим файлам)
+    const canGo = k => typeof Pact !== 'undefined' && Pact.canTravel ? Pact.canTravel(M, k) : true;
+    const tabBg = k => ZONE_ART[k] ? ' style="background-image:url(assets/ui/zone-' + k + '-0.jpg)"' : '';
+    const gt = '<div class="gtabs">' + Object.keys(MAPS).map(k => { const lk = !canGo(k);
+      return '<button class="gtab' + (k === g ? ' on' : '') + (qw && qw.group === k ? ' qt' : '') + (lk ? ' lk' : '') + (ZONE_ART[k] ? '' : ' art-' + k) + '" data-act="open" data-arg="map-' + k + '"' + tabBg(k) + '><span>' + (lk ? ic('lock') : '') + mshort(k) + '</span>' + (qw && qw.group === k ? '<em>' + ic(qn.icon) + '</em>' : '') + '</button>'; }).join('') + '</div>';
+    const I = call('mapInfo', null, M, g), open_ = canGo(g), region = (I && I.region) || REGION[g] || 'Пригород';
+    const foot = loadStrip(M) + '<div class="row go-row">' + back('close', null, '✕') + (open_ ? btn('go', g, '<span class="gl">Ехать</span><small>' + esc(mshort(g)) + '</small>', 'green big go2') : btn('why', travelWhy(M, g, I), ic('lock') + '<span class="gl">Закрыто</span>', 'steel big go2')) + '</div>';
+    if (!open_){   // закрытая дорога: понятная причина и путь к ней; вернуться в Пригород — вкладки сверху
+      const why = travelWhy(M, g, I), dep = MAPS.depot ? btn('open', 'map-depot', 'К Депо', 'small teal') : '';
+      return sheet({ title: region, icon: ic('route'), tabs: gt, foot,
+        body: '<div class="lockroad">' + ic('lock') + '<b>Дорога в ' + mshort(g) + ' закрыта</b><small>' + esc(why) + '</small>' + dep + '</div>' +
+          (I && Array.isArray(I.zones) ? '<div class="sect">Что там</div><div class="route v4">' + I.zones.map((z, zi) => '<div class="node v4 locked art-' + g + '"><div class="nh"><b>' + (zi + 1) + '</b><span>' + esc(z.name) + '</span></div>' + (typeof z.threat === 'string' ? '<div class="nt"><span class="th">' + esc(z.threat) + '</span></div>' : '') + (typeof z.goal === 'string' ? '<div class="ng">' + esc(z.goal) + '</div>' : '') + '</div>').join('') + '</div>' : '') });
     }
-    const need = I.need || [], goalsL = (call('goals', [], M) || []).filter(q => !q.group || q.group === g);
+    if (!I || !Array.isArray(I.zones)) return sheet({ title: region, icon: ic('route'), tabs: gt, body: '<p class="sub">Зоны и высадки появятся с ядром мира v0.3.</p>', foot });
     let h = '';
-    if (qn) h += '<div class="goal qg" data-act="why" data-arg="' + esc(qn.text + ' — ' + qn.sub) + '"><span class="gq">' + ic(qn.icon) + '</span><span><b>' + qn.text + '</b>' + (qw && qw.group !== g ? '<small>' + MAPS[qw.group].name + ' — соседняя вкладка</small>' : qn.sub ? '<small>' + qn.sub + '</small>' : '') + '</span></div>';
-    else if (goalsL.length){ const q = goalsL[0]; h += '<div class="goal" data-act="why" data-arg="' + esc(q.text + (q.where ? ' · ' + q.where : '')) + '"><span class="gi"></span><span>' + q.text + '</span></div>'; }
+    // 1. цель — первой строкой; если она в соседнем въезде — кнопка туда
+    if (qn) h += '<div class="goal qg"' + (qw && qw.group !== g ? ' data-act="open" data-arg="map-' + qw.group + '"' : ' data-act="why" data-arg="' + esc(qn.text + (qn.sub ? ' — ' + qn.sub : '')) + '"') + '><span class="gq">' + ic(qn.icon) + '</span><span><b>' + qn.text + '</b>' +
+      (qw && qw.group !== g ? '<small>Это в другом месте: ' + mshort(qw.group) + ' ›</small>' : qn.sub ? '<small>' + qn.sub + '</small>' : '') + '</span></div>';
     const drops = I.drops || [{ index: 0, name: 'У ворот', open: true }], cur = I.drop || 0;
     const dropOf = zi => zi === 0 ? drops.find(d => d.index === 0) : zi === I.zones.length - 1 ? drops.find(d => d.index === 1) : null;
-    // дверь поста (лесопилка, зона 1) и ключница (депо, ремзона)
+    const curD = drops.find(d => d.index === cur) || drops[0], curZ = cur === 0 ? 0 : I.zones.length - 1;
+    // 2. выбранный въезд
+    h += '<div class="pick"><span class="pk-ic">' + ic('truck') + '</span><span><b>Высадка: ' + (curD.name || I.zones[curZ].name) + '</b><small>' + I.zones[curZ].name + ' · пикап за <span class="nb">' + callTime(cur, curD) + '\u00a0с</span></small></span></div>';
+    // одна метка нужной вещи: деталь цели, иначе первая недостающая
+    const need = I.need || [], goalPart = qw && qw.group === g && (qw.part || qw.item), mark = goalPart || (need[0] && need[0].part);
     const key = !!(M.world && M.world.keys && M.world.keys.firepost), onSaw = g === 'sawmill', ds = I.door ? I.door.state : null;
     const doorZone = I.door ? (onSaw ? 0 : 1) : -1;
-    const doorTx = onSaw ? { unseen: 'У входа в цех — пожарный пост. Что за решёткой?', locked: 'Пожарный пост заперт: за решёткой топор и рация. Ключ — в диспетчерской депо.', haskey: 'Ключ дома! Постой 1,5 с у двери поста — откроется.', open: 'Пожарный пост открыт навсегда.' }[ds]
+    const doorTx = onSaw ? { unseen: 'У входа в цех — пожарный пост. Что за решёткой?', locked: 'Пожарный пост заперт: за решёткой топор и журнал. Ключ — в диспетчерской депо.', haskey: 'Ключ дома! Постой 1,5 с у двери поста — откроется.', open: 'Пожарный пост открыт навсегда.' }[ds]
       : (key ? 'Ключ от поста уже дома.' : 'Диспетчерская в ремзоне: ключница, ключ от пожарного поста лесопилки.');
     const doorSt = onSaw ? (ds === 'open' ? 'open' : ds === 'haskey' ? 'key' : 'lock') : (key ? 'open' : 'key');
-    h += '<div class="route">';
-    for (let zi = I.zones.length - 1; zi >= 0; zi--){
+    // 3. участки от ворот вглубь: первый сразу под выбранным въездом (видно без прокрутки); выбранный узел — data-focus
+    h += '<div class="route v4">';
+    for (let zi = 0; zi < I.zones.length; zi++){
       const z = I.zones[zi], d = dropOf(zi), isCur = d && d.index === cur, boss = zi === I.zones.length - 1, qt = qw && qw.group === g && (qw.zone || 0) === zi;
-      const parts = (z.parts || []).map(p => { const want = need.some(n => n.part === p); return '<span class="lp' + (want ? ' want' : '') + '">' + ic(p) + (want ? '<em>нужно</em>' : '') + '</span>'; }).join('');
-      const act = d ? (d.open ? 'setDrop' : 'why') : '', arg = d ? (d.open ? g + ':' + d.index : (d.why || 'Высадка откроется победой над мини-боссом этой группы')) : '';
-      h += '<div class="node' + (isCur ? ' cur' : '') + (d && !d.open ? ' locked' : '') + (d ? ' drop' : '') + (qt ? ' qt' : '') + (qt && qw.drop && d && d.open && !isCur ? ' qdrop' : '') + '"' + (act ? ' data-act="' + act + '" data-arg="' + esc(arg) + '"' : '') + ' style="background-image:linear-gradient(rgba(16,21,29,.05),rgba(16,21,29,0) 45%,rgba(16,21,29,.78)),url(assets/ui/zone-' + g + '-' + zi + '.jpg)">' +
-        '<div class="nh"><b>' + (zi + 1) + '</b><span>' + z.name + '</span>' + (boss ? '<span class="nboss">' + ic('skull') + '</span>' : '') + '</div>' +
+      const parts = (z.parts || []).map(p => { const want = p === mark; return '<span class="lp' + (want ? ' want' : '') + '">' + ic(p) + (want ? '<em>нужно</em>' : '') + '</span>'; }).join('');
+      const thr = typeof z.threat === 'string' ? '<span class="th">' + esc(z.threat) + '</span>' : (z.threats || (ZONE_THREAT[g] || [])[zi] || []).map(t => '<span class="th' + ((typeof ENEMIES !== 'undefined' && ENEMIES[t] && ENEMIES[t].boss) ? ' boss' : '') + '">' + ENAME(t) + '</span>').join('');
+      const act = d ? (d.open ? 'setDrop' : 'why') : '', why = d && !d.open ? (d.why || (MAPS[g].boss && boss ? 'Пешком можно. Для въезда нужен трос Бригадира' : 'Высадка закрыта')) : '';
+      const arg = d ? (d.open ? g + ':' + d.index : why) : '';
+      h += '<div class="node v4' + (ZONE_ART[g] ? '' : ' art-' + g) + (isCur ? ' cur' : '') + (d && !d.open ? ' locked' : '') + (d ? ' drop' : '') + (qt ? ' qt' : '') + '"' + '' + (act ? ' data-act="' + act + '" data-arg="' + esc(arg) + '"' : '') + (ZONE_ART[g] ? ' style="background-image:linear-gradient(rgba(16,21,29,.35),rgba(16,21,29,.55) 45%,rgba(16,21,29,.86)),url(assets/ui/zone-' + g + '-' + zi + '.jpg)">' : '>') +
+        '<div class="nh"><b>' + (zi + 1) + '</b><span>' + z.name + '</span>' + (boss && MAPS[g].boss ? '<span class="nboss">' + ic('skull') + '</span>' : '') + '</div>' +
+        (typeof z.goal === 'string' && z.goal ? '<div class="ng">' + esc(z.goal) + '</div>' : '') + forkHtml(M, g, zi) +
+        (thr && !(FORK[g] && FORK[g].zone === zi) ? '<div class="nt">' + thr + '</div>' : '') +   // на развилке угрозы уже названы в ветках
+
         '<div class="nl">' + (z.res || []).map(r => '<span class="lr">' + ic(r) + '</span>').join('') + parts + '</div>' +
-        (d ? '<span class="pin' + (isCur ? ' on' : '') + '">' + (d.open ? ic('truck') : ic('lock')) + '<i>' + (isCur ? 'высадка' : d.open ? 'сюда' : 'закрыто') + '</i></span>' : '') +
-        (qt ? '<span class="nq">' + ic(qn.icon) + '<i>' + (qw.res ? 'за ' + lower(RES[qw.res] ? (RES[qw.res].acc || RES[qw.res].name) : qw.res) : 'задание') + '</i></span>' : '') +
+        (d ? '<span class="pin' + (isCur ? ' on' : '') + (d.open ? '' : ' off') + '">' + (d.open ? ic('truck') : ic('lock')) + '<i>' + (isCur ? 'высадка · ' + callTime(d.index, d) + '\u00a0с' : d.open ? 'сюда · ' + callTime(d.index, d) + '\u00a0с' : 'пешком') + '</i></span>' : '') +
+        (qt ? '<span class="nq">' + ic(qn.icon) + '<i>цель</i></span>' : '') +
         (zi === doorZone ? '<span class="ndoor ' + doorSt + '" data-act="why" data-arg="' + esc(doorTx || '') + '">' + ic(onSaw ? 'door' : 'key_firepost') + '</span>' : '') +
+        (d && !d.open ? '<div class="nwhy">' + esc(why) + '</div>' : '') +
         '</div>';
     }
     h += '</div>';
-    return sheet({ title: 'Вылазка', icon: ic('route'), tabs: gt, body: h, foot });
+    // 4. путь домой
+    // короткий путь (лоток / дрезина): ядро отмечает I.shortcut после первого проезда — «Путь знаком»
+    const ways = [{ t: 'Пикап у ворот — встань на площадку' }].concat((MAPS[g].shortcuts || []).map((sc, i) => ({ t: (HOME_WAY_OF[g] && HOME_WAY_OF[g][sc.kind]) || HOME_WAY[sc.kind] || (sc.kind + ' домой'), known: i === 0 && !!I.shortcut })));
+    h += '<div class="sect">Обратно</div><div class="homeway">' + ways.map(w => '<span' + (w.known ? ' class="known"' : '') + '>' + ic('truck') + '<i>' + w.t + '</i>' + (w.known ? '<em>✓ Путь знаком</em>' : '') + '</span>').join('') + '</div>';
+    return sheet({ title: region, icon: ic('route'), tabs: gt, body: h, foot });
   }
-  // с чем еду: оружие, оснастка, расходники — тап открывает «Старт» верстака
+  // с чем еду: оружие, два приёма, оснастка, расходники — тап открывает комплект поверх карты и возвращает сюда же
   function loadStrip(M){
     const L = M.loadout || {}, w = L.weapon || 'bat', gr = L.gear, cons = L.cons || [];
+    const sk = skillsOn(M, w);
     const slot = (id, kind, empty) => '<span class="ls' + (id ? '' : ' empty') + '">' + (id ? UI.art(id, { size: 'xs', kind }) : '<span class="art xs">' + empty + '</span>') + '</span>';
-    return '<div class="lstrip" data-act="open" data-arg="bench-start"><span class="pl">С собой</span>' + slot(w, 'weapon') + slot(gr, 'gear', '—') + (cons.length ? cons.map(c => slot(c, 'recipe')).join('') : slot(null, '', '—')) + '<span class="go">›</span></div>';
+    return '<div class="lstrip" data-act="kit"><span class="pl">С собой</span>' + slot(w, 'weapon') + (sk.length ? '<span class="lsk">' + sk.map(o => '<span>' + esc(o.name) + '</span>').join('') + '</span>' : '') + slot(gr, 'gear', '—') + (M.made && M.made.pulse ? '<span class="ls' + ((M.ammo || 0) > 0 ? '' : ' empty spent') + '">' + UI.art('pulse', { size: 'xs', kind: 'weapon' }) + '<b>' + (M.ammo || 0) + '</b></span>' : '') + (cons.length ? cons.map(c => ((M.cons || {})[c] || 0) > 0 ? slot(c, 'recipe') : '<span class="ls empty spent" title="' + esc(nm(c)) + ' — закончился"><span class="art xs">' + UI.icon(c) + '</span><b>0</b></span>').join('') : '') + '<span class="go">›</span></div>';
   }
+  function skillsOn(M, w){ const l = typeof Pact !== 'undefined' ? Pact.skills(M, w) : []; return (l || []).filter(o => o.on); }
 
-  // --- итог рейда: добыча прилетает счётчиком; потерянное — отдельно и спокойно; что дальше — одной строкой ---
+  // --- итог рейда (§6 «Первым показывать, что изменилось»): сначала новое навсегда и следующее действие, потом добыча;
+  // при гибели — что потеряно и где искать, рядом — что сохранено, кнопка «Повторить». Пример (preview) помечен. ---
+  const UNLOCK_OF = { axehead: 'axe', pneumo: 'nailer', disc: 'disc', coil: 'coil' };   // запасной путь: старое ядро не отдаёт unlocked
+  const TROPHY = { cable: ['Трос Бригадира', 'Боковые въезды открыты: высадка у площадки'], suspension: ['Подвеска Вожатого', 'Пикап выдержит дорогу: открыта Промзона. Пригород остаётся — вернуться можно всегда'] };
+  const PLACE_OF_KEY = 'Диспетчерская · ремзона депо';
+  function equipBtn(M, id){
+    const o = call('loadoutOptions', {}, M) || {}, isW = !!(tbl('WEAPONS') || {})[id], L = M.loadout || {};
+    const avail = [].concat(isW ? o.weapons || o.weapon || [] : o.gear || []).some(x => (x.id || x) === id);
+    if ((isW ? L.weapon : L.gear) === id) return stamp(isW ? 'В руке' : 'В рюкзаке');
+    return avail ? btn('equip', id, isW ? 'Взять в руку' : 'Взять с собой', 'small green') : '';   // название вещи — в заголовке карточки
+  }
   function resultScreen(sum){
     const won = sum.outcome === 'won', M = G.M;
     const grp = sum.group || sum.mapId, gname = MAPS[grp] ? MAPS[grp].name : '';
     const tm = Math.floor((sum.t || 0) / 60) + ':' + String(Math.floor((sum.t || 0) % 60)).padStart(2, '0');
-    let h = '<div class="stats"><span class="tag">' + gname + (sum.depth != null ? ' · глубина ' + (sum.depth + 1) : '') + '</span><span class="tag">⏱ ' + tm + '</span><span class="tag">' + ic('skull') + (sum.kills || 0) + '</span></div>';
+    let h = (sum.preview ? '<div class="why prev"><span>Пример итога для проверки экрана — это не ваша вылазка</span></div>' : '') +
+      '<div class="stats"><span class="tag">' + gname + (sum.depth != null ? ' · глубина ' + (sum.depth + 1) : '') + '</span><span class="tag">⏱ ' + tm + '</span><span class="tag">' + ic('skull') + (sum.kills || 0) + '</span></div>';
+    const parts = sum.parts || (sum.uniq ? [sum.uniq] : []), lostParts = sum.lostParts || (sum.lostUniq ? [sum.lostUniq] : []);
+    // 1. новое навсегда — с действием
+    const news = [];
+    const unl = Array.isArray(sum.unlocked) ? sum.unlocked.slice() : parts.map(p => UNLOCK_OF[p]).filter(id => id && call('isMade', false, M, id));
+    for (const id of unl) news.push(id === 'pulse'
+      ? { icon: 'pulse', kind: 'weapon', name: 'Импульсник', line: 'Открыт навсегда. Доп. слот поверх оружия: кнопка огня справа, заряды тратятся только при выстреле.', act: stamp('Всегда с собой'), key: 'unl:pulse' }
+      : { icon: id, kind: (tbl('WEAPONS') || {})[id] ? 'weapon' : 'gear', name: short(id), line: 'Открыто навсегда. Можно брать в каждую поездку.', act: equipBtn(M, id), key: 'unl:' + id });
+    if (won && sum.ammoGained > 0) news.push({ icon: 'ammo', kind: 'part', name: 'Заряды +' + sum.ammoGained, line: 'Запас дома: ' + ((M.ammo != null ? M.ammo : '') + '') + (sum.ammoSpent > 0 ? ' · потрачено в пути ' + sum.ammoSpent : ''), key: 'ammo' });
+    if (sum.key) news.push({ icon: 'key_firepost', name: 'Ключ дома · пост доступен', line: 'Пожарный пост лесопилки: топор и журнал частот' });
+    // новый приём за мастерство (ядро пишет в notes «Новый приём · Имя») — наверх, с переходом к паре
+    for (const n of sum.notes || []){ const m = /^Новый приём · (.+)$/.exec(n); if (m) news.unshift({ icon: (M.loadout && M.loadout.weapon) || 'axe', kind: 'weapon', name: 'Новый приём · ' + m[1], line: 'Открыт навсегда. Поставь в пару — у рации или в «С собой».', act: btn('kit', null, 'К приёмам', 'small teal'), key: 'skill:' + m[1] }); }
+    // трофей — одна карточка (трос сам по себе и есть новая высадка: без отдельной «Новой высадки» и без заметки)
+    if (sum.trophy){ const t = TROPHY[sum.trophy] || [nm(sum.trophy), '']; news.push({ icon: sum.trophy === 'cable' ? 'route' : 'truck', name: t[0], line: t[1] }); }
+    else if (sum.newDrop !== null && sum.newDrop !== undefined) news.push({ icon: 'drop', name: 'Новая высадка!', line: 'Следующий рейд можно начать глубже' });
+    for (const d of sum.doorOpened || []) news.push({ icon: 'door', name: 'Дверь открыта навсегда', line: d === 'firepost' ? 'Пожарный пост лесопилки' : d });
+    if (sum.contact) news.push({ icon: sum.contact, name: 'Новая частота: ' + nm(sum.contact), line: 'Дома выйдет на связь по рации' });
+    for (const p of parts) if (!UNLOCK_OF[p] || !unl.includes(UNLOCK_OF[p])) news.push({ icon: p, name: nm(p), line: unl.length || !UNLOCK_OF[p] ? 'Повтор — пойдёт на сырьё' : (Array.isArray(sum.unlocked) ? 'Деталь дома' : 'Деталь дома — на верстаке') });
+    for (const b of sum.blueprints || []) news.push({ icon: b, name: 'Чертёж: ' + nm(b), line: 'Изучи на верстаке' });
+    if (news.length) h += '<div class="sect">' + (won ? 'Теперь ваше' : 'Сохранено') + '</div>' + news.map(q => icard(Object.assign({ r: 'gold', cls: 'rare', full: true }, q))).join('');
+    // выбор награды за повторного босса (§9 этап 3: chooseBossReward)
+    // до выбора — два варианта по половине ряда с полным текстом; после — одна статичная строка (выбор берём и из квитанции ядра:
+    // повторное открытие итога не возвращает к выбору)
+    const rec = M.receipts && sum.raidId != null ? M.receipts[sum.raidId] : null, bossCh = sum.rewardChoice || (rec && rec.rewardChoice) || null;
+    const bossOpen = won && Array.isArray(sum.rewardOptions) && sum.rewardOptions.length > 0 && !bossCh;
+    const resName = r => lower(RES[r] ? RES[r].name : nm(r));
+    if (bossOpen)
+      h += '<div class="bosspick" id="bossPick"><div class="sect">Награда за босса · выбери одну</div><div class="tiles t2 brw">' + sum.rewardOptions.map(r => '<div class="tile" data-act="bossReward" data-arg="' + esc(sum.raidId + ':' + r) + '">' + UI.art(r, { size: 'sm' }) + '<span class="tn">+' + (sum.rewardAmount || '') + ' ' + resName(r) + '</span></div>').join('') + '</div></div>';
+    else if (won && bossCh) h += '<div class="bossdone">' + ic(bossCh) + '<span>Награда за босса · <b>+' + (sum.rewardAmount || (rec && rec.rewardAmount) || '') + ' ' + resName(bossCh) + '</b></span></div>';
+    // награды целей, выданные этой вылазкой
+    const rw = (sum.rewards || []).filter(x => x && x.id !== 'bossPick' && x.reward && Object.keys(x.reward).length);   // выбор за босса — своей строкой выше
+    if (rw.length) h += '<div class="sect">За цели</div><div class="loot">' + rw.map(x => Object.keys(x.reward).map((r, i) => '<span class="lt" style="--i:' + i + '">' + UI.art(r === 'tokens' ? 'token' : r, { size: 'sm' }) + '<b class="num">+' + x.reward[r] + '</b></span>').join('')).join('') + '</div>';
+    // 2. добыча
     const g = sum.gained || {}, l = sum.lost || {};
     const gl = Object.keys(g).filter(r => g[r] > 0), ll = Object.keys(l).filter(r => l[r] > 0);
     if (gl.length) h += '<div class="sect">Добыча</div><div class="loot">' + gl.map((r, i) => '<span class="lt" style="--i:' + i + '">' + UI.art(r, { size: 'sm' }) + '<b class="num" data-count="' + g[r] + '" data-pre="+">+' + g[r] + '</b></span>').join('') + '</div>';
-    const rare = [];
-    for (const p of sum.parts || (sum.uniq ? [sum.uniq] : [])) rare.push({ icon: p, name: nm(p), line: 'Деталь дома — на верстаке' });
-    if (sum.key) rare.push({ icon: 'key_firepost', name: 'Ключ от поста', line: 'Дверь поста на лесопилке откроется' });
-    if (sum.newDrop !== null && sum.newDrop !== undefined) rare.push({ icon: 'drop', name: 'Новая высадка!', line: 'Следующий рейд — сразу с глубины' });
-    for (const d of sum.doorOpened || []) rare.push({ icon: 'door', name: 'Дверь открыта навсегда', line: d === 'firepost' ? 'Пожарный пост лесопилки' : d });
-    if (sum.contact) rare.push({ icon: sum.contact, name: 'Новая частота', line: 'Дома выйдем на связь: ' + nm(sum.contact) });
-    for (const b of sum.blueprints || []) rare.push({ icon: b, name: 'Чертёж: ' + nm(b), line: 'Изучи на верстаке' });
-    if (rare.length) h += '<div class="sect">Находки</div>' + rare.map(q => icard(Object.assign({ r: 'gold', cls: 'rare' }, q))).join('');
-    if (!gl.length && !rare.length && !Object.keys(sum.lost || {}).some(r => sum.lost[r] > 0) && !(sum.lostParts || []).length) h += '<p class="sub" style="margin-top:12px">' + (won ? 'Кузов пустой' : 'Ничего не нёс') + '</p>';
-    const lostParts = sum.lostParts || (sum.lostUniq ? [sum.lostUniq] : []);
-    if (ll.length || lostParts.length || sum.lostKey){
-      h += '<div class="lost"><div class="lh">Осталось на месте</div><div class="lrow">' + ll.map(r => '<span class="ci plain">' + ic(r) + l[r] + '</span>').join('') +
-        lostParts.map(p => '<span class="ci plain">' + ic(p) + '</span>').join('') + (sum.lostKey ? '<span class="ci plain">' + ic('key_firepost') + '</span>' : '') + '</div>' +
-        '<div class="ln">' + (sum.lostKey ? 'Ключ снова в диспетчерской депо. ' : '') + (lostParts.length ? 'Детали лежат там, где нашёл. ' : '') + 'Постройки и склад целы.</div></div>';
-    } else if (!won) h += '<p class="sub" style="margin-top:8px">Постройки и склад целы</p>';
-    const notes = (sum.notes || []).slice(0, 1), qn = call('questNow', null, M), next = qn ? { text: qn.text, where: qn.sub, icon: qn.icon } : (call('goals', [], M) || [])[0];
+    // 3. потери: что, где искать; при гибели — что сохранено
+    if (!won){
+      const lostK = sum.lostKey, lostT = sum.lostTrophy;
+      if (lostK || lostT || lostParts.length || ll.length || sum.lostPulse || sum.ammoLost > 0){
+        h += '<div class="lost"><div class="lh">Потеряно</div>' +
+          (lostK ? '<div class="lrow big">' + ic('key_firepost') + '<span><b>Ключ потерян</b><small>ищи там же: ' + PLACE_OF_KEY + '</small></span></div>' : '') +
+          (lostT ? '<div class="lrow big">' + ic(lostT === 'cable' ? 'route' : 'truck') + '<span><b>' + (TROPHY[lostT] || [nm(lostT)])[0] + ' потерян</b><small>босс отдаст снова — гарантия сохранена</small></span></div>' : '') +
+          (lostParts.length ? '<div class="lrow big">' + lostParts.map(p => ic(p)).join('') + '<span><b>' + lostParts.map(p => nm(p)).join(', ') + '</b><small>доставка ещё гарантирована — та же точка</small></span></div>' : '') +
+          (sum.lostPulse ? '<div class="lrow big">' + ic('pulse') + '<span><b>Импульсник потерян</b><small>гараж Промзоны отдаст снова</small></span></div>' : '') +
+          (sum.ammoLost > 0 ? '<div class="lrow">' + '<span class="ci plain">' + ic('ammo') + sum.ammoLost + '</span><span class="ln">невывезенные заряды</span></div>' : '') +
+          (ll.length ? '<div class="lrow">' + ll.map(r => '<span class="ci plain">' + ic(r) + l[r] + '</span>').join('') + '<span class="ln">груз остался за воротами</span></div>' : '') + '</div>';
+      }
+      const L = M.loadout || {}, w = L.weapon || 'bat', sk = (L.skills && (L.skills[w] || L.skills)) || [];
+      const skN = (Array.isArray(sk) ? sk : []).map(id => (typeof Game !== 'undefined' && Game.skillName ? Game.skillName(id) : id));
+      h += '<div class="kept">' + UI.art(w, { size: 'sm', kind: 'weapon' }) + '<span><b>Сохранено · ' + lower(nm(w)) + (skN.length ? ' и приёмы' : '') + '</b><small>' + (skN.length ? skN.join(' + ') + ' · ' : '') + 'постройки, склад, открытые двери</small></span></div>';
+    } else if (ll.length) h += '<div class="lost"><div class="lrow">' + ll.map(r => '<span class="ci plain">' + ic(r) + l[r] + '</span>').join('') + '<span class="ln">не поместилось</span></div></div>';
+    const temps = sum.temporary || sum.temporaryLocal || [];
+    if (temps.length) h += '<p class="sub tmpnote">' + temps.map(t => ic(t)).join('') + ' Только в этой вылазке · ' + temps.map(t => nm(t)).join(', ') + '</p>';
+    if (!gl.length && !news.length && !ll.length && !lostParts.length && !sum.lostKey && won) h += '<p class="sub" style="margin-top:12px">Кузов пустой</p>';
+    // §3 стр. 18: был обмен при полной сумке — одна короткая подсказка о следующем улучшении рюкзака (верстак · герой)
+    if (sum.bagTip && sum.bagTip.text) h += '<p class="sub bagtip" data-act="why" data-arg="' + esc('Верстак → Герой: ' + sum.bagTip.text.replace(/^Рюкзак был полон · /, '')) + '">' + ic(sum.bagTip.icon || 'rack') + '<span>' + esc(sum.bagTip.text) + '</span></p>';
+    // 4. следующая цель — уже с учётом выданного
+    const notes = (sum.notes || []).filter(n => !/Ключ доставлен|Ключ дома|Ключ потерян|Журнал частот доставлен|глубокая высадка|Трос доставлен|Подвеска доставлена|Новый приём/.test(n)).slice(0, 1);
     for (const n of notes) h += '<p class="sub note">' + n + '</p>';
-    if (next) h += '<div class="goal next' + (next.icon ? ' qg' : '') + '" data-act="why" data-arg="' + esc(next.text + (next.where ? ' · ' + next.where : '')) + '">' + (next.icon ? '<span class="gq">' + ic(next.icon) + '</span>' : '<span class="gi"></span>') + '<span><b>Дальше:</b> ' + next.text + (next.where ? '<small>' + next.where + '</small>' : '') + '</span></div>';
+    const next = typeof Pact !== 'undefined' ? Pact.activeGoal(M) : null, qn = !next && call('questNow', null, M);
+    const nx = next || (qn ? { text: qn.text, sub: qn.sub, icon: qn.icon } : (call('goals', [], M) || [])[0]);
+    if (nx) h += '<div class="goal next' + (nx.icon ? ' qg' : '') + '" data-act="why" data-arg="' + esc(nx.text + (nx.sub || nx.where ? ' · ' + (nx.sub || nx.where) : '')) + '">' + (nx.icon ? '<span class="gq">' + ic(nx.icon) + '</span>' : '<span class="gi"></span>') + '<span><b>Дальше:</b> ' + nx.text + ((nx.sub || (typeof nx.where === 'string' && nx.where)) ? '<small>' + (nx.sub || nx.where) + '</small>' : '') + '</span></div>';
     else if (sum.buildHint) h += '<p class="sub">' + sum.buildHint + '</p>';
-    return sheet({ title: won ? 'Вывезли!' : 'Не дошёл', plq: won ? 'gold' : 'red', icon: won ? ic('truck') : ic('skull'), body: h, foot: btn('home', null, 'Домой', (won ? 'green' : 'teal') + ' big') });
+    // одно следующее действие в подвале: после троса — сразу с бокового въезда; с ключом — к посту; иначе домой
+    const dropI = sum.newDrop !== null && sum.newDrop !== undefined ? sum.newDrop : sum.trophy === 'cable' ? 1 : null;
+    const nextBtn = !won ? btn('retry', grp, 'Повторить', 'teal big fit')
+      : sum.trophy === 'cable' && dropI !== null ? btn('retry', grp + ':' + dropI, 'Ехать сбоку', 'teal big fit')
+      : sum.trophy === 'suspension' && MAPS.industry ? btn('toPlace', 'industry', 'В Промзону', 'teal big fit')
+      : sum.key ? btn('toPlace', 'sawmill', 'К посту', 'teal big fit') : '';
+    // награда не выбрана — вместо «Домой» «К награде» (прокрутка и подсветка выбора): уйти и навсегда пропустить нельзя случайно
+    const foot = bossOpen ? btn('toBossPick', null, 'К награде', 'teal big fit')
+      : nextBtn ? btn('home', null, 'Домой', 'steel back') + nextBtn : btn('home', null, 'Домой', 'green big');
+    return sheet({ title: won ? 'Вывезли!' : 'Не дошёл', plq: won ? 'gold' : 'red', icon: won ? ic('truck') : ic('skull'), body: h, foot });
+  }
+
+  // --- цели (§8): все семь строк ядра goalList; любую незакрытую можно сделать текущей (selectGoal) — тап по табличке во дворе ---
+  function goalsScreen(M){
+    const l = typeof Pact !== 'undefined' ? Pact.goals(M) : [];
+    if (!l.length) return sheet({ title: 'Цели', icon: ic('route'), body: nometa('Список целей') });
+    const left = l.filter(g => !g.done).length;
+    const row = g => '<div class="grow' + (g.done ? ' done' : '') + (g.active ? ' on' : '') + '" data-act="' + (g.done ? 'why' : g.active ? 'close' : 'pickGoal') + '" data-arg="' + esc(g.done ? 'Уже сделано' : g.id) + '">' +
+      '<span class="gq">' + ic(g.icon || 'route') + '</span><span class="gt"><b>' + esc(g.text) + '</b><small>' + esc(g.sub || '') + '</small>' +
+      (!g.done && g.need > 1 ? '<span class="gbar"><i style="width:' + Math.round(Math.min(1, g.have / g.need) * 100) + '%"></i><em>' + Math.min(g.have, g.need) + '/' + g.need + '</em></span>' : '') + '</span>' +
+      '<span class="gs">' + (g.done ? '<span class="ok"></span>' : g.active ? '<span class="skon">сейчас</span>' : '<span class="btn small green">Вести</span>') + '</span></div>';
+    // порядок: текущая → ещё доступные → выполненные внизу (на 320×568 текущая видна сразу)
+    const ord = l.filter(g => g.active && !g.done).concat(l.filter(g => !g.active && !g.done), l.filter(g => g.done));
+    // все семь закрыты: новых заданий нет — рекомендация свободной вылазки (та же, что на табличке и у ворот)
+    const fg = !left && typeof freeGoal === 'function' ? freeGoal() : null;
+    const head = fg ? '<div class="grow on free" data-act="close"><span class="gq">' + ic(fg.icon) + '</span><span class="gt"><b>' + esc(fg.text) + '</b><small>' + esc(fg.sub) + ' · ворота поведут туда</small></span><span class="gs"><span class="skon">дальше</span></span></div>' : '';
+    return sheet({ title: 'Цели', icon: ic('route'), body: '<p class="skhint">' + (left ? 'Сделано ' + (l.length - left) + ' из ' + l.length + '. Выбери, к какой идём — табличка, кнопка и ворота поведут туда.' : 'Все ' + l.length + ' целей выполнены. Новых заданий нет — свободные вылазки.') + '</p><div class="goals v4">' + head + ord.map(row).join('') + '</div>', foot: btn('close', null, 'Назад', 'steel') });
   }
 
   // --- маршрутизация экранов ---
-  const SCREENS = { radio: 1, 'bench-bp': 1, 'bench-make': 1, 'bench-start': 1, hero: 1, stand: 1, lab: 1 };
+  const SCREENS = { radio: 1, 'bench-bp': 1, 'bench-make': 1, 'bench-start': 1, hero: 1, stand: 1, lab: 1, kit: 1, goals: 1 };
   function isScreen(name){ return !!SCREENS[name] || /^radio-/.test(name) || /^map-/.test(name); }
   function render(name, M){ const h = render_(name, M); S.flash = null; return h; }   // вспышка покупки — на одну перерисовку
   function render_(name, M){
@@ -402,6 +658,8 @@ const Base = (() => {
     if (name === 'bench-bp') return benchBp(M);
     if (name === 'bench-make') return benchMake(M);
     if (name === 'bench-start') return benchStart(M);
+    if (name === 'kit') return kitScreen(M);
+    if (name === 'goals') return goalsScreen(M);
     if (name === 'hero') return heroScreen(M);
     if (name === 'stand') return standScreen(M);
     if (name === 'lab') return labScreen(M);
@@ -416,7 +674,7 @@ const Base = (() => {
     const s = arg === undefined ? '' : String(arg), p = s.split(':');
     switch (a){
       case 'qty': {
-        const [cid, r, d] = p, k = 'q.' + cid + '.' + r, have = (M.store && M.store[r]) || 0;
+        const [cid, r, d] = p, k = 'q.' + cid + '.' + r, have = availOf(M, r);
         S.qty[k] = d === 'all' ? have : Math.max(0, Math.min(have, (S.qty[k] || 0) + (+d || 0)));
         return { ok: true, quiet: true };
       }
@@ -426,7 +684,7 @@ const Base = (() => {
         if (!has('sell')) return { ok: false, msg: 'Торговля — с ядром меты v0.3' };
         const got = call('sell', 0, M, cid, r, q);
         if (!ok(got)) return { ok: false, msg: reasonOf(got, 'Не продаётся') };
-        S.qty[k] = Math.min(S.qty[k], (M.store && M.store[r]) || 0);
+        S.qty[k] = Math.min(S.qty[k], availOf(M, r));
         const tok = typeof got === 'number' ? got : (got.tokens || got.got || 0);
         return { ok: true, msg: '−' + q + ' ' + UI.icon(r) + ' → +' + tok + ' ' + UI.icon('token'), log: ['sell', cid + ' ' + r + ' n=' + q + ' tokens=' + tok], sfx: 'coins' };
       }
@@ -475,6 +733,36 @@ const Base = (() => {
         const [g, i] = p; S.group = g;
         const r = has('setDrop') ? call('setDrop', false, M, g, +i) : (M.world = M.world || {}, (M.world.drop = M.world.drop || {})[g] = +i, true);
         return ok(r) ? { ok: true, log: ['drop', g + ' ' + i] } : { ok: false, msg: reasonOf(r, 'Эта высадка закрыта') };
+      }
+      case 'cancelOrder': {
+        const r = call('cancelOrder', false, M, s);
+        return ok(r) ? { ok: true, msg: 'Заказ отменён', log: ['orderCancel', s] } : { ok: false, msg: reasonOf(r, 'Отменить нельзя') };
+      }
+      case 'sample': {
+        const r = call('takeSample', false, M);
+        return ok(r) ? (S.flash = 'sample', { ok: true, msg: UI.icon('stim') + ' Проба — в расходниках на старт', log: ['sample', 'stim'], sfx: 'brew' }) : { ok: false, msg: reasonOf(r, 'Проба уже взята') };
+      }
+      case 'craftEquip': {
+        const r = call('craftAndEquip', false, M, s);
+        return ok(r) ? (S.flash = s, { ok: true, msg: nm(s) + ' — сварено и взято с собой', log: ['craftEquip', s], sfx: 'brew' }) : { ok: false, msg: reasonOf(r, lackText(M, ((call('labRecipes', [], M) || []).find(q => q.id === s) || {}).cost) || 'Места для расходников нет') };
+      }
+      case 'skill': {   // пара приёмов: w:id — взять в свободное место; w:id:out — поставить вместо out (явная замена)
+        const [w, id, out] = p, l = (typeof Pact !== 'undefined' ? Pact.skills(M, w) : []) || [], on = l.filter(q => q.on).map(q => q.id);
+        const next = out ? on.map(x => x === out ? id : x) : on.includes(id) ? on.filter(x => x !== id) : on.concat([id]).slice(-2);
+        const r = typeof Pact !== 'undefined' && Pact.setSkills(M, w, next), nmS = x => ((l.find(q => q.id === x) || {}).name || x);
+        return r ? { ok: true, msg: 'В паре: ' + next.map(nmS).join(' + '), log: ['skills', w + ' ' + next.join('+')], sfx: 'tick' } : { ok: false, msg: 'Эти приёмы вместе не работают' };
+      }
+      case 'tryMod': { S.tryMod = S.tryMod === s ? null : s; return { ok: true, quiet: true, log: ['tryMod', s + (S.tryMod ? ' open' : ' close')], sfx: 'latch' }; }
+      case 'pickGoal': {
+        const g = (typeof Pact !== 'undefined' ? Pact.goals(M) : []).find(q => q.id === s);
+        const r = typeof Pact !== 'undefined' && Pact.selectGoal(M, s);
+        return r ? { ok: true, close: true, msg: 'Цель: ' + (g ? g.text : s), log: ['goalPick', s], sfx: 'tick' } : { ok: false, msg: 'Эту цель не выбрать' };
+      }
+      case 'bossReward': {
+        const [rid, res] = p; if (!has('chooseBossReward')) return { ok: false, msg: 'Выбор награды — с новым ядром' };
+        const r = call('chooseBossReward', false, M, +rid, res);
+        if (ok(r) && typeof G !== 'undefined' && G.result){ G.result.rewardChoice = res; }
+        return ok(r) ? { ok: true, msg: '+' + ((G.result && G.result.rewardAmount) || '') + ' ' + UI.icon(res), log: ['bossReward', rid + ' ' + res], sfx: 'coins' } : { ok: false, msg: reasonOf(r, 'Награда уже выбрана') };
       }
       case 'lockedContact': { const c = contacts(M).find(q => q.id === s); return { ok: false, msg: c ? (c.hint || c.why || contactHint(s)) : contactHint(s) }; }
       case 'why': return { ok: false, msg: s };

@@ -14,7 +14,7 @@ const ICON_IDS = ['bat', 'disc', 'coil', 'nailgun', 'spring', 'washer', 'lamp', 
   'cloth', 'bolts', 'elec', 'token', 'pneumo', 'axehead', 'axe', 'nailer', 'key_firepost', 'freqlog', 'firebomb', 'stim', 'marta', 'doc', 'jacket',
   'mod_mag', 'mod_nails', 'mod_stone', 'mod_tape', 'mod_weight'];
 // синонимы: id в игре → файл иконки
-const ICON_ALIAS = { coat: 'jacket', frame: 'rack', slot_grip: 'mod_tape', slot_haft: 'mod_tape', slot_head: 'mod_nails', slot_blade: 'mod_stone', slot_mag: 'mod_mag', slot_barrel: 'mod_weight', tokens: 'token', key: 'key_firepost' };
+const ICON_ALIAS = { coat: 'jacket', frame: 'rack', slot_grip: 'mod_tape', slot_haft: 'mod_tape', slot_head: 'mod_nails', slot_blade: 'mod_stone', slot_mag: 'mod_mag', slot_barrel: 'mod_weight', tokens: 'token', key: 'key_firepost', rations: 'ration' };   // награды целей приходят как rations
 // Иконки, которых нет файлом: простые SVG в духе набора — толстая тёмная обводка, крашеные заливки, блик. viewBox 64×64,
 // без подложки: рамку редкости рисует оболочка. Появился PNG — id добавить в ICON_IDS, SVG уйдёт сама.
 const O = 'stroke="#1a140e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
@@ -35,9 +35,16 @@ const ICON_SVG = {
   door: '<rect x="14" y="6" width="36" height="52" rx="3" fill="#d4402f" ' + O + '/><rect x="19" y="11" width="26" height="20" rx="2" fill="#a82a1f"/><path d="M28 18c4 3 6 7 3 11-4-2-6-6-3-11z" fill="#ffd04a"/><circle cx="43" cy="38" r="3" fill="#ffd04a" ' + O + '/><rect x="19" y="36" width="12" height="16" rx="2" fill="#a82a1f"/>',
   lock: '<path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#1a140e" stroke-width="9"/><path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#c9d4df" stroke-width="4"/><rect x="12" y="28" width="40" height="28" rx="6" fill="#ffb02e" ' + O + '/><circle cx="32" cy="40" r="4" fill="#1a140e"/><path d="M32 42v7" stroke="#1a140e" stroke-width="4"/>',
   bed: '<rect x="8" y="26" width="48" height="24" rx="4" fill="#8a5226" ' + O + '/><path d="M12 30h40v16H12z" fill="#5b3a1c"/><path d="M20 34c0-8 4-12 4-12s4 4 4 12M36 34c0-8 4-12 4-12s4 4 4 12" fill="#79cf43" ' + O + '/>',
-  yard: '<path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" ' + O + ' stroke-width="6"/><path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" stroke="#d9a35e" stroke-width="3"/><path d="M4 32h56M4 44h56" stroke="#1a140e" stroke-width="6"/><path d="M4 32h56M4 44h56" stroke="#b9773a" stroke-width="3"/>',
+  yard: '<path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" stroke="#1a140e" stroke-width="6" stroke-linecap="round"/><path d="M6 50V24M18 50V24M30 50V24M42 50V24M54 50V24" stroke="#d9a35e" stroke-width="3"/><path d="M4 32h56M4 44h56" stroke="#1a140e" stroke-width="6"/><path d="M4 32h56M4 44h56" stroke="#b9773a" stroke-width="3"/>',
   xp: '<path d="M32 4l8 17 18 2-13 12 4 18-17-9-17 9 4-18L6 23l18-2z" fill="#ffd04a" ' + O + '/><path d="M32 14l4 9" stroke="#fff" stroke-width="3" opacity=".8"/>',
   route: '<circle cx="14" cy="50" r="7" fill="#2ec4b3" ' + O + '/><circle cx="32" cy="28" r="7" fill="#ffd04a" ' + O + '/><circle cx="50" cy="12" r="7" fill="#ff5b4a" ' + O + '/><path d="M19 45l8-12M37 23l8-7" stroke="#1a140e" stroke-width="3" stroke-dasharray="4 3"/>',
+  // v0.4: манекен (примерка), этап 4 — Промзона: импульсник, заряды, гараж, склад, эстакада
+  target: '<circle cx="32" cy="32" r="24" fill="#f2ecdf" ' + O + '/><circle cx="32" cy="32" r="15" fill="#ff5b4a" ' + O + '/><circle cx="32" cy="32" r="6" fill="#f2ecdf" ' + O + '/>',
+  pulse: '<rect x="8" y="24" width="34" height="14" rx="4" fill="#5f6b7a" ' + O + '/><rect x="38" y="27" width="18" height="8" rx="3" fill="#2ec4b3" ' + O + '/><path d="M16 38l-4 14h10l4-14" fill="#3e434a" ' + O + '/><path d="M48 18l4 6-4 0 4 6" stroke="#8fefff" stroke-width="3" fill="none"/>',
+  ammo: '<rect x="12" y="16" width="12" height="36" rx="5" fill="#2ec4b3" ' + O + '/><rect x="26" y="16" width="12" height="36" rx="5" fill="#2ec4b3" ' + O + '/><rect x="40" y="16" width="12" height="36" rx="5" fill="#2ec4b3" ' + O + '/><path d="M12 26h40" stroke="#1a140e" stroke-width="3"/>',
+  garage: '<path d="M6 30L32 10l26 20v24H6z" fill="#8a96a6" ' + O + '/><rect x="14" y="32" width="36" height="22" fill="#3e434a" ' + O + '/><path d="M14 38h36M14 44h36M14 50h36" stroke="#5f6b7a" stroke-width="3"/>',
+  warehouse: '<rect x="6" y="20" width="52" height="34" fill="#b9773a" ' + O + '/><path d="M6 20l26-12 26 12" fill="#8a5226" ' + O + '/><rect x="22" y="32" width="20" height="22" fill="#5b3a1c" ' + O + '/><path d="M22 32l20 22M42 32L22 54" stroke="#1a140e" stroke-width="2.5"/>',
+  overpass: '<path d="M4 26h56v8H4z" fill="#8a96a6" ' + O + '/><path d="M12 34v20M32 34v20M52 34v20" stroke="#1a140e" stroke-width="7"/><path d="M12 34v20M32 34v20M52 34v20" stroke="#8a96a6" stroke-width="3"/>',
 };
 function iconSvg(id){
   const body = ICON_SVG[id] || (/^slot_/.test(id) ? '<circle cx="32" cy="32" r="18" fill="#c9d4df" ' + O + '/><path d="M32 18v28M18 32h28" ' + O + '/>' : null);
@@ -76,7 +83,8 @@ function art(id, o){
   return '<span class="art' + (o.size ? ' ' + o.size : '') + (r ? ' ' + r : '') + '">' + icon(id) + (o.badge !== undefined && o.badge !== '' ? '<span class="badge dark">' + o.badge + '</span>' : '') + (o.ok ? '<span class="ok"></span>' : '') + '</span>';
 }
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="#2b2219" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
-const nameOf = id => (ITEMS[id] && ITEMS[id].name) || (RES[id] && RES[id].name) || id;
+const NAME_EXTRA = { rations: 'Паёк', ration: 'Паёк', tokens: 'Жетоны' };   // ключи наград, которых нет в ITEMS/RES
+const nameOf = id => (ITEMS[id] && ITEMS[id].name) || (RES[id] && RES[id].name) || NAME_EXTRA[id] || id;
 
 // --- изинги: один набор на весь интерфейс. CSS — переменные кривых --e-* и длительностей --d-* в ui.css; JS — Ease.
 // tween — абсолютное время (performance.now), rAF; при reduced motion сразу конечное состояние. Линейных переходов нет.
@@ -125,8 +133,8 @@ const UI = (() => {
     rationEl = el('div', 'chip', frame); rationEl.id = 'ration';
     hintEl = el('div', 'hint', frame);
     // двор: кнопка действия под большим пальцем, плашка задания под полосой ресурсов, стрелка к цели задания
-    actBtn = el('button', 'actbtn', frame); actBtn.dataset.act = 'farmAct'; actBtn.addEventListener('click', () => { if (actBtn.classList.contains('on')) Game.act('farmAct', actBtn.dataset.arg); });
-    questEl = el('div', 'qp', frame); questEl.addEventListener('click', () => { if (questEl.dataset.tip) toast(questEl.dataset.tip, 2600); });
+    actBtn = el('button', 'actbtn', frame); actBtn.dataset.act = 'farmAct'; actBtn.addEventListener('click', () => { if (actBtn.classList.contains('on')) Game.act(actBtn.dataset.mode || 'farmAct', actBtn.dataset.arg); });
+    questEl = el('div', 'qp', frame); questEl.addEventListener('click', () => { if (typeof goalList === 'function' && mode === 'farm') Game.act('goals'); else if (questEl.dataset.tip) toast(questEl.dataset.tip, 2600); });
     arrowEl = el('div', 'qarrow', layer); arrowEl.innerHTML = '<i></i>';
     // бейдж объекта, у которого стоишь, — тоже кнопка
     layer.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) Game.act(b.dataset.act, b.dataset.arg); });
@@ -169,10 +177,13 @@ const UI = (() => {
     const H = R.hero, hpK = Math.max(0, H.hp / H.hpMax);
     const hp = document.getElementById('hpBar'); if (!hp) return;
     const hpS = Math.round(hpK * 100);
+    // §6: лечение видно сразу на шкале здоровья (зелёная вспышка), урон — красная
+    if (cache.hp !== hpS && cache.hp !== undefined && R.phase === 'play'){ const up = hpS > cache.hp; hp.classList.remove('heal', 'hurt'); void hp.offsetWidth; hp.classList.add(up ? 'heal' : 'hurt'); }
     if (cache.hp !== hpS){ cache.hp = hpS; hp.firstChild.style.width = hpS + '%'; hp.lastChild.textContent = Math.max(0, Math.ceil(H.hp)) + '/' + H.hpMax; hp.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05); vig.classList.toggle('low', hpK <= CFG.RATION_AT + 0.05 && R.phase === 'play'); }
-    const xpS = Math.round(Math.min(1, H.xp / H.xpNext) * 100);
-    if (cache.xp !== xpS){ cache.xp = xpS; document.getElementById('xpBar').firstChild.style.width = xpS + '%'; }
-    set(document.getElementById('lvl'), 'lvl', String(H.level));
+    // v0.4: полоса под здоровьем — заряд особого удара (жетоны), полная — «готов»
+    const xpS = Math.round(Math.min(1, H.xp / Math.max(1e-6, H.xpNext)) * 100);
+    if (cache.xp !== xpS){ cache.xp = xpS; const xb = document.getElementById('xpBar'); xb.firstChild.style.width = xpS + '%'; xb.classList.toggle('full', xpS >= 100 && typeof goalList === 'function'); }
+    set(document.getElementById('lvl'), 'lvl', typeof goalList === 'function' || H.level <= 1 ? '' : String(H.level));   // v0.4: уровней в вылазке нет
     const sec = Math.floor(R.t); set(document.getElementById('timer'), 'timer', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
     // груз — главное, что читается в рейде: все ресурсы ядра (v0.3 — пять), детали, ключ, сведения; стартовое снаряжение не считаем
     const kitItems = (typeof KITS !== 'undefined' && H.kit && KITS[H.kit] && KITS[H.kit].items) || [];
@@ -181,7 +192,9 @@ const UI = (() => {
     let nRes = 0; for (const k in res) nRes += res[k];
     const r0 = MAPS[R.mapId].res || Object.keys(RES)[0];
     const cg = Object.keys(RES).filter(k => res[k]).map(k => '<span class="chip"' + (k === 'wood' ? ' data-r="wood"' : '') + '>' + icon(k) + res[k] + '</span>').join('') +
-      items.map(id => '<span class="chip rare">' + icon(id) + '</span>').join('') +
+      items.map(id => '<span class="chip rare' + (Game.temporary && Game.temporary(id) ? ' tmp' : '') + '">' + icon(id) + '</span>').join('') +
+      (R.hasKey && !items.some(id => /^key/.test(id)) ? '<span class="chip rare belt">' + icon('key_firepost') + '</span>' : '') +
+      (R.trophy ? '<span class="chip rare belt">' + icon(R.trophy === 'cable' ? 'route' : 'truck') + '</span>' : '') +   // трофей босса — на поясе
       (!nRes && !items.length ? '<span class="chip zero">' + icon(r0) + '0</span>' : '');
     const cgEl = document.getElementById('cargo');
     if (cache.cargo !== cg){ const grew = cache.cargoN !== undefined && nRes + items.length > cache.cargoN; cache.cargo = cg; cgEl.innerHTML = cg; cache.cargoN = nRes + items.length; if (grew && cgEl.firstChild) cgEl.firstChild.classList.add('pulse'); }
@@ -190,7 +203,7 @@ const UI = (() => {
     set(rationEl, 'ration', icon('ration') + '×' + (H.rations || 0));
     // погрузка
     const T = R.truck;
-    show(truckEl, !!T.inZone && R.phase === 'play' && (!T.state || T.state === 'parked'));
+    show(truckEl, !!T.inZone && R.phase === 'play' && (!T.state || T.state === 'parked') && !(MAPS[R.mapId] && MAPS[R.mapId].zones));   // v0.3+: погрузку показывает строка пикапа
     if (T.inZone){ const k = Math.round(Math.min(1, T.progress) * 100); if (cache.tk !== k){ cache.tk = k; truckEl.lastChild.firstChild.style.width = k + '%'; truckEl.firstChild.textContent = k < 45 ? 'Заводим…' : 'Грузимся!'; } }
     // обыск тайника
     let st = null; for (const s of R.stashes) if (!s.opened && !s.gone && s.progress > 0) st = s;
@@ -248,8 +261,34 @@ const UI = (() => {
   // подписи не налезают друг на друга: следующая, задевшая уже поставленную, поднимается над ней; рядом с героем — прозрачнее
   function worldLabels(list, avoid){
     while (labels.length < list.length) labels.push(el('div', 'wl', layer));
-    const placed = [], sw = Render.size().w, hp = avoid ? Render.project(avoid.x, avoid.y, 1) : null;
-    for (let i = 0; i < labels.length; i++){
+    const placed = [], sw = Render.size().w, hp = avoid ? Render.project(avoid.x, avoid.y, 1) : null, farmM = mode === 'farm';
+    // Двор: свободное место для подписи — между низом шапки (и счётчика пайка) и верхом таблички цели, без пересечений
+    // с уже поставленными. Препятствия — настоящие прямоугольники; интерактивные вывески ставятся первыми (кучи — после).
+    // Рейд: прежняя раскладка (только разнос с соседними подписями вверх), ничего из этого не действует.
+    const qTop = farmM && questEl && questEl.style.display !== 'none' && !questEl.classList.contains('hide') && questEl.offsetHeight ? questEl.offsetTop - 6 : null;
+    const topB = farmM && hud && hud.offsetHeight ? hud.offsetTop + hud.offsetHeight + 4 : 0;
+    const fixed = [];
+    if (farmM && rationEl && rationEl.style.display !== 'none' && rationEl.offsetWidth) fixed.push({ l: rationEl.offsetLeft - 4, r: rationEl.offsetLeft + rationEl.offsetWidth + 4, t: rationEl.offsetTop - 4, b: rationEl.offsetTop + rationEl.offsetHeight + 4 });
+    // Прямоугольник подписи во дворе — вместе с раскрытой зоной касания (.wl.far::before выходит за рамку на px/py),
+    // чтобы зоны соседних вывесок, пайка, шапки и таблички не перекрывались.
+    const GAP = 2;
+    const rectOf = (x, y, w2, h, px, py) => ({ l: x - w2 - px, r: x + w2 + px, t: y - h - py, b: y + py });
+    const hitR = (a, q) => a.l < q.r + GAP && a.r > q.l - GAP && a.t < q.b + GAP && a.b > q.t - GAP;
+    const fits = (x, y, w2, h, px, py) => { const R0 = rectOf(x, y, w2, h, px, py); if (R0.t < topB || (qTop !== null && R0.b > qTop)) return false; for (const q of fixed) if (hitR(R0, q)) return false; for (const q of placed) if (hitR(R0, q)) return false; return true; };
+    function farmY(x, y0, w2, h, px, py){
+      if (fits(x, y0, w2, h, px, py)) return y0;
+      // кандидаты: сразу под шапкой, под/над каждым препятствием в этом столбце; берём ближайший к желаемому
+      const cand = [topB + h + py];
+      for (const q of fixed.concat(placed)) if (x + w2 + px > q.l - GAP && x - w2 - px < q.r + GAP){ cand.push(q.b + GAP + 1 + h + py, q.t - GAP - 1 - py); }
+      if (qTop !== null) cand.push(qTop - py);
+      cand.sort((a, b2) => Math.abs(a - y0) - Math.abs(b2 - y0));
+      for (const c of cand) if (fits(x, c, w2, h, px, py)) return c;
+      return Math.max(topB + h + py, Math.min(qTop !== null ? qTop - py : y0, y0));   // места нет — хотя бы не под шапкой и не на табличке
+    }
+    // порядок: в дворе — сначала интерактивные (с действием), потом остальные; в рейде — как в списке
+    const order = []; for (let i = 0; i < labels.length; i++) order.push(i);
+    if (farmM) order.sort((a, b2) => ((list[a] && list[a].act) ? 0 : 1) - ((list[b2] && list[b2].act) ? 0 : 1) || a - b2);
+    for (const i of order){
       const L = list[i], e = labels[i];
       if (!L){ show(e, false); continue; }
       const p = Render.project(L.x, L.y, L.h || 2);
@@ -258,20 +297,24 @@ const UI = (() => {
       show(e, p.on); if (!p.on) continue;
       const pop = e._pop && performance.now() < e._pop;
       if (cache['wl' + i] !== L.html){ set(e, 'wl' + i, L.html); e._w = 0; } const cls = 'wl' + (L.cls ? ' ' + L.cls : '') + (pop ? ' pop' : ''); if (e.className !== cls){ const grew = cls.length > e.className.length && / near/.test(cls) && !/ near/.test(e.className); e.className = cls; e._w = 0; if (grew) e._pop = performance.now() + 420; }
-      if (L.act){ if (e.dataset.arg !== L.act){ e.dataset.act = 'farmAct'; e.dataset.arg = L.act; } const k = (L.k || 0).toFixed(2); if (e._k !== k){ e._k = k; e.style.setProperty('--k', k); } }
+      if (L.act){ const m = L.go ? 'farmGo' : 'farmAct'; if (e.dataset.arg !== L.act || e.dataset.act !== m){ e.dataset.act = m; e.dataset.arg = L.act; } const k = (L.k || 0).toFixed(2); if (e._k !== k){ e._k = k; e.style.setProperty('--k', k); } }
       else if (e.dataset.act){ delete e.dataset.act; delete e.dataset.arg; }
       if (!e._w){ e._w = e.offsetWidth || 80; e._h = e.offsetHeight || 30; }   // размер меряем только при смене текста — без пересчёта раскладки каждый кадр
       const half = e._w / 2, x = Math.max(half + 4, Math.min(sw - half - 4, p.sx));
       let y = p.sy;
-      for (let k = 0; k < 3; k++){
+      // раскрытая зона касания вывески вдали (ui.css .wl.far::before: бока −6, верх/низ −10 от внутренней рамки, бордер 2)
+      const far = farmM && / far/.test(e.className), px = far ? 4 : 0, py = far ? 8 : 0;
+      if (farmM) y = farmY(x, y, half, e._h, px, py);
+      else for (let k = 0; k < 3; k++){
         const hit = placed.find(q => Math.abs(q.x - x) < (q.w + e._w) / 2 + 2 && Math.abs(q.y - y) < (q.h + e._h) / 2 + 2);
         if (!hit) break; y = hit.y - (hit.h + e._h) / 2 - 3;
       }
-      placed.push({ x, y, w: e._w, h: e._h });
+      placed.push(Object.assign(rectOf(x, y, half, e._h, px, py), { x, y, w: e._w, h: e._h }));
       const near = hp && Math.abs(hp.sx - x) < half + 12 && hp.sy < y + 40 && hp.sy > y - e._h - 50;
       const op = near ? (L.act ? '0.7' : '0.45') : ''; if (e.style.opacity !== op) e.style.opacity = op;
       e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
     }
+    if (labels.length > list.length) for (let i = list.length; i < labels.length; i++) show(labels[i], false);
   }
   // --- всплывающие надписи (+3 доски) ---
   function float(html, x, y, vt){
@@ -310,7 +353,11 @@ const UI = (() => {
   let hold = {};
   function farm(M, F){
     const st = document.getElementById('store'); if (!st) return;
-    const keys = Object.keys(RES).concat(M.tokens !== undefined || typeof sell === 'function' ? ['tokens'] : []);
+    // §5 «Наверху только нужный запас»: ресурсы, которые есть (или летят), ресурс текущей цели, жетоны — когда есть рация или жетоны
+    let gres = null; try { const g = typeof Pact !== 'undefined' ? Pact.activeGoal(M) : null; gres = g && g.where && g.where.res; } catch (e) {}
+    const keys = Object.keys(RES).filter(r => (M.store[r] || 0) > 0 || (F && F.incoming && F.incoming[r]) || r === gres || (hold[r] || 0) > 0)
+      .concat((M.tokens || 0) > 0 || (M.built && M.built.radio) || hold.tokens ? ['tokens'] : []);
+    if (!keys.length) keys.push(gres && RES[gres] ? gres : Object.keys(RES)[0]);
     if (st._keys !== keys.join()){
       st._keys = keys.join(); st._v = {};
       st.innerHTML = keys.map(r => '<span class="chip' + (r === 'tokens' ? ' tok' : '') + '" data-r="' + r + '">' + icon(r === 'tokens' ? 'token' : r) + '<b>0</b></span>').join('');
@@ -330,11 +377,11 @@ const UI = (() => {
   // --- кнопка действия двора: { id, icon, label, sub, k (кольцо 0..1), lock, go, quest, dot } или null ---
   function farmAction(a){
     if (!a){ if (actBtn.classList.contains('on')){ actBtn.classList.remove('on'); cache.act = ''; } return; }
-    const key = [a.id, a.label, a.sub, a.dot, a.lock, a.go, a.quest, a.poor, a.icon].join('|');
+    const key = [a.id, a.label, a.sub, a.dot, a.lock, a.go, a.quest, a.poor, a.icon, a.act, a.walking].join('|');
     if (cache.act !== key){
       const was = actBtn.classList.contains('on');
-      cache.act = key; actBtn.dataset.arg = a.id;
-      actBtn.className = 'actbtn' + (a.lock ? ' lock' : a.go ? ' go' : '') + (a.quest ? ' quest' : '') + (a.poor ? ' poor' : '');
+      cache.act = key; actBtn.dataset.arg = a.id; actBtn.dataset.mode = a.act || 'farmAct';
+      actBtn.className = 'actbtn' + (a.lock ? ' lock' : a.go ? ' go' : '') + (a.quest ? ' quest' : '') + (a.poor ? ' poor' : '') + (a.walking ? ' walking' : '') + (a.build ? ' build' : '');
       actBtn.innerHTML = '<span class="ab-ic"><svg class="ab-ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25"/></svg>' + icon(a.icon) + (a.lock ? '<span class="ab-lk">' + icon('lock') + '</span>' : '') + '</span>' +
         '<span class="ab-t"><b>' + a.label + '</b>' + (a.sub ? '<small>' + a.sub + '</small>' : '') + '</span>' + (a.dot ? '<span class="dot">' + a.dot + '</span>' : '');
       void actBtn.offsetWidth; actBtn.classList.add('on');
@@ -351,7 +398,7 @@ const UI = (() => {
     const id = q ? q.id + ':' + q.i : 'hint:' + fallback;
     const k = q && q.progress ? Math.min(1, q.progress.have / Math.max(1, q.progress.need)) : null;
     const html = q ? '<span class="qp-ic">' + icon(q.icon) + '</span><span class="qp-t"><b>' + q.text + '</b><small>' + q.sub + '</small>' +
-        (k !== null ? '<span class="qp-bar"><i></i><em>' + q.progress.have + '/' + q.progress.need + '</em></span>' : '') + '</span><span class="qp-n">' + (q.i + 1) + '/' + q.total + '</span>'
+        (k !== null ? '<span class="qp-bar"><i></i><em>' + q.progress.have + '/' + q.progress.need + '</em></span>' : '') + '</span><span class="qp-n">' + (q.i + 1) + '/' + q.total + (typeof goalList === 'function' ? '<i class="qp-more">›</i>' : '') + '</span>'
       : fallback ? '<span class="qp-ic dim">' + icon('route') + '</span><span class="qp-t"><b>' + esc(fallback.split(' · ')[0]) + '</b>' + (fallback.includes(' · ') ? '<small>' + esc(fallback.split(' · ').slice(1).join(' · ')) + '</small>' : '') + '</span>' : '';
     if (qState.html !== html){
       const fresh = qState.id !== id; qState.html = html; questEl.innerHTML = html; questEl.dataset.tip = q ? q.text + ' — ' + q.sub : fallback;
@@ -370,7 +417,7 @@ const UI = (() => {
     const qb = questEl.getBoundingClientRect(), fb = frame.getBoundingClientRect();
     const st = document.getElementById('store');
     Object.keys(reward || {}).forEach((r, i) => {
-      const n = reward[r], chip = st && st.querySelector('[data-r="' + r + '"]'); hold[r] = (hold[r] || 0) + n;
+      const n = reward[r], chip = r === 'rations' ? rationEl : st && st.querySelector('[data-r="' + r + '"]'); hold[r] = (hold[r] || 0) + n;
       const f = el('div', 'qfly', frame); f.innerHTML = icon(r === 'tokens' ? 'token' : r) + '+' + n;
       const x0 = qb.left - fb.left + 40 + i * 26, y0 = qb.top - fb.top + 18, cb = chip ? chip.getBoundingClientRect() : qb, x1 = cb.left - fb.left + cb.width / 2, y1 = cb.top - fb.top + cb.height / 2;
       f.style.transform = 'translate(' + x0 + 'px,' + y0 + 'px) translate(-50%,-50%) scale(1.25)';
@@ -401,8 +448,8 @@ const UI = (() => {
   // Режим листа по ключу экрана: sheet — нижний лист базы под полосой ресурсов, dlg — диалог по центру, lvl — карточки уровня
   // поверх рейда, raid — лист рюкзака в рейде. Тело .sb прокручивается, низ .sf — главная кнопка под большим пальцем.
   let openKey = null, closeT = 0;
-  const MODE = { levelup: 'lvl', bag: 'raidsheet', bagfull: 'raidsheet', settings: 'dlg', result: 'dlg' };
-  const TAB_ORDER = ['bench-bp', 'bench-make', 'bench-start', 'hero', 'map-sawmill', 'map-depot'];
+  const MODE = { levelup: 'lvl', bag: 'raidsheet', bagfull: 'raidsheet', pause: 'dlg', settings: 'dlg', result: 'dlg' };
+  const TAB_ORDER = ['bench-bp', 'bench-make', 'bench-start', 'hero', 'map-sawmill', 'map-depot', 'map-industry'];
   function setOverlayMode(key){
     const m = MODE[key] || 'sheet';
     overlay.className = 'on ' + (m === 'raidsheet' ? '' : m);
@@ -418,6 +465,8 @@ const UI = (() => {
     card.classList.remove('go');
     if (!was){ void card.offsetWidth; card.classList.add('go'); }
     else if (!same && key && openKey && TAB_ORDER.includes(key) && TAB_ORDER.includes(openKey) && sb !== card){ sb.classList.add(TAB_ORDER.indexOf(key) > TAB_ORDER.indexOf(openKey) ? 'tabin-r' : 'tabin-l'); }
+    // новый экран: отмеченный data-focus элемент (выбранная высадка на карте) — в видимой части тела листа
+    if (!same && sb !== card){ const f = card.querySelector('[data-focus]'); if (f){ const fr = f.getBoundingClientRect(), br = sb.getBoundingClientRect(); if (fr.bottom > br.bottom - 4) sb.scrollTop += fr.bottom - br.bottom + 12; } }
     openKey = key || null;
     countUp(card);
   }
@@ -445,7 +494,7 @@ const UI = (() => {
   }
   // лист: шапка-шильдик, вкладки, прокручиваемое тело, низ с главной кнопкой
   function sheet(o){
-    return '<div class="sh"><div class="plq' + (o.plq ? ' ' + o.plq : '') + (String(o.title).length > 11 ? ' long' : '') + '">' + (o.icon || '') + '<span class="h-l">' + o.title + '</span></div></div>' +
+    return '<div class="sh"><div class="plq' + (o.plq ? ' ' + o.plq : '') + (String(o.title).length > 9 || o.tcls === 'long' ? ' long' : '') + '">' + (o.icon || '') + '<span class="h-l">' + o.title + '</span></div></div>' +
       (o.tabs || '') + '<div class="sb">' + (o.sub ? '<p class="sub">' + o.sub + '</p>' : '') + o.body + '</div>' + (o.foot ? '<div class="sf">' + o.foot + '</div>' : '');
   }
   function shapeHtml(id){
@@ -474,9 +523,12 @@ const UI = (() => {
     for (const it of B.items){
       const xs = it.cells.map(c => c % B.cols), ys = it.cells.map(c => Math.floor(c / B.cols));
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const aff = opts && opts.aff && opts.aff.includes(it.uid);
+      const aff = opts && opts.aff && opts.aff.includes(it.uid), out = opts && opts.out && opts.out.includes(it.uid);
       const kd = RES[it.id] ? 'res' : (ITEMS[it.id] && ITEMS[it.id].kind) || '';
-      h += '<div class="it ' + kd + (sel === it.uid ? ' sel' : '') + (aff ? ' aff' : '') + '" data-uid="' + it.uid + '" data-act="' + ((opts && opts.act) || 'bagSel') + '" data-arg="' + it.uid + '" style="grid-column:' + (x0 + 1) + '/' + (x1 + 2) + ';grid-row:' + (y0 + 1) + '/' + (y1 + 2) + '">' + icon(it.id) + (RES[it.id] ? '<b>' + it.n + '</b>' : '') + '</div>';
+      const tmp = it.from !== 'kit' && typeof Game !== 'undefined' && Game.temporary && Game.temporary(it.id);   // §6: «на эту вылазку» видно уже в пути
+      // §7: катушка и шайба рядом — пара подсвечена (искра перескакивает на второго)
+      const PAIR = { coil: 'washer', washer: 'coil' }, pr = PAIR[it.id] && typeof bagNeighbors === 'function' && bagNeighbors(R, it.uid).some(o => o.id === PAIR[it.id]);
+      h += '<div class="it ' + kd + (sel === it.uid ? ' sel' : '') + (aff ? ' aff' : '') + (out ? ' out' : '') + (tmp ? ' tmp' : '') + (pr ? ' pairk' : '') + (it.from === 'kit' ? ' kit' : '') + '" data-uid="' + it.uid + '" data-act="' + ((opts && opts.act) || 'bagSel') + '" data-arg="' + it.uid + '" style="grid-column:' + (x0 + 1) + '/' + (x1 + 2) + ';grid-row:' + (y0 + 1) + '/' + (y1 + 2) + '">' + icon(it.id) + (RES[it.id] ? '<b>' + it.n + '</b>' : '') + (tmp ? '<i class="tmpk">на вылазку</i>' : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -545,21 +597,52 @@ const UI = (() => {
           (it ? itemInfo(it.id, it.n, affIds) + '<div class="row" style="margin-top:8px">' + (it.cells.length > 1 ? '<button class="btn steel small" data-act="rotate" data-arg="' + it.uid + '">⟳ Повернуть</button>' : '') + '<button class="btn steel small" data-act="drop" data-arg="' + it.uid + '">Выбросить</button></div>' : ''),
         foot: '<button class="btn teal big" data-act="closeBag">В бой</button>' });
     },
+    // §5 «Обмен»: до решения видно, какие клетки освободятся, что останется на земле и чем это грозит цели.
+    // Одно подтверждение — вся замена (план ядра bagSwapPlan); тап по своей вещи — другой вариант; «Пройти мимо» — ничего не меняет.
     bagfull(R, sel){
+      const TAKE_SHORT = { disc: 'диск', coil: 'катушку', washer: 'шайбу', alarm: 'будильник', spring: 'пружину', lamp: 'фонарь', nailgun: 'гвоздомёт', pneumo: 'пневмоблок', axehead: 'топор', key_firepost: 'ключ', freqlog: 'журнал' };
       const ch = R.choice || {}, p = ch.pickup || ch.item || ch;
       const fid = p.item || p.res || p.id || '?', n = p.n || 1;
-      const it = R.bag.items.find(q => q.uid === sel);
+      const plan = typeof Pact !== 'undefined' ? Pact.swapPlan(R, sel !== null && sel !== undefined ? sel : undefined) : null;
+      const out = plan && plan.uids ? plan.uids : [], loss = (plan && plan.loss) || {};
+      const lossL = Object.keys(loss).filter(k => loss[k] > 0);
+      const low = t => String(t).charAt(0).toLowerCase() + String(t).slice(1);
+      let warn = '';
+      // цель дома (активная строка goalList): нужно amounts[r].need; есть = внесено + на складе + в рюкзаке (+ сама находка, если это сырьё)
+      try {
+        const g = typeof Pact !== 'undefined' && typeof G !== 'undefined' ? Pact.activeGoal(G.M) : null, am = g && g.raw && g.raw.amounts;
+        if (am) for (const r of lossL){ const a = am[r]; if (!a || !a.need) continue;
+          const inc = fid === r ? n : 0, have = (a.paid || 0) + (a.stored || 0) + (typeof bagCount === 'function' ? bagCount(R, r) : 0) + inc, after = have - loss[r];
+          warn += '<div>' + esc(String(g.text).split(' · ')[0]) + ' · ' + icon(r) + Math.min(have, a.need) + ' → ' + Math.max(0, Math.min(after, a.need)) + ' из ' + a.need + (after >= a.need ? ' · хватит' : ' · не хватит ' + (a.need - after)) + '</div>'; }
+      } catch (e) {}
+      const lossHtml = lossL.length ? '<div class="swapcost"><span class="sc-l">Оставишь на земле</span>' + lossL.map(k => '<span class="ci plain">' + icon(k) + (loss[k] > 1 || RES[k] ? loss[k] : '') + '</span>').join('') + '</div>' : '';
       return sheet({ title: 'Рюкзак полон', plq: 'red', icon: icon('rack'),
-        body: '<div class="sect">Находка</div>' + itemInfo(fid, n) + '<div class="sect">Освободить место — тапни свою вещь</div>' + bagGrid(R, sel, { act: 'bagfullSel' }) +
-          '<p class="sub" style="margin-top:6px">Выброшенное останется на земле</p>',
-        foot: '<button class="btn steel back" data-act="leave">Оставить</button>' + (it ? '<button class="btn green" data-act="swap" data-arg="' + it.uid + '">Взять вместо «' + nameOf(it.id) + '»</button>' : '') });
+        body: '<div class="sect">Находка</div>' + itemInfo(fid, n) +
+          '<div class="sect">' + (out.length ? 'Освободится — красные клетки' : 'Освободить место — тапни свою вещь') + '</div>' + bagGrid(R, sel, { act: 'bagfullSel', out }) +
+          lossHtml + (warn ? '<div class="swapwarn">' + warn + '</div>' : '') +
+          '<p class="sub" style="margin-top:6px">Тап по своей вещи — поменять другую. Бой на паузе.</p>',
+        foot: '<button class="btn steel" data-act="leave">Пройти мимо</button>' + (out.length ? '<button class="btn green" data-act="swap" data-arg="' + (sel !== null && sel !== undefined ? sel : '') + '">Взять ' + esc(TAKE_SHORT[fid] || low(nameOf(fid))) + '</button>' : '') });
+    },
+    // пауза: после сворачивания и перезагрузки вылазка ждёт здесь (§6 «Возврат»)
+    pause(R, o){
+      o = o || {}; const g = o.goal, T = o.truck, t = Math.floor(R.t || 0);
+      const res = {}; for (const it of R.bag.items) if (RES[it.id]) res[it.id] = (res[it.id] || 0) + it.n;
+      const cargo = Object.keys(res).map(k => '<span class="ci plain">' + icon(k) + res[k] + '</span>').join('') + R.bag.items.filter(it => !RES[it.id] && it.from !== 'kit').map(it => '<span class="ci plain">' + icon(it.id) + '</span>').join('') + (o.key ? '<span class="ci plain belt">' + icon('key_firepost') + '<small>ключ</small></span>' : '') + (R.trophy ? '<span class="ci plain belt">' + icon(R.trophy === 'cable' ? 'route' : 'truck') + '<small>' + (R.trophy === 'cable' ? 'трос' : 'подвеска') + '</small></span>' : '') + (R.ammo > 0 || R.hasPulse ? '<span class="ci plain">' + icon('ammo') + (R.ammo || 0) + '</span>' : '');
+      const zn = MAPS[R.mapId] && MAPS[R.mapId].zones && MAPS[R.mapId].zones[R.zone || 0];
+      return sheet({ title: 'Пауза', icon: icon('route'),
+        body: '<div class="stats"><span class="tag">' + esc((MAPS[R.mapId] || {}).name || '') + (zn ? ' · ' + esc(zn.name) : '') + '</span><span class="tag">⏱ ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') + '</span><span class="tag">' + icon('heart') + Math.ceil(R.hero.hp) + '/' + R.hero.hpMax + '</span></div>' +
+          (g ? '<div class="goal qg"><span class="gq">' + icon(g.icon || 'route') + '</span><span><b>' + esc(g.text) + '</b>' + (g.need > 1 ? '<small>' + Math.min(g.have, g.need) + ' из ' + g.need + '</small>' : '') + '</span></div>' : '') +
+          '<div class="sect">Груз</div><div class="cost">' + (cargo || '<span class="ln">пусто</span>') + '</div>' +
+          (T && T.state === 'coming' ? '<p class="sub">Пикап будет через ' + Math.ceil(T.left) + ' с</p>' : T && T.state === 'parked' ? '<p class="sub">Пикап ждёт на площадке</p>' : ''),
+        foot: '<button class="btn steel back" data-act="abandon">Бросить</button><button class="btn teal big fit" data-act="resume">Продолжить</button>' });
     },
     settings(G){
       const s = G.settings, inRaid = !!(G.R && G.base === 'raid');
       return sheet({ title: 'Настройки', icon: GEAR_SVG.replace('width="24" height="24"', 'class="gear"'),
-        body: '<div class="toggle"><span>Звук</span><button class="sw' + (s.muted ? '' : ' on') + '" data-act="mute" aria-label="Звук"></button></div>' +
-          '<div class="toggle"><span>Меньше движения</span><button class="sw' + (s.reducedMotion ? ' on' : '') + '" data-act="rm" aria-label="Меньше движения"></button></div>' +
-          '<div class="sect">Для плейтеста</div><div class="cheats">' +
+        body: '<div class="sect">Игра</div><div class="toggle"><span>Звук</span><button class="sw' + (s.muted ? '' : ' on') + '" data-act="mute" aria-label="Звук"></button></div>' +
+          '<div class="toggle"><span>Вибрация</span><button class="sw' + (s.noVibe ? '' : ' on') + '" data-act="vibe" aria-label="Вибрация"></button></div>' +
+          '<div class="toggle"><span>Меньше движения<small>без тряски и вспышек, контур цели остаётся</small></span><button class="sw' + (s.reducedMotion ? ' on' : '') + '" data-act="rm" aria-label="Меньше движения"></button></div>' +
+          '<div class="sect sep">Для плейтеста · не для игры</div><div class="cheats">' +
           '<button class="btn dash" data-act="demo">Демо-рейд: диск в первой мастерской</button>' +
           '<button class="btn dash" data-act="give">+10 каждого ресурса, +20 жетонов</button>' +
           '<button class="btn dash" data-act="unlock">' + (G.M && G.M.unlockAll ? 'Всё открыто ✓ (ещё раз)' : 'Открыть всё: чертежи, высадки, двери') + '</button>' +
@@ -587,5 +670,5 @@ const UI = (() => {
     return '';
   }
   function card_(name, ...a){ open(CARDS[name](...a), name); }
-  return { farmAction, questPlaque, questDone, questArrow, init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, art, sheet, show, rarityOf, get overlayOn(){ return overlay.classList.contains('on'); } };
+  return { perkImg, farmAction, questPlaque, questDone, questArrow, init, setMode, raid, farm, hint, banner, worldLabels, float, updateFloats, clearFloats, toast, fade, open: card_, openHtml, close, nearestNeed, icon, art, sheet, show, rarityOf, get overlayOn(){ return overlay.classList.contains('on'); } };
 })();

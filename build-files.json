@@ -1,5 +1,5 @@
 {
-  "saveVersion": 3,
+  "saveVersion": 4,
   "files": [
     {
       "file": "assets/icons/alarm.png",
@@ -533,8 +533,8 @@
     },
     {
       "file": "src/app.js",
-      "bytes": 78623,
-      "sha256": "d23252b860e1552e0a4c4068502175b79de22524b17e3ccbcd6dd847c65f0e94"
+      "bytes": 115381,
+      "sha256": "7d0c387c9a03e9ce4162267a37afffbda0be49e61349ba44382942ec9b6f8e63"
     },
     {
       "file": "src/assets.js",
@@ -543,33 +543,33 @@
     },
     {
       "file": "src/audio.js",
-      "bytes": 24009,
-      "sha256": "6c2d070df98d4821de7a0e3f0e549180991606e96a5e82b180d12d3e03c27c25"
+      "bytes": 27636,
+      "sha256": "7c69efcf0060cf81fc7ae995622e3287bf319b5b7bfc9655c29280ba2288e2f8"
     },
     {
       "file": "src/base.css",
-      "bytes": 17184,
-      "sha256": "b1d0405044ad1d53dcd34d9a705bdfd1692623b125292311093a3e5fb269505e"
+      "bytes": 34382,
+      "sha256": "b7e192160afe2cd851ad9ab784f5ab75ea446be86f63dc1149d47e5d22f38014"
     },
     {
       "file": "src/baseui.js",
-      "bytes": 52924,
-      "sha256": "14e06c435c25a62e1a1d2ea233690fbadb33e0b42fa3cf612ec391c36ea334e1"
+      "bytes": 92160,
+      "sha256": "c17596b94142dd831338ed221a26bbec180c53ecc242ff1686dbd71e51a1e5c1"
     },
     {
       "file": "src/bots.js",
-      "bytes": 17721,
-      "sha256": "4b7c3203033e2081ce08b6cba9fb3e856db8ea7b050705b5bef69381787a4c5f"
+      "bytes": 23463,
+      "sha256": "cbf6ed0e1e36a9de9f23a0d004aa871dddd5379bd59017fb8ed48f18abceecde"
     },
     {
       "file": "src/combat.js",
-      "bytes": 66534,
-      "sha256": "9e98156a0ac465d49e74b8e7157f4a8434e76130c2e2b1725d0392671c1ead41"
+      "bytes": 70173,
+      "sha256": "99197360a569af64ce8b298c2957e183a20f70e1203d582c175f97ecb33ad522"
     },
     {
       "file": "src/core.js",
-      "bytes": 107661,
-      "sha256": "3f48d7f89d7d6b550e4cac8e86e5d7caa8072d92915a5acad60f88d0d54f3a53"
+      "bytes": 118691,
+      "sha256": "79835761f4a186c68173877af9decbde316da177fee5097bebca673ec8428f54"
     },
     {
       "file": "src/fonts/nunito-cyr.woff2",
@@ -588,8 +588,8 @@
     },
     {
       "file": "src/fx.js",
-      "bytes": 22052,
-      "sha256": "25cdf05dbf8b54466073cad23ecd05bf692fd8bf18dfa5060cf3de29ffc8461e"
+      "bytes": 22649,
+      "sha256": "527f10b7bc69b197cb8b18db95fda8f0929a639226062e482ff21f6b8b95f58e"
     },
     {
       "file": "src/input.js",
@@ -598,38 +598,38 @@
     },
     {
       "file": "src/juice.js",
-      "bytes": 37994,
-      "sha256": "35ffc5997049032366def3ed738b0a40038aa38f125136d2553b1f3c7c086d18"
+      "bytes": 38647,
+      "sha256": "a166345b1c085dc73a40867cfb2b1f236a78fdb7047270a89a6efecbe825b825"
     },
     {
       "file": "src/meta.js",
-      "bytes": 28967,
-      "sha256": "0b15b28e786aaec8754b8e9b1d840b62f731b18890e55156e106da4b90a2e69b"
+      "bytes": 46974,
+      "sha256": "cf1fd3bf6416e241e564aa67faf759affd5f6bb8187736475cf86bb5c7aeb53f"
     },
     {
       "file": "src/raidx.css",
-      "bytes": 19315,
-      "sha256": "0379c55cb40dee554eac04808886788d2c8dc14691b8c36ded733bd50b3863ae"
+      "bytes": 23037,
+      "sha256": "3e4880c104dc60f0307260d4ef5a983b328a9a3823210d40a6bddde1d709930a"
     },
     {
       "file": "src/raidx.js",
-      "bytes": 110554,
-      "sha256": "51ec6dbcb99161a1a88e10437925181b67e6df586a373809f5e02cacf55d8234"
+      "bytes": 140665,
+      "sha256": "86bdaa7d3fa1baa310f61f80baef1cf276ab1e66f42924c5a0c9fbdd1c65ffa2"
     },
     {
       "file": "src/render.js",
-      "bytes": 166282,
-      "sha256": "95acd8fe6f6cbc6a483f4cd72dd004bb4cf6d4857b12f43d4361bfb856d745e5"
+      "bytes": 168663,
+      "sha256": "12c4c844dafb8bd204ed1c07fb01460febf4f959bd20797cdd3b35514d942bc0"
     },
     {
       "file": "src/ui.css",
-      "bytes": 46547,
-      "sha256": "dda23024322ce12fda079078d09a0594357ca00c3b2bc02f03a834c6b938a30d"
+      "bytes": 51541,
+      "sha256": "2a25134d539234d818363965e9cfd6c73d40f693442ce6d4749b467384813dbb"
     },
     {
       "file": "src/ui.js",
-      "bytes": 58797,
-      "sha256": "b68a5737d312ceb5baae203b97f6b3ffa568f61924f67a5414416b457c4c7a54"
+      "bytes": 72850,
+      "sha256": "a16c8d38349fb4742591554b619d058810deb9e64bdea6ab3846fb94fafe72d2"
     },
     {
       "file": "vendor/THREE-LICENSE",

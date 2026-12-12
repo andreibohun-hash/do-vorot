@@ -177,3 +177,47 @@ body.rm .rx-truck.pulse,body.rm .rx-plaque.in,body.rm .rx-find.in,body.rm .rx-ra
 @keyframes rxXps{0%{transform:scale(1.6)}100%{transform:none}}
 @media (prefers-reduced-motion: reduce){ .rx-note.in,.rx-xps.in,.rx-xpf{animation:none} }
 body.rm .rx-note.in,body.rm .rx-xps.in,body.rm .rx-xpf{animation:none}
+
+/* ---------- v0.4 (§§6–7): цель с маршрутом, строка пикапа, заряд, лечение ---------- */
+.rx-quest.flip{animation:rxFlip var(--d-m,.28s) var(--e-back,ease-out)}
+@keyframes rxFlip{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+.rx-quest .rx-qn{flex:none;font:1000 12px/14px "Nunito",sans-serif;margin-left:2px;color:#ffe08a;white-space:nowrap}
+.rx-truck.loading{box-shadow:0 0 0 2px var(--tl,#2ec4b3),0 0 10px rgba(46,196,179,.7)}
+.rx-truck.idle span{opacity:.85}
+.rx-goalE{display:flex;align-items:center;gap:2px;flex-direction:column}
+.rx-goalE img{width:26px;height:26px}
+.rx-goalE b{font:1000 11px/1 "Nunito",sans-serif;color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000}
+.wl.rx-risk{background:linear-gradient(#a8452f,#6e2618)}
+.wl small{font-weight:900;font-size:11px;padding:1px 5px;border-radius:6px;background:rgba(255,210,58,.9);color:#2b1a06;margin-left:3px}
+.bar.hp.heal{animation:rxHeal .5s ease-out}
+.bar.hp.hurt{animation:rxHurt .3s ease-out}
+@keyframes rxHeal{0%{box-shadow:0 0 0 3px #7fe05a,0 0 14px #7fe05a}100%{box-shadow:none}}
+@keyframes rxHurt{0%{box-shadow:0 0 0 3px #ff4a4a}100%{box-shadow:none}}
+.bar.xp.full{box-shadow:0 0 0 2px #ffe08a,0 0 10px rgba(255,208,74,.8)}
+.rh-lv:empty{display:none}
+.chip.tmp{box-shadow:0 0 0 2px #c9b48a;background:linear-gradient(#4a4232,#2a2418)}
+.chip.belt{border-style:dashed}
+body.rm .rx-quest.flip,body.rm .bar.hp.heal,body.rm .bar.hp.hurt{animation:none}
+@media (prefers-reduced-motion: reduce){ .rx-quest.flip,.bar.hp.heal,.bar.hp.hurt{animation:none} }
+
+/* v0.4 этап 3: имя сработавшего приёма своим цветом */
+.pk{font-weight:900}
+.pk-ram{color:#ffb060}.pk-heavy{color:#ffd23a}.pk-spin{color:#8fefff}.pk-exec{color:#ff7a6a}.pk-haste{color:#8fefff}.pk-quake{color:#e8cfa0}
+.pk-pierce{color:#e6eef5}.pk-spike{color:#fff0a0}.pk-fan{color:#ffb070}.pk-gold{color:#ffd36b}
+/* v0.4 этап 4: кнопка огня импульсника — над рюкзаком, справа; на 320×568 не заходит на расходники */
+.rx-fire{position:absolute;right:16px;bottom:calc(126px + var(--safe-b));width:68px;height:68px;z-index:6;flex-direction:column}
+.rx-fire img{width:40px;height:40px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+.rx-fire b{position:absolute;right:-6px;top:-8px;min-width:26px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:11px;border:2.5px solid var(--ink);background:var(--pn-0);color:#fff;font:1000 12px/17px "Nunito",sans-serif;text-align:center}
+.rx-fire .rx-fs{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);font:900 11px/1 "Nunito",sans-serif;color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap}
+.rx-fire.on{box-shadow:0 0 0 3px #8fefff,0 0 18px rgba(143,239,255,.7)}
+.rx-fire.on b{background:#2ec4b3;color:#10251a}
+.rx-fire.empty{filter:grayscale(1) brightness(.75)}
+@media (max-height:600px){ .rx-fire{bottom:calc(118px + var(--safe-b));width:58px;height:58px} .rx-fire img{width:34px;height:34px} }
+/* развилка у ключницы: крупная стрелка направления, крикун — красной пометкой */
+.wl .rx-arr{font-size:17px;line-height:1;margin-right:2px}
+.wl.rx-risk .rx-scr{color:#ffd23a;font-weight:900}
+.wl.rx-risk .rx-scr::before{content:"⚠ "}
+/* заряды кончились: кнопка коротко вспыхивает красным, подпись «пусто» — на ней же (в пределах экрана) */
+.rx-fire.out{animation:fireOut .5s ease-out 2}
+@keyframes fireOut{0%,100%{box-shadow:none}40%{box-shadow:0 0 0 3px #ff5b4a,0 0 14px rgba(255,91,74,.7)}}
+body.rm .rx-fire.out{animation:none}

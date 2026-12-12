@@ -5,12 +5,16 @@
 //       | 'workshop' (тайники зоны 1, станок/мастерская → пикап) | 'careful' (то же, но при низком здоровье без пайка бросает маршрут)
 //       | 'mid' (два тайника зоны 2 → короткий путь домой → пикап) | 'full' (все тайники зон по порядку → босс → глубокая площадка)
 //       | 'deep' (тайник на зону → мини-босс → вывоз с глубокой площадки, вызов пикапа) | 'boss' (сразу к боссу, после — ближняя площадка)
-//       | 'key' (депо: ключница в диспетчерской → домой коротким путём или пешком) | 'firepost' (лесопилка: дверь поста с ключом → шкаф → пикап)
+//       | 'garage', 'warehouse' (Промзона: выбранная ветка → пополнение → дрезина)
+//       | 'key' (депо: ключ и дрезина), 'keyCabinet' (ключ → шкаф → дрезина), 'cabinet' (шкаф без ключницы)
+//       | 'side' (боковой въезд, тайник и домой), 'firepost' (пожарный пост)
+//       | 'random' (брожение со сменой направления) — контроль наряду с idle
 //       | 'hold' (держится у MAPS[].arena и бьётся до гибели) | 'kite' (кружит у MAPS[].arena) — стенды связок
 const BOT_UPG = ['disc_dmg', 'bat_dmg', 'bat_speed', 'hero_hp', 'coil_spark', 'nail_rate', 'disc_cd', 'nail_pierce', 'bat_arc', 'coil_range', 'boots', 'bat_heavy', 'disc_range', 'spring_more', 'alarm_long', 'lamp_wide', 'hands', 'pockets'];
 // План бота — список шагов { kind, x, y, stand, ... }; шаг снимается, когда done(R) истинно.
 function botStash(s){ return { kind: 'stash', s, x: s.x, y: s.y, stand: CFG.STASH_R * 0.45, done: () => s.opened } }
 function botPadStep(R, i){ return { kind: 'pad', pad: i, done: () => R.phase === 'won' } }
+function botSkipStash(R){ return R.hero.hp<R.hero.hpMax*0.8; }
 function botPlan(R, policy){
   const map = MAPS[R.mapId], H = R.hero, st = R.stashes;
   const near = (list, x, y) => list.slice().sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
@@ -21,6 +25,12 @@ function botPlan(R, policy){
   if (policy === 'early') return [botStash(near(z0, H.x, H.y)[0]), home];
   if (policy === 'both') return near(z0, H.x, H.y).slice(0, 2).map(botStash).concat([home]);
   if (policy === 'workshop' || policy === 'careful') return near(z0, H.x, H.y).slice(0, 2).map(botStash).concat(ws ? [botStash(ws)] : [], [home]);
+  if (R.mapId==='industry'){
+    const sc=map.shortcuts[0];
+    const branch=policy==='warehouse' ? 'warehouse' : 'garage';
+    return [botStash(st.find(s=>s.id===branch)),botStash(st.find(s=>s.id==='supply')),
+      {kind:'ride',sc,x:sc.from.x,y:sc.from.y,stand:0.3,done:()=>!!H.ride || R.zone===0},home];
+  }
   if (policy === 'mid'){                         // зона 2: два тайника по пути → короткий путь домой → пикап у ворот
     const z1 = st.filter(s => s.zone === 1 && (s.kind === 'crate' || s.kind === 'cabinet')), g = map.gates[0], sc = map.shortcuts[0];
     const a = near(z1, g.x + g.w / 2, g.y + 4)[0], b = sc ? near(z1.filter(s => s !== a), sc.from.x, sc.from.y)[0] : null;
@@ -46,22 +56,29 @@ function botPlan(R, policy){
     if (policy === 'deep') for (const zi of [R.zone, R.zone + 1]){
       if (zi > 1) continue;
       const cand = st.filter(s => s.zone === zi && (s.kind === 'crate' || s.kind === 'cabinet'));
-      const c = near(cand, map.boss.x, map.boss.y)[0]; if (c) plan.push(botStash(c));
+      // По пути к боссу не делаем опасный крюк к шкафу с крикуном.
+      const gate=map.gates[zi];
+      const c=R.mapId==='depot' ? near(cand.filter(s=>!s.part),gate.x+gate.w/2,gate.y)[0] : near(cand,map.boss.x,map.boss.y)[0]; if (c) plan.push(botStash(c));
     }
     plan.push({ kind: 'boss', done: () => !R.boss || R.boss.state === 'dead' });
     const deep = map.pads.findIndex(p => p.unlock === 'boss'), dp = map.pads[deep >= 0 ? deep : 0];
     plan.push({ kind: 'grab', until: 0, done: () => false });   // собрать лут босса (снимается сам по таймеру)
     const z2 = near(st.filter(s => s.zone === 2 && (s.kind === 'crate' || s.kind === 'cabinet')), dp.x, dp.y)[0];
-    if (z2 && policy === 'deep') plan.push(Object.assign(botStash(z2), { skip: () => R.hero.hp < R.hero.hpMax * 0.6 }));   // тайник глубины — если здоровья хватает
+    if (z2 && policy === 'deep') plan.push(Object.assign(botStash(z2), { optional:true, skip: () => botSkipStash(R) }));   // тайник глубины — если здоровья хватает
     plan.push(botPadStep(R, deep >= 0 ? deep : 0));
     return plan;
   }
-  if (policy === 'key'){
-    const kb = st.find(s => s.kind === 'keybox'), sc = map.shortcuts[0];
-    const plan = kb ? [botStash(kb)] : [];
-    if (sc) plan.push({ kind: 'ride', sc, x: sc.from.x, y: sc.from.y, stand: 0.3, done: () => !!R.hero.ride || R.hero.y < 30 });
-    plan.push(home);
-    return plan;
+  if (policy === 'side'){
+    const s=st.find(s=>s.id===(R.mapId==='sawmill'?'dock_crate2':'station_crate2'));
+    return [botStash(s),botPadStep(R,1)];
+  }
+  if (['key','keyCabinet','cabinet'].includes(policy)){
+    const plan=[], sc=map.shortcuts[0];
+    const kb=st.find(s=>s.kind==='keybox'), cb=st.find(s=>s.part==='pneumo');
+    if (kb && policy!=='cabinet') plan.push(botStash(kb));
+    if (cb && policy!=='key') plan.push(botStash(cb));
+    if (sc) plan.push({ kind:'ride',sc,x:sc.from.x,y:sc.from.y,stand:0.3,done:()=>!!H.ride || H.y<30 });
+    plan.push(home); return plan;
   }
   if (policy === 'firepost'){
     const d = R.doors.find(q => q.id === 'firepost'), fp = st.find(s => s.kind === 'firepost');
@@ -73,7 +90,32 @@ function botPlan(R, policy){
   }
   return [home];
 }
+// Шаги замыкают ссылки на рейд. При загрузке заново связываем оставшиеся шаги с его объектами.
+function restoreBotPlan(R){
+  R.bot.plan=R.bot.plan.map(s=>{
+    if (s.kind==='pad') return botPadStep(R,s.pad);
+    if (s.kind==='stash'){
+      const step=botStash(R.stashes.find(v=>v.id===s.s.id));
+      if (s.optional) Object.assign(step,{optional:true,skip:()=>botSkipStash(R)});
+      return step;
+    }
+    if (s.kind==='boss') return {...s,done:()=>!R.boss || R.boss.state==='dead'};
+    if (s.kind==='ride') return {...s,done:()=>!!R.hero.ride || R.zone===0};
+    if (s.kind==='door'){
+      const d=R.doors.find(v=>v.id===s.d.id);
+      return {...s,d,done:()=>d.open || !R.setup.keys[d.key]};
+    }
+    return {...s,done:()=>false};
+  });
+}
 function botInput(R, policy){
+  if (policy==='random'){
+    if (!R.wander || R.t>=R.wander.until){
+      const a=R.rnd()*Math.PI*2;
+      R.wander={until:R.t+2,mx:Math.cos(a),my:Math.sin(a)};
+    }
+    return R.wander;
+  }
   if (policy === 'idle' || !policy) return { mx: 0, my: 0 };
   const B0 = R.botMemo;
   if (B0 && R.t - B0.t < CFG.BOT_THINK - 1e-9 && R.phase === 'play' && !botDanger(R)) return B0.v;
@@ -84,6 +126,11 @@ function botReach(R){ return typeof weaponReach === 'function' ? weaponReach(R) 
 function botDanger(R){
   const H = R.hero;
   for (const h of R.hazards){
+    // С битой вблизи Бригадира ищем выход из круга с учётом толпы в botDecide.
+    if (h.kind==='log' && R.weapon==='bat' && R.bot?.plan[0]?.kind==='boss' && R.boss?.state==='fight'){
+      const boss=R.zombies.find(z=>z.id===R.boss.zid);
+      if (boss && Math.hypot(H.x-boss.x,H.y-boss.y)<11) continue;
+    }
     if (!h.hitsHero || R.t > h.endAt || h.hitAt - R.t > 1.3) continue;
     const sh = h.liveShape && R.t >= h.hitAt ? h.shape : h.shape;
     if (!inShape(sh, H.x, H.y, CFG.HERO_R + 0.6)) continue;
@@ -114,15 +161,68 @@ function botDecide(R, policy){
   let step = B.plan[0] || (policy === 'hold' ? { kind: 'arena', done: () => false } : botPadStep(R, 0));
   if (B.abort && step.kind !== 'pad') step = botPadStep(R, botNearPad(R));
   if (step.kind === 'grab'){ B.grabT += CFG.BOT_THINK; if (B.grabT > 6 || !R.pickups.some(p => p.kind !== 'xp' && !p.ignore && Math.hypot(p.x - H.x, p.y - H.y) < 10)){ B.plan.shift(); step = B.plan[0] || botPadStep(R, 0); } }
+  if (step.kind==='boss' && R.boss?.state==='fight'){
+    const z=R.zombies.find(z=>z.id===R.boss.zid);
+    const dx=H.x-z.x, dy=H.y-z.y, d=Math.hypot(dx,dy)||1;
+    // С коротким взмахом обходим толпу с открытой стороны, держась у края досягаемости.
+    if (R.weapon==='bat' && d<11){
+      const close=R.zombies.filter(v=>!v.boss && !v.idle && Math.hypot(H.x-v.x,H.y-v.y)<5);
+      let best=-Infinity,dir=null;
+      for(let i=0;i<16;i++){
+        const angle=i*Math.PI/8, mx=Math.cos(angle), my=Math.sin(angle);
+        const x=H.x+mx, y=H.y+my;
+        if(inWall(R,x,y) || inWall(R,x+mx*0.6,y+my*0.6)) continue;
+        const dist=Math.hypot(x-z.x,y-z.y);
+        let score=-Math.abs(dist-(botReach(R)+0.75))-Math.max(0,2.25-dist)*5;
+        score+=(dx*my-dy*mx)/d*0.5;
+        for(const v of close) score-=Math.max(0,ENEMIES[v.type].r+1.65-Math.hypot(x-v.x,y-v.y))*2.5;
+        for(const h of R.hazards) if(h.hitsHero && h.kind==='log' && R.t<h.endAt){
+          const q=h.shape;
+          score-=Math.max(0,q.r+0.9-Math.hypot(x-q.x,y-q.y))*9;
+          if(inWall(R,x+mx*2,y+my*2)) score-=8;
+        }
+        if(score>best){best=score; dir={mx,my};}
+      }
+      if(dir) return dir;
+    }
+    // Шаг из замаха и движение вдоль края досягаемости. Не отдаём спину всей толпе.
+    if (z.windAt || d < (R.weapon==='nailer'?4:2.1)){
+      const sign=dx*(H.y-map.boss.y)-dy*(H.x-map.boss.x)>0?-1:1;
+      const ax=(dx-dy*sign*0.55)/d,ay=(dy+dx*sign*0.55)/d;
+      if (!inWall(R,H.x+ax,H.y+ay)) return {mx:ax,my:ay};
+    }
+  }
+  if (step.kind==='pad'){
+    const p=R.pads[step.pad];
+    if (step.pad===1 && T.state==='coming' && T.pad===step.pad && T.eta-R.t>2){
+      // За 25 секунд подачи в глубине нельзя стоять под укусами. Кружим сбоку от знака.
+      const a=R.t*0.68, tx=p.x+5*Math.cos(a), ty=p.y-1+4*Math.sin(a);
+      const d=Math.hypot(tx-H.x,ty-H.y)||1;
+      let mx=(tx-H.x)/d,my=(ty-H.y)/d;
+      for(const z of R.zombies){
+        if(z.idle) continue;
+        const x=H.x-z.x,y=H.y-z.y,l=Math.hypot(x,y)||1;
+        if(l<2.8){ mx+=x/l*(2.8-l); my+=y/l*(2.8-l); }
+      }
+      return {mx,my};
+    }
+    if (p?.open && Math.abs(H.x-p.x)<p.w/2-0.1 && Math.abs(H.y-p.y)<p.h/2-0.1 && (T.state!=='parked' || T.pad!==step.pad || T.armed))
+      return {mx:0,my:0};
+  }
   let goal = null, stand = 0, bossFight = false;
   // добыча на земле поблизости (не в бегстве)
   let pd = B.abort ? 3 : step.kind === 'grab' ? 12 : 9;
-  for (const p of R.pickups){ if (p.kind === 'xp' || p.ignore || p.dead || B.declined[p.id] || (p.hoverUntil && R.t < p.hoverUntil - 0.3) || (p.kind === 'res' && !bagRoom(R, p.res))) continue; const d = Math.hypot(p.x - H.x, p.y - H.y); if (d < pd){ pd = d; goal = p; } }
+  for (const p of R.pickups){
+    // По пути к тайнику не сворачиваем за случайной добычей за препятствием. Автоподбор остаётся.
+    if ((policy==='mid' || policy==='full') && step.kind==='stash' && !p.stash) continue;
+    if (step.kind==='boss' && (R.boss?.state==='fight' || !p.stash)) continue;
+    if (step.kind==='pad' && (policy==='side' || R.world.boss) && !p.stash) continue;
+    if (p.kind === 'xp' || p.ignore || p.dead || B.declined[p.id] || (p.hoverUntil && R.t < p.hoverUntil - 0.3) || (p.kind === 'res' && !bagRoom(R, p.res))) continue; const d = Math.hypot(p.x - H.x, p.y - H.y); if (d < pd){ pd = d; goal = p; } }
   if (!goal){
     if (step.kind === 'stash' || step.kind === 'door' || step.kind === 'ride'){ goal = step; stand = step.stand; }
     else if (step.kind === 'boss'){
       const z = R.boss && R.zombies.find(q => q.id === R.boss.zid);
-      if (z){ goal = { x: z.x, y: z.y }; stand = botReach(R) + ENEMIES[z.type].r * 0.5; bossFight = R.boss.state === 'fight'; }
+      if (z){ goal = { x: z.x, y: z.y }; stand = R.boss.state==='sleep' ? map.boss.r*0.85 : R.weapon==='nailer' ? botReach(R)*0.82 : botReach(R)+0.65; bossFight = R.boss.state === 'fight'; }
       else goal = { x: map.boss.x, y: map.boss.y };
     } else if (step.kind === 'pad'){
       const i = R.pads[step.pad] && R.pads[step.pad].open ? step.pad : botNearPad(R), P = R.pads[i];
@@ -143,7 +243,8 @@ function botDecide(R, policy){
   // бой: держать дистанцию оружия, отступать от вплотную подошедших; через 6 с боя — прорыв к цели на 2,5 с
   const brave = policy === 'hold' || bossFight || (!B.abort && H.hp > H.hpMax * 0.4 && !toPad);
   if (B.pushT > 0) B.pushT -= CFG.BOT_THINK;
-  if (brave && cnt && B.pushT <= 0){
+  const offTarget=bossFight && Math.hypot(H.x-goal.x,H.y-goal.y)>stand;
+  if (brave && cnt && !offTarget && B.pushT <= 0){
     B.fightT += CFG.BOT_THINK;
     if (B.fightT > (bossFight ? 30 : cnt > 4 ? 2.5 : 6)){ B.fightT = 0; B.pushT = 2.5; }
     else {
@@ -156,9 +257,9 @@ function botDecide(R, policy){
     }
   } else B.fightT = Math.max(0, B.fightT - CFG.BOT_THINK * 0.5);
   // крикун в замахе неподалёку — бежать бить
-  if (!B.abort && !toPad && cnt <= 3){ for (const z of R.zombies) if (z.type === 'screamer' && !z.idle && Math.hypot(z.x - H.x, z.y - H.y) < (z.cast ? 10 : 8)){ goal = z; stand = reach * 0.8; break; } }
+  if (!B.abort && !toPad && step.kind!=='boss' && policy!=='side' && cnt <= 3){ for (const z of R.zombies) if (z.type === 'screamer' && !z.idle && Math.hypot(z.x - H.x, z.y - H.y) < (z.cast ? 10 : 8)){ goal = z; stand = reach * 0.8; break; } }
   // опыт рядом, если вокруг спокойно
-  if (!B.abort && goal.kind !== 'stash' && step.kind !== 'boss'){
+  if (policy!=='side' && !B.abort && !toPad && goal.kind !== 'stash' && step.kind !== 'boss'){
     let best = null, bd = 4;
     for (const p of R.pickups){ if (p.kind !== 'xp') continue; const d = Math.hypot(p.x - H.x, p.y - H.y); if (d < bd && !R.zombies.some(z => !z.idle && Math.hypot(z.x - p.x, z.y - p.y) < 2.2)){ bd = d; best = p; } }
     if (best){ goal = best; stand = 0; }
@@ -176,7 +277,7 @@ function botDecide(R, policy){
   }
   // мёртвый пухляк: от запала прочь (зона приёма — в botDanger; здесь — не лезть в неё заранее)
   const atStash = stand > 0 && d <= CFG.STASH_R * 0.8 && step.kind !== 'pad';
-  const k = atStash ? 0.35 : B.pushT > 0 ? 0.25 : 0.9, al = Math.hypot(ax, ay), cap = al > 1.2 ? 1.2 / al : 1;   // в прорыве — почти не уклоняться
+  const k = offTarget ? 0.15 : atStash ? 0.35 : B.pushT > 0 ? 0.25 : 0.9, al = Math.hypot(ax, ay), cap = al > 1.2 ? 1.2 / al : 1;   // в прорыве — почти не уклоняться
   vx += ax * k * cap; vy += ay * k * cap;
   const l = Math.hypot(vx, vy);
   return l < 0.05 ? { mx: 0, my: 0 } : { mx: vx / Math.max(1, l), my: vy / Math.max(1, l) };
@@ -213,26 +314,31 @@ function botBag(R){                                // деталь, ключ, ж
   const val = (it) => (BOT_RES_VALUE[it.id] || 1) * it.n;
   const c = R.choice, res = R.bag.items.filter(it => RES[it.id]).sort((a, b) => val(a) - val(b) || a.uid - b.uid);
   const I = c.kind === 'item' ? itemDef(c.id) : null;
-  if (c.kind === 'res' && res.length){
-    const gain = (BOT_RES_VALUE[c.id] || 1) * Math.min(c.n, bagStack(R));
-    if (gain > val(res[0]) * 1.2 && res[0].id !== c.id) return { type: 'bag', action: 'swap', uid: res[0].uid };
-  }
-  const want = I && (isPart(c.id) || I.kind === 'key' || I.kind === 'intel' || I.uniq || (I.kind === 'weapon' && res.length && res[0].n <= 2));
-  if (want && res.length){
-    // сколько клеток нужно — столько пачек и выкинуть по одной (swap выкидывает одну и пробует взять)
-    return { type: 'bag', action: 'swap', uid: res[0].uid };
+  const want = I && (isPart(c.id) || I.kind==='key' || I.kind==='intel' || I.uniq);
+  if (want || c.kind==='res'){
+    const plan=want ? bagSwapPlan(R) : bagSwapPlan(R,res[0]?.uid);
+    if (plan && (want || val(c)>1.2*plan.uids.reduce((total,uid)=>total+val(bagItem(R,uid)),0)))
+      return {type:'bag', action:'swap',uids:plan.uids};
   }
   if (R.bot) R.bot.declined[c.pickup.id] = 1;
   return { type: 'bag', action: 'leave' };
 }
 function runBot(M, mapId, seed, policy, maxSec, opts){
   const R = createRaid(M, mapId, seed, opts);
+  if (!R) return null;
   const maxTicks = Math.round((maxSec || 300) / CFG.DT);
   let guard = 0;
   while (R.tick < maxTicks && R.phase !== 'won' && R.phase !== 'dead'){
     if (R.phase === 'levelup') raidCommand(R, { type: 'upgrade', i: botUpgrade(R) });
     else if (R.phase === 'bagfull'){ if (!raidCommand(R, botBag(R)) || ++guard > 50) raidCommand(R, { type: 'bag', action: 'leave' }); }
-    else stepRaid(R, botInput(R, policy));
+    else {
+      if (opts?.usePulse && policy!=='idle' && R.hasPulse && R.ammo && !R.firing) raidCommand(R,{type:'fire'});
+      if (opts?.useCons && policy!=='idle' && R.t>=1 && !R.world.consUsed){
+        const i=R.cons.findIndex(c=>c.n>0);
+        if (i>=0 && (R.hero.hp<R.hero.hpMax*0.75 || R.t>12)) raidCommand(R,{type:'cons',i});
+      }
+      stepRaid(R, botInput(R, policy));
+    }
     if (R.opts.onEvents) R.opts.onEvents(R.events);
     R.events.length = 0;
   }

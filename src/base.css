@@ -172,3 +172,203 @@ body.rm .radiobub.go,body.rm .lt,body.rm .lt.landed .art,body.rm .lp.want{animat
 @keyframes qnIn{0%{scale:.5}100%{scale:1}}
 @media (prefers-reduced-motion: reduce){ .gtab.qt::after,.node.qdrop .pin,.nq{animation:none} }
 body.rm .gtab.qt::after,body.rm .node.qdrop .pin,body.rm .nq{animation:none}
+
+/* ---------- v0.4 (§§5–6): Пригород, комплект с приёмами, итог «что изменилось», торговля излишком ---------- */
+.gtab em{position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;border:2px solid var(--ink);background:var(--gd);display:flex;align-items:center;justify-content:center}
+.gtab em img{width:18px;height:18px}
+/* выбранный въезд: сразу под целью */
+.pick{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:6px 10px 6px 6px;border-radius:14px;background:rgba(46,196,179,.14);border:2px solid var(--tl)}
+.pick .pk-ic img{width:30px;height:30px}
+.pick b{display:block;color:#fff;font-size:var(--f-m)}
+.pick small,.goal small{display:block;color:var(--tx-2);font-weight:800;font-size:var(--f-xs);line-height:1.25}
+/* угроза участка: словом и формой (не только цветом) */
+.nt{position:absolute;left:8px;top:44px;right:52px;display:flex;flex-wrap:wrap;gap:4px}
+.nt .th{padding:1px 7px 2px;border-radius:8px;background:rgba(16,21,29,.82);border:1.5px solid rgba(255,90,74,.75);color:#ffd9d2;font:900 11px/16px "Nunito",sans-serif}
+.nt .th.boss{border-style:dashed;border-color:var(--rd);color:#fff;background:rgba(120,24,18,.85)}
+.node{min-height:118px}
+.pin.off img{background:radial-gradient(circle at 50% 35%,#5a6678,#36404f)}
+.nwhy{position:absolute;left:8px;right:52px;bottom:-12px;transform:translateY(100%);font:800 var(--f-xs)/1.25 "Nunito",sans-serif;color:var(--tx-2)}
+.node.locked{margin-bottom:18px}
+.homeway{display:flex;flex-direction:column;gap:6px}
+.homeway span{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(11,15,21,.45);font-weight:800;font-size:var(--f-s)}
+.homeway img{width:24px;height:24px}
+/* «С собой»: приёмы рядом с оружием */
+.lstrip .lsk{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lstrip .lsk span{font:900 11px/14px "Nunito",sans-serif;color:#ffe9b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.skills{display:flex;flex-direction:column;gap:8px}
+.skl{position:relative;display:flex;align-items:center;gap:10px;min-height:var(--hit);padding:6px 10px 6px 6px;border-radius:14px;border:3px solid var(--ink);background:var(--pn-2);pointer-events:auto;cursor:pointer}
+.skl.on{background:linear-gradient(#3b5b4a,#24382c);box-shadow:0 0 0 3px var(--gn),0 3px 0 var(--ink)}
+.skl.locked{opacity:.75;border-style:dashed}
+.skl .art.sm img{width:100%;height:100%}
+.skl .sk-t{min-width:0}
+.skl .sk-t b{display:block;color:#fff;font-size:var(--f-m)}
+.skl .sk-t small{display:block;color:var(--tx-2);font-weight:700;font-size:var(--f-xs);line-height:1.25}
+.skl .ok{position:absolute;right:8px;top:8px}
+.pair{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(255,208,74,.12);border:2px solid var(--gd);font-weight:900;font-size:var(--f-s)}
+.pair small{display:block;font-weight:700;color:var(--tx-2);margin-top:2px}
+.tile .hot{position:absolute;top:-6px;right:-4px}
+/* итог: пример помечен; что сохранено при гибели */
+.why.prev{display:flex;margin:0 0 8px;border-color:var(--or);color:#ffe2b8}
+.kept{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border-radius:14px;background:rgba(93,143,60,.16);border:2px solid #5d8f3c}
+.kept b{display:block;color:#fff}
+.kept small{display:block;color:var(--tx-2);font-weight:700;font-size:var(--f-xs)}
+.lost .lrow.big{display:flex;align-items:center;gap:8px;margin:6px 0}
+.lost .lrow.big img{width:30px;height:30px}
+.lost .lrow.big b{display:block;color:#fff}
+.lost .lrow.big small{display:block;color:var(--tx-2);font-weight:700;font-size:var(--f-xs)}
+.tmpnote img{width:18px;height:18px;vertical-align:-4px}
+/* примерка на стенде: цифры до → после */
+.pv{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0 0 4px;font:800 var(--f-xs)/1.3 "Nunito",sans-serif;color:var(--tx-2)}
+.pv b{color:#bff0a8}
+/* узел участка v0.4: содержимое в потоке (ничего не перекрывает соседа), высадка — справа по центру */
+.route.v4{gap:10px}
+.route.v4::before{top:20px;bottom:20px}
+.node.v4{display:flex;flex-direction:column;gap:5px;min-height:0;padding:8px 58px 8px 8px;margin-bottom:0;background-size:cover;background-position:center}
+.node.v4 .nh,.node.v4 .nt,.node.v4 .nl{position:static;right:auto}
+.node.v4 .nl{min-height:34px;padding-top:6px}
+.node.v4 .pin{top:50%;bottom:auto;transform:translateY(-50%)}
+.node.v4 .nwhy{position:static;transform:none;color:#ffe2b8;text-shadow:0 1px 0 #000}
+.node.v4 .nq{top:auto;bottom:8px;right:60px}
+.node.v4.locked{margin-bottom:0}
+
+/* v0.4 этап 3: пара приёмов — явный выбор, срабатывание само */
+.skhint{margin:-2px 2px 8px;color:var(--tx-2);font-weight:700;font-size:var(--f-xs);line-height:1.3}
+.skhint b{color:#fff}
+.skl.v4{cursor:default;align-items:flex-start;padding-top:8px;padding-bottom:8px}
+.skl.v4.locked{cursor:pointer}
+.skl .skb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.skl .skb .btn{min-height:44px;padding:0 10px;font-size:var(--f-s)}
+.skl .skon{display:inline-block;padding:3px 8px;border-radius:8px;background:var(--gn);color:#10251a;font-weight:900;font-size:var(--f-xs)}
+
+/* v0.4: израсходованный расходник в полосе «С собой» — пустое место, иконка погашена, счёт 0 */
+.lstrip .ls.spent{position:relative}
+.lstrip .ls.spent .art{opacity:.32;filter:grayscale(1)}
+.lstrip .ls.spent b{position:absolute;right:-2px;bottom:-4px;font-size:11px;font-weight:900;color:var(--tx-2);text-shadow:0 1px 0 #000}
+
+/* v0.4 этап 3: экран целей — семь строк, любую незакрытую можно вести */
+.goals.v4{display:flex;flex-direction:column;gap:8px}
+.grow{display:flex;align-items:center;gap:10px;min-height:var(--hit);padding:8px 10px 8px 8px;border-radius:14px;border:3px solid var(--ink);background:var(--pn-2);pointer-events:auto;cursor:pointer}
+.grow.on{background:linear-gradient(#3b5b4a,#24382c);box-shadow:0 0 0 3px var(--gn),0 3px 0 var(--ink)}
+.grow.done{opacity:.6}
+.grow .gq{flex:none;width:40px;height:40px;display:grid;place-items:center}
+.grow .gq svg,.grow .gq img{width:32px;height:32px}
+.grow .gt{flex:1;min-width:0}
+.grow .gt b{display:block;color:#fff;font-size:var(--f-m)}
+.grow .gt small{display:block;color:var(--tx-2);font-weight:700;font-size:var(--f-xs)}
+.grow .gs{flex:none;position:relative;min-width:44px;display:flex;justify-content:flex-end}
+.grow .gs .ok{position:static}
+.grow .gbar{display:flex;align-items:center;gap:6px;margin-top:4px}
+.grow .gbar i{display:block;height:6px;border-radius:3px;background:var(--gn);max-width:120px}
+.grow .gbar em{font-style:normal;font-weight:900;font-size:var(--f-xs);color:#fff}
+.qp{cursor:pointer}
+/* v0.4 этап 3: примерка доработки на манекене */
+.trybtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;margin:4px 0;border-radius:10px;border:2px dashed rgba(255,255,255,.35);color:#fff;font-weight:800;font-size:var(--f-s);pointer-events:auto;cursor:pointer}
+.trybtn svg,.trybtn img{width:20px;height:20px}
+.tryd{margin:6px 0;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.12);pointer-events:auto;animation:tryIn .3s var(--e-back, ease-out)}
+.tryd .tr-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.tryd .tr-h svg,.tryd .tr-h img{width:22px;height:22px;animation:tryHit .5s ease-out 2}
+.tryd .tr-h small{color:var(--tx-2);font-weight:700}
+.tryd .tr-row{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:baseline;font-size:var(--f-s);color:var(--tx-2);font-weight:700}
+.tryd .tr-row b{color:#fff}.tryd .tr-row b.up{color:#8ff08a}.tryd .tr-row b.down{color:#ff9a8a}
+.tryd .tr-foe{color:#fff}
+.tryd .tr-n{margin-top:4px;font-size:var(--f-xs);color:var(--tx-2);font-weight:700}
+@keyframes tryHit{0%{transform:none}30%{transform:translateX(-3px) rotate(-8deg)}60%{transform:translateX(2px) rotate(5deg)}100%{transform:none}}
+@keyframes tryIn{from{transform:scale(.96)}to{transform:none}}
+body.rm .tryd,body.rm .tryd .tr-h svg,body.rm .tryd .tr-h img{animation:none}
+/* v0.4 этап 4: Промзона на карте — своя «картинка» градиентом (файлов нет), закрытая дорога, развилка */
+.gtab.art-industry,.node.v4.art-industry{background:linear-gradient(135deg,#6a4a36 0%,#8a5a3a 40%,#4a4640 100%)}
+.node.v4.art-industry{background:linear-gradient(rgba(16,21,29,.25),rgba(16,21,29,.6)),repeating-linear-gradient(135deg,#6a4a36 0 14px,#5e4232 14px 28px)}
+.gtab.lk span{opacity:.85}
+.gtab.lk span img{width:16px;height:16px;margin-right:4px;vertical-align:-2px}
+.lockroad{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:14px;border:3px dashed rgba(255,255,255,.3);background:rgba(0,0,0,.25);margin-bottom:10px}
+.lockroad > img{width:34px;height:34px}
+.lockroad b{color:#fff;font-size:var(--f-l)}
+.lockroad small{color:var(--tx-2);font-weight:700;font-size:var(--f-s);line-height:1.3}
+.node.v4 .ng{margin-top:4px;font-size:var(--f-xs);font-weight:800;color:#ffe08a}
+.fork{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.fork .fw{display:flex;flex-direction:column;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.15);min-width:0}
+.fork .fw b{display:flex;align-items:center;gap:4px;color:#fff;font-size:var(--f-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fork .fw b img{width:18px;height:18px;flex:none}
+.fork .fw small{color:var(--tx-2);font-weight:700;font-size:11px;line-height:1.25}
+@media (max-width:340px){ .fork{grid-template-columns:1fr} }
+.pulse-row{display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--pn-2);border:3px solid var(--ink)}
+.pulse-row b{display:block;color:#fff;font-size:var(--f-m)}
+.pulse-row small{display:block;color:var(--tx-2);font-weight:700;font-size:var(--f-xs);line-height:1.3}
+.lstrip .ls{position:relative}
+.lstrip .ls > b{position:absolute;right:-2px;bottom:-4px;font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 0 #000}
+/* этап 4: три вкладки дорог на узком экране */
+@media (max-width:380px){ .gtabs{gap:6px;padding:0 8px 6px} .gtab span{padding:3px 6px 4px;font-size:12px} .gtab em{width:20px;height:20px} }
+.go-row .btn.big.fit{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}
+/* доводка 320×568: заголовки, кнопка «Ехать» в две строки, развилка, полоса «С собой», лаборатория, итоги */
+@media (max-width:360px){ .plq.long .h-l{font-size:15px} .plq{padding-left:14px;padding-right:14px} }
+.go-row .btn.go2{flex:1;min-width:0;flex-direction:column;justify-content:center;gap:0;line-height:1;padding:4px 8px}
+.go-row .btn.go2 .gl{font-size:var(--f-xl);letter-spacing:0}
+.go-row .btn.go2 small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:900 13px/1.1 "Nunito",sans-serif;text-transform:none;letter-spacing:0;opacity:.95;margin-top:3px}
+.go-row .btn.go2 img{width:20px;height:20px}
+.fork{grid-template-columns:1fr}
+.fork .fw b{white-space:normal;overflow:visible}
+/* «С собой»: значки в первой строке, приёмы — отдельной строкой коротко */
+.lstrip{flex-wrap:wrap;row-gap:2px}
+.lstrip .lsk{order:9;flex:1 0 100%;flex-direction:row;flex-wrap:wrap;gap:2px 8px}
+.lstrip .lsk span{max-width:none}
+.lstrip .ls{flex:none}
+.lstrip .ls .art.xs{width:34px;height:34px}
+@media (max-width:360px){ .lstrip{gap:5px;padding:4px 8px} .lstrip .pl{display:none} .lstrip .ls .art.xs{width:30px;height:30px} }
+/* лаборатория: эффект целиком, кнопка — отдельной строкой под ценой */
+.icard.full .ln{-webkit-line-clamp:unset;display:block;overflow:visible}
+.icard.stack .ft{grid-column:2/span 2;grid-row:2}
+.icard.stack .act{grid-column:2/span 2;grid-row:3;justify-self:end;margin-top:4px}
+/* стенд: вкладки оружия коротко, «Примерить» в своей рамке */
+.trybtn{white-space:nowrap;max-width:100%;box-sizing:border-box}
+.tabs .tab.wide span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ndoor{width:44px;height:44px}
+/* стенд: вкладки оружия — значок над именем, ширина по слову (имя целиком на 320) */
+.tabs .tab.stw{flex:1 1 auto;flex-direction:column;gap:1px;padding:3px 6px 4px;font-size:13px;min-width:0}
+.tabs .tab.stw span{white-space:nowrap;overflow:visible;text-overflow:clip}
+.tabs .tab.stw img,.tabs .tab.stw svg{width:26px;height:26px}
+@media (max-width:360px){ .tabs .tab.stw{font-size:12px;padding:3px 3px 4px} }
+/* «Примерить» — по содержимому, высота от 44 */
+.icard .ft .trybtn{align-self:flex-start;flex:none;width:max-content;max-width:none;min-height:44px;padding:0 12px;box-sizing:border-box}
+.tryd .tr-sub{margin:-1px 0 4px;font-size:var(--f-xs);font-weight:700;color:var(--tx-2);line-height:1.25}
+.tryd .tr-row{grid-template-columns:minmax(0,1fr) auto auto auto}
+/* итог повторного босса: два варианта по половине ряда, полный текст; после выбора — одна строка */
+.tiles.t2.brw{grid-template-columns:1fr 1fr}
+.tiles.brw .tile{min-height:88px}
+.tiles.brw .tile .tn{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;text-align:center}
+.bosspick{border-radius:16px;padding:2px 0 4px}
+.bosspick.flash{animation:bossFlash .9s ease-out 2}
+@keyframes bossFlash{0%,100%{box-shadow:none}40%{box-shadow:0 0 0 3px var(--gd),0 0 18px rgba(255,208,74,.6)}}
+body.rm .bosspick.flash{animation:none;box-shadow:0 0 0 3px var(--gd)}
+.bossdone{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);color:var(--tx-2);font-weight:800;font-size:var(--f-s)}
+.bossdone img{width:28px;height:28px}
+.bossdone b{color:#fff}
+.grow.free .gs .skon{background:var(--or)}
+/* заказ сдан: одна наводка на полезный тайник прямо в карточке */
+.otip{display:flex;align-items:center;gap:6px;min-width:0;font-weight:800;font-size:var(--f-xs);color:var(--tx-2);line-height:1.25}
+.otip img,.otip svg{width:18px;height:18px;flex:none}
+/* обратный путь: короткий путь уже проезжали — отметка «Путь знаком» */
+.homeway span i{font-style:normal;flex:1 1 auto;min-width:0}
+.homeway span em{flex:none;font-style:normal;font-weight:900;font-size:var(--f-xs);color:var(--gn-hi);white-space:nowrap}
+.homeway span.known{box-shadow:inset 0 0 0 2px rgba(108,201,108,.45)}
+@media (max-width:340px){ .homeway span{flex-wrap:wrap} .homeway span em{margin-left:32px} }
+/* Промзона: снабжение у дрезины — пополнение зарядов по пути */
+.ng.sup{display:flex;align-items:center;gap:6px}
+.ng.sup img,.ng.sup svg{width:18px;height:18px;flex:none}
+/* итог: после обмена при полной сумке — одна подсказка о раме/стяжках */
+.sub.bagtip{display:flex;align-items:center;gap:8px;margin-top:10px;min-height:var(--hit);padding:4px 10px;border-radius:12px;background:rgba(11,15,21,.35);cursor:pointer;pointer-events:auto}
+.sub.bagtip img,.sub.bagtip svg{width:22px;height:22px;flex:none}
+/* продажа: строка количества (− N + все) и отдельная кнопка «Продать …» во всю ширину — до 4 цифр на 320 без наездов */
+.sellbar{flex-wrap:wrap;justify-content:center}
+.sellbar .step{flex:1 1 100%;justify-content:center}
+.sellbar .step b{flex:none;min-width:52px}
+.sellbar .step button.all{min-width:44px}
+.sellbar .btn{flex:1 1 100%;max-width:none;min-height:44px;white-space:nowrap}
+/* карта: название участка переносится (значок номера и босса на месте), метка «цель» — строкой в потоке, не поверх добычи;
+   подпись пина (высадка · N с) — в своей колонке, не наезжает на угрозы и добычу */
+.node.v4 .nh{align-items:flex-start}
+.node.v4 .nh>span:not(.nboss){min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;overflow-wrap:break-word}
+.node.v4 .nq{position:static;align-self:flex-start;margin-top:2px}
+.node.v4 .pin{right:2px;width:56px}
+.node.v4 .pin i{white-space:normal;text-align:center;line-height:1.15;max-width:56px;letter-spacing:.02em}
+.ng.tipq{display:flex;align-items:center;gap:6px;color:#bfe8ff}
+.ng.tipq img,.ng.tipq svg{width:18px;height:18px;flex:none}

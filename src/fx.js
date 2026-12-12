@@ -4,7 +4,7 @@
 const FXCFG = {
   PARTICLES: 420,     // частиц в пуле
   GRAVITY: 14,        // м/с² для осколков
-  RINGS: 14,          // колец в пуле
+  RINGS: 24,          // колец в пуле (v0.4: полосы приёмов из колец)
   ARCS: 4,            // дуг замаха
   ARC_S: 0.16,        // сколько держится дуга, с
   TRAIL: 22,          // точек в следе диска
@@ -56,18 +56,24 @@ const FX = (() => {
     a.g.position.set(x, 0.07, -y); a.g.rotation.y = aim; a.g.visible = true; a.at = vt; a.heavy = heavy; a.sx = sh[0]; a.sz = sh[1];
     a.m.material.color.setHex(heavy ? 0xffe28a : 0xffffff); a.base = heavy ? 0.65 : hit ? 0.42 : 0.22;
   }
-  // --- кольцо прогресса тайника: 32 шага, геометрии закэшированы ---
-  const ringGeoCache = {}, sharedGeo = g => { g.userData.shared = true; return g; };
-  function ringGeo(r, k){ const key = r + ':' + k; return ringGeoCache[key] || (ringGeoCache[key] = sharedGeo(new THREE.RingGeometry(r - 0.16, r, 40, 1, Math.PI / 2, -k / 32 * Math.PI * 2 || 0.0001))); }
+  // --- кольцо прогресса тайника: 32 шага. У каждого кольца — своя штатная RingGeometry на полный круг (64 сектора
+  // от «12 часов» по часовой: start π/2, length −2π; при phiSegments=1 индексы идут по секторам, 6 на сектор);
+  // заполнение — setDrawRange (2 сектора = 12 индексов на шаг 1/32). Форма не меняется — GPU не набирает новых;
+  // кольца независимы; Render.disposeObj освобождает геометрию вместе с объектом (не shared). ---
+  const RING_SEG = 64, RING_STEPS = 32, RING_IDX_PER_STEP = 6 * RING_SEG / RING_STEPS;
+  function fillRingGeo(r0, r1){ const g = new THREE.RingGeometry(r0, r1, RING_SEG, 1, Math.PI / 2, -Math.PI * 2); g.setDrawRange(0, 0); return g; }
   function makeProgressRing(r, color){
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.RingGeometry(r - 0.16, r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }));
-    const fill = new THREE.Mesh(ringGeo(r, 0), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
-    base.rotation.x = fill.rotation.x = -Math.PI / 2; fill.position.y = 0.005; g.add(base, fill); g.userData = { r, fill, k: 0 };
-    for (let k = 0; k <= 32; k++) ringGeo(r, k);
+    const fill = new THREE.Mesh(fillRingGeo(r - 0.16, r), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+    base.rotation.x = fill.rotation.x = -Math.PI / 2; fill.position.y = 0.005; fill.visible = false; g.add(base, fill); g.userData = { r, fill, k: 0 };
     return g;
   }
-  function setProgressRing(g, p){ const k = Math.max(0, Math.min(32, Math.round(p * 32))); if (g.userData.k !== k){ g.userData.k = k; g.userData.fill.geometry = ringGeo(g.userData.r, k); } g.userData.fill.visible = k > 0; }
+  function setProgressRing(g, p){
+    const k = Math.max(0, Math.min(RING_STEPS, Math.round((+p || 0) * RING_STEPS)));
+    if (g.userData.k !== k){ g.userData.k = k; g.userData.fill.geometry.setDrawRange(0, k * RING_IDX_PER_STEP); }
+    g.userData.fill.visible = k > 0;
+  }
   // --- мягкое пятно света под добычей ---
   let glowTex = null;
   function glowTexture(){

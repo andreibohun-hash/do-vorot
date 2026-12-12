@@ -20,6 +20,7 @@ const XCFG = {
   ZONE_PLAQUE_S: 1.7,   // плашка зоны на экране, с (компактная, над боем не висит)
   RADIO_S: 2.6,         // пузырь рации: база, с (+ на длину текста); 0.3.2: 3,4 → 2,6
   RADIO_CH_S: 0.028,    // + с на символ
+  RADIO_DUP_S: 12,      // одинаковая реплика рации не повторяется в течение, с
   // 0.3.2 «с учётом попапов ничего не видно»: все сообщения рейда — в одну очередь, по одному, в полосе под верхним HUD
   // (не над героем); в бою (рядом зомби) — полупрозрачнее и короче
   NOTE_S: 1.5,          // сколько держится сообщение, с (крупное — BIG_S; при очереди — короче)
@@ -35,11 +36,17 @@ const XCFG = {
   EDGE_PAD: 24,         // отступ указателей края, px
 };
 // Материал земли зоны по группе и индексу (MAPS[id].zones[i].ground, если ядро задало, — важнее)
-const XGROUND = { sawmill: ['grass', 'concrete', 'planks'], depot: ['gravel', 'pit', 'slabs'] };
-const XOUTSIDE = { sawmill: 0x6f6a5c, depot: 0x5e6670 };
+const XGROUND = { sawmill: ['grass', 'concrete', 'planks'], depot: ['gravel', 'pit', 'slabs'], industry: ['slabs', 'concrete', 'gravel'] };
+const XOUTSIDE = { sawmill: 0x6f6a5c, depot: 0x5e6670, industry: 0x5a4a40 };
+// v0.4 этап 4: Промзона — ржавый тон земли (поверх тех же текстур), эстакада и нижний путь размечены
+const XTINT = { industry: 0xd9b89a };
+// подписи тайников Промзоны (id из ядра): что внутри и зачем идти
+const XSTASH = { garage: ['garage', 'Гараж', 'импульсник · заряды'], warehouse: ['warehouse', 'Склад', 'заряды'], supply: ['ammo', 'Снабжение', 'заряды по пути'] };
 // Цвета приёмов: красный — босс, жёлтый — крик, ядовитый — взрыв пухляка, голубой — ток, рыжий — огонь
 const XHAZ = { charge: 0xff4a2a, log: 0xff6a2a, punch: 0xff3a3a, rails: 0x5fe0ff, scream: 0xffd23a, burst: 0xc6e83a, fire: 0xff8a2a };
 const XNAMES = { foreman: 'Бригадир', driver: 'Вожатый', screamer: 'Крикун', bloater: 'Пухляк' };
+// что делает босс — подпись у спящего (справка оболочки; правила в ядре)
+const BOSS_TELL = { foreman: 'рывок по прямой и бревно — уходи вбок', driver: 'разряд по рельсам — не стой на путях' };
 const XWHO = { driver: 'Водитель', ranger: 'Лесничий', marta: 'Марта', doc: 'Док' };   // кто говорит по рации (RADIO[id].who)
 
 const RaidX = (() => {
@@ -297,9 +304,37 @@ const RaidX = (() => {
     for (const c of map.rounds || []) if (Math.hypot(c.x - x, c.y - y) < c.r + pad) return true;
     return false;
   }
+  // Промзона: эстакада слева (стальной настил, перила, опоры к котловану), нижний путь справа (тёмный асфальт, лужи),
+  // таблички развилки и шевроны вглубь. Только примитивы и подписи — без новых моделей.
+  function industryDecor(G, map, ctx){
+    const fork = (map.zones || [])[1] || { y0: 28, y1: 64 }, y0 = fork.y0 + 1, y1 = fork.y1 - 1, pit = (map.walls || []).find(w => w.kind === 'pit') || { x: 18, w: 8 };
+    const Lx0 = 6, Lx1 = pit.x, Rx0 = pit.x + pit.w, Rx1 = Math.min(map.w - 4, Rx0 + 12), len = y1 - y0, cyM = -(y0 + len / 2);
+    const deck = ctx.plane(Lx1 - Lx0, len, 0x8a939b, (Lx0 + Lx1) / 2, cyM, 0.012); deck.material.transparent = true; deck.material.opacity = 0.9; G.add(deck);
+    for (let y = y0 + 1; y < y1; y += 1.2) G.add(ctx.plane(Lx1 - Lx0, 0.08, 0x5f6870, (Lx0 + Lx1) / 2, -y, 0.016));   // рифление настила
+    const low = ctx.plane(Rx1 - Rx0, len, 0x4a4640, (Rx0 + Rx1) / 2, cyM, 0.012); low.material.transparent = true; low.material.opacity = 0.85; G.add(low);
+    for (let k = 0; k < 5; k++){ const pw = 1.4 + (k % 3) * 0.6; const pm = ctx.plane(pw, pw * 0.6, 0x5d7f8f, Rx0 + 2 + (k * 3.7) % (Rx1 - Rx0 - 3), -(y0 + 3 + k * len / 5), 0.018); pm.material.transparent = true; pm.material.opacity = 0.5; G.add(pm); }
+    const parts = [];
+    for (let y = y0; y <= y1; y += 2){ parts.push(P(bx(0.12, 1.1, 0.12), 0xe0b030, [Lx1 - 0.2, 0.55, -y])); parts.push(P(bx(0.5, 1.6, 0.5), 0x7f8890, [Lx1 + 0.35, 0.3, -y])); }   // перила и опоры у котлована
+    parts.push(P(bx(0.08, 0.1, len), 0xe0b030, [Lx1 - 0.2, 1.05, cyM])); parts.push(P(bx(0.08, 0.1, len), 0x2b2b2b, [Lx1 - 0.2, 0.75, cyM]));
+    for (let y = y0; y <= y1; y += 2.5) parts.push(P(bx(0.6, 0.04, 0.3), 0xe0b030, [Rx0 + 0.5, 0.02, -y], [0, 0.6, 0]));   // жёлто-чёрная кромка нижнего пути
+    const pm_ = new THREE.Mesh(Models.merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true })); G.add(pm_);
+    // шевроны вглубь: на обоих путях
+    const chevG = new THREE.Group();
+    for (const [x, c] of [[(Lx0 + Lx1) / 2, 0xffd23a], [(Rx0 + Rx1) / 2, 0xff9a3a]]) for (let y = y0 + 3; y < y1 - 2; y += 6){
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 3), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, depthWrite: false }));
+      m.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); m.position.set(x, 0.02, -y); chevG.add(m); }
+    G.add(chevG);
+    // таблички у входа в развилку и за тайниками (дальше от камеры: при обыске спереди и сбоку не перекрывают героя)
+    const sign = (text, x, y, w, bg) => { const g = new THREE.Group(); const sg = signMesh(text, w, 0.8, bg, 0xfff4dc); sg.position.set(0, 3.1, 0); sg.rotation.x = -0.25; g.add(sg);
+      for (const e of [-1, 1]) g.add(Models.mesh(bx(0.14, 3, 0.14), 0x3e434a, [e * (w / 2 - 0.2), 1.5, 0])); g.position.set(x, 0, -y); G.add(g);
+      if (W) (W.signs || (W.signs = [])).push({ g, x, y, hw: w / 2 }); };
+    sign('ЭСТАКАДА', (Lx0 + Lx1) / 2, fork.y0 + 1.5, 4.6, 0x4f6f8f);
+    sign('НИЖНИЙ ПУТЬ', (Rx0 + Rx1) / 2, fork.y0 + 1.5, 5.4, 0x8a5226);
+    for (const s of map.stashes || []){ const X = XSTASH[s.id]; if (X) sign(X[1].toUpperCase(), s.x, s.y + 1.6, X[1].length * 0.55 + 1.2, s.id === 'garage' ? 0x2ec4b3 : 0x5f6b7a); }
+  }
   function buildWorld(R, ctx){
     freeClones();
-    const map = MAPS[R.mapId], depot = R.mapId === 'depot', G = ctx.group, r = mulberry32((R.seed ^ 0x3a7d) >>> 0), S = ctx.S;
+    const map = MAPS[R.mapId], ind = R.mapId === 'industry', depot = R.mapId === 'depot' || ind, G = ctx.group, r = mulberry32((R.seed ^ 0x3a7d) >>> 0), S = ctx.S;
     W = { R, mapId: R.mapId, map, G, depot, gates: [], doors: [], pads: [], stashes: [], shortcuts: [], marks: [], water: [], waterTex: [], arena: null, boss: null,
       truck: { awayT: 0, lastBeep: -9, pose: null }, rides: {}, flyers: [], fires: {}, reload: null, aimAt: -9, recoilAt: -9, gone: {}, zoneSeen: {} };
     const outside = XOUTSIDE[R.mapId] || 0x6f6a5c;
@@ -309,7 +344,7 @@ const RaidX = (() => {
     // --- земля зон ---
     map.zones.forEach((z, i) => {
       const y0 = z.y0 !== undefined ? z.y0 : i * map.h / map.zones.length, y1 = z.y1 !== undefined ? z.y1 : (i + 1) * map.h / map.zones.length, h = y1 - y0, kind = groundOf(R.mapId, map, i);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(map.w, h), new THREE.MeshLambertMaterial({ map: texRepeat(kind, map.w / XCFG.TEX_M, h / XCFG.TEX_M) }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(map.w, h), new THREE.MeshLambertMaterial({ map: texRepeat(kind, map.w / XCFG.TEX_M, h / XCFG.TEX_M), color: XTINT[R.mapId] || 0xffffff }));
       m.rotation.x = -Math.PI / 2; m.position.set(map.w / 2, 0, -(y0 + h / 2)); G.add(m);
       // крупные пятна поверх текстуры — у зоны нет «обоев»
       for (let k = 0; k < 10; k++){ const pw = 3 + r() * 6, ph = 3 + r() * 7, pc = shade(kind === 'grass' ? 0x92ad5e : kind === 'planks' ? 0xb98a55 : kind === 'gravel' ? 0x8d8577 : 0xa8a398, 0.9 + r() * 0.16);
@@ -366,6 +401,7 @@ const RaidX = (() => {
       const mats = []; o.traverse(m => { if (m.isMesh){ const src = m.material; m.material = src.clone(); m.material.onBeforeCompile = src.onBeforeCompile; m.material.customProgramCacheKey = src.customProgramCacheKey; m.material.transparent = true; mats.push(m.material); } });
       S.walls.push({ w, h: WALL_H[kind] || 1.8, mats, fade: 1 });
     }
+    if (ind) industryDecor(G, map, ctx);
     // --- круглые препятствия: один InstancedMesh на вид ---
     const marks = map.zones.map(z => z.mark).filter(Boolean), byKind = {};
     for (const c of map.rounds || []){ if (c.kind === 'pole' && marks.some(m => Math.hypot(m.x - c.x, m.y - c.y) < 1.6)) continue; (byKind[c.kind] || (byKind[c.kind] = [])).push(c); }   // столб под ориентиром — сам ориентир
@@ -713,6 +749,10 @@ const RaidX = (() => {
     hud.plaque = mk('div', 'rx-plaque', frame);
     hud.radio = mk('div', 'rx-radio', frame, '<div class="rx-ava">' + RADIO_SVG + '</div><div class="rx-bub"><b></b><span></span></div>');
     hud.cons = mk('div', 'rx-cons', frame);
+    // этап 4: импульсник — отдельная кнопка огня поверх обычного оружия; один тап — вкл/выкл, остаток зарядов на кнопке
+    hud.fire = mk('button', 'btn-round rx-fire', frame, UI.icon('pulse') + '<b>0</b><span class="rx-fs">выкл</span>');
+    hud.fire.addEventListener('click', e => { e.stopPropagation(); fireToggle(); });
+    hud.fire.addEventListener('pointerdown', e => e.stopPropagation());
     hud.find = mk('div', 'rx-find', frame);
     hud.note = mk('div', 'rx-note', frame);
     hud.quest = mk('div', 'rx-chip rx-quest', hud.mid); hud.mid.insertBefore(hud.quest, hud.truck);   // строка задания — под зоной
@@ -720,12 +760,21 @@ const RaidX = (() => {
     hud.pad = mk('div', 'edge rx-edge rx-pad', layer, UI.icon('truck'));
     hud.pass = mk('div', 'edge rx-edge rx-pass', layer, UI.icon('gate') + '<b></b>');
     hud.bossE = mk('div', 'edge rx-edge rx-bossE', layer, UI.icon('skull'));
+    hud.goalE = mk('div', 'edge rx-edge rx-goalE', layer, '<b></b>');   // §6: маршрут к цели — указатель у края, пока цель вне кадра
     hud.cons.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; e.stopPropagation(); useCons(+b.dataset.i); });
     hud.cons.addEventListener('pointerdown', e => e.stopPropagation());
-    for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest']) showE(hud[k], false);
+    for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest', 'goalE', 'fire']) showE(hud[k], false);
     hud.radioQ = []; hud.radioUntil = 0; hud.plaqueUntil = 0; hud.findUntil = 0; hud.noteQ = []; hud.noteUntil = 0; hud.xpN = 0; hud.xpAt = -9;
     hud.frame = frame;
     return hud;
+  }
+  function fireToggle(){
+    const R = typeof Game !== 'undefined' ? Game.raid() : null; if (!R || R.phase !== 'play' || !R.hasPulse) return;
+    if (typeof Sfx !== 'undefined') Sfx.init();
+    glog('input', 'tap', 'fire');
+    const ok = Game.cmd({ type: 'fire' });
+    if (!ok){ sfx('bagFull'); if ((R.ammo || 0) <= 0 && hud && hud.fire){ hud.fire.classList.remove('out'); void hud.fire.offsetWidth; hud.fire.classList.add('out'); } }
+    glog('event', 'fireToggle', (ok ? 'ok' : 'no') + ' on=' + !!R.firing + ' ammo=' + (R.ammo || 0));
   }
   function useCons(i){
     const R = typeof Game !== 'undefined' ? Game.raid() : null; if (!R || R.phase !== 'play') return;
@@ -753,23 +802,38 @@ const RaidX = (() => {
     if (v3){
       const zi = zoneInfo(R); let dots = ''; for (let i = 0; i < zi.n; i++) dots += '<i class="' + (i <= zi.zi ? 'on' : '') + (i === zi.zi ? ' cur' : '') + '"></i>';
       setH(h.depth, 'd', '<span>' + zi.name + '</span><span class="rx-dots">' + dots + '</span>');
-      const T = R.truck; let txt = '', cls = 'rx-chip rx-truck';
-      if (T.state === 'away'){ txt = mmss((T.backAt || 0) - R.t); cls += ' away'; }
-      else if (T.state === 'coming'){ txt = 'едет ' + mmss((T.eta || 0) - R.t); cls += ' coming'; }
-      else if (T.state === 'parked'){ txt = T.inZone ? 'грузим' : 'ждёт'; cls += ' parked'; }
-      else txt = '';
+      // пикап — одна строка, меняется по событию (§6): «через 8 с» → «ждёт» → «в круге · 2 с»; idle — «вызови у знака»
+      const T = R.truck, TS = typeof Game !== 'undefined' && Game.truck ? Game.truck(R) : { state: T.state, left: 0, inZone: T.inZone, load: T.progress || 0 };
+      let txt = '', cls = 'rx-chip rx-truck';
+      if (TS.inZone && TS.state === 'parked'){ txt = 'в круге · ' + Math.max(0, Math.ceil((1 - TS.load) * (CFG.TRUCK_TIME || 2))) + ' с'; cls += ' loading'; }
+      else if (TS.state === 'away'){ txt = mmss(TS.left); cls += ' away'; }
+      else if (TS.state === 'coming'){ txt = 'через ' + Math.ceil(TS.left) + ' с'; cls += ' coming'; }
+      else if (TS.state === 'parked'){ txt = 'ждёт'; cls += ' parked'; }
+      else if (TS.state === 'idle'){ txt = ''; cls += ' idle'; }
       setH(h.truck, 't', TRUCK_SVG + '<span>' + txt + '</span>'); if (h.truck.className !== cls) h.truck.className = cls;
+      showE(h.truck, !!txt);
       if (h.truckPulseUntil > vt){ if (!h.truck.classList.contains('pulse')) h.truck.classList.add('pulse'); } else h.truck.classList.remove('pulse');
     }
-    // строка задания (пакет «Мета» 0.3.2: Game.questLine() → { icon, text, progress }) — компактно под зоной
-    let ql = null; try { ql = v3 && typeof Game !== 'undefined' && typeof Game.questLine === 'function' ? Game.questLine() : null; } catch (er) { ql = null; }
-    showE(h.quest, !!(ql && ql.text));
-    if (ql && ql.text){ const pr = ql.progress != null ? Math.round(clamp01(ql.progress) * 100) : -1;
-      setH(h.quest, 'q', (ql.icon ? '<i class="rx-qi">' + (String(ql.icon).indexOf('<') >= 0 ? ql.icon : UI.icon(ql.icon)) + '</i>' : '') + '<span>' + String(ql.text).replace(/</g, '&lt;') + '</span>' + (pr >= 0 ? '<em><b style="width:' + pr + '%"></b></em>' : '')); }
+    // цель — одна короткая строка (§6, raidGoal ядра): «Ключ · Ремзона» → «К дрезине» → «К машине»; босс вытесняет её своей полосой
+    let ql = null; try { ql = v3 && typeof Game !== 'undefined' && Game.goal ? Game.goal() : null; } catch (er) { ql = null; }
+    const bossFight = !!(R.boss && R.boss.state === 'fight' && play);
+    // §6 «одна строка про пикап»: цели ядра про машину (coming/parked/truck) уже сказаны чипом пикапа — строку цели не дублируем (стрелка к машине остаётся)
+    const truckGoal = !!(ql && /^(coming|parked|truck)$/.test(ql.id));
+    showE(h.quest, !!(ql && ql.text) && !bossFight && !truckGoal);
+    if (ql && ql.text){
+      const cnt = ql.need > 1 ? '<strong class="rx-qn">' + Math.min(ql.have, ql.need) + '/' + ql.need + '</strong>' : '';
+      setH(h.quest, 'q', (ql.icon ? '<i class="rx-qi">' + (String(ql.icon).indexOf('<') >= 0 ? ql.icon : UI.icon(ql.icon)) + '</i>' : '') + '<span>' + String(ql.text).replace(/</g, '&lt;') + '</span>' + cnt + (ql.k != null && ql.need > 1 ? '<em><b style="width:' + Math.round(clamp01(ql.k) * 100) + '%"></b></em>' : ''));
+      // смена цели (подобрал, выбросил, сел на дрезину, вызвал машину): строка вспыхивает, старая реплика рации уходит
+      const gk = ql.id + '|' + ql.text;
+      if (h.goalKey !== undefined && h.goalKey !== gk){ h.quest.classList.remove('flip'); void h.quest.offsetWidth; h.quest.classList.add('flip'); h.radioQ.length = 0; h.radioUntil = Math.min(h.radioUntil, vt); fxlog('goalChange', 0.35, gk); }
+      h.goalKey = gk;
+    }
+    h.goal = ql;
     // бой рядом: сообщения и рация полупрозрачнее (класс на кадре)
     let fight = false; if (play) for (const z of R.zombies){ if (!z.idle && Math.abs(z.x - R.hero.x) < XCFG.FIGHT_R && Math.abs(z.y - R.hero.y) < XCFG.FIGHT_R){ fight = true; break; } }
     if (h.frame && h.fight !== fight){ h.fight = fight; h.frame.classList.toggle('rx-fight', fight); }
     // очередь сообщений: по одному; в очереди — короче
+    if (bossFight && h.noteQ.length) h.noteQ = h.noteQ.filter(q => q.kind === 'big' || q.kind === 'find' || q.bad);   // §6: в бою с боссом бытовое молчит
     if (vt >= h.noteUntil && h.noteQ.length){ const m = h.noteQ.shift(); showNote(m, vt); }
     showE(h.note, vt < h.noteUntil);
     if (h.xpC) showE(h.xpC, vt < (h.xpCUntil || 0));
@@ -780,13 +844,20 @@ const RaidX = (() => {
     if (bossOn){ const k = Math.round(clamp01(B.hp / (B.hpMax || 1)) * 100); setH(h.bossName, 'n', XNAMES[B.type] || B.type); if (h.bossK !== k){ h.bossK = k; h.bossFill.style.width = k + '%'; } }
     // плашка зоны, рация, находка — по времени
     showE(h.plaque, vt < h.plaqueUntil);
-    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radio.querySelector('b').textContent = m.who || 'Рация'; setH(h.radio.firstChild, 'a', radioAva(m.who)); h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + (XCFG.RADIO_S + (m.text || '').length * XCFG.RADIO_CH_S) * (h.radioQ.length ? 0.75 : 1); h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
+    if (bossFight && h.radioQ.length) h.radioQ.length = 0;
+    if (vt >= h.radioUntil && h.radioQ.length){ const m = h.radioQ.shift(); h.radioTruck = !!m.truck; h.radio.querySelector('b').textContent = m.who || 'Рация'; setH(h.radio.firstChild, 'a', radioAva(m.who)); h.radio.querySelector('span').textContent = m.text || ''; h.radioUntil = vt + (XCFG.RADIO_S + (m.text || '').length * XCFG.RADIO_CH_S) * (h.radioQ.length ? 0.75 : 1); h.radio.classList.remove('in'); void h.radio.offsetWidth; h.radio.classList.add('in'); sfx('radio', { len: (m.text || '').length }); }
     showE(h.radio, vt < h.radioUntil && R.phase !== 'won');
     showE(h.find, vt < h.findUntil);
     // расходники
     const cons = R.cons || [];
     showE(h.cons, cons.length > 0 && play);
-    if (cons.length){ const html = cons.map((c, i) => '<button class="btn-round rx-con' + (c.n > 0 ? '' : ' off') + '" data-i="' + i + '">' + UI.icon(c.id) + '<b>' + c.n + '</b></button>').join(''); setH(h.cons, 'c', html); }
+    // §6 «Лечусь на бегу»: места расходников как дома — порядок таблицы рецептов; израсходованная кнопка гаснет, но не уезжает
+    if (cons.length){ const order = typeof RECIPES !== 'undefined' ? Object.keys(RECIPES) : [], idx = cons.map((c, i) => i).sort((a, b) => { const x = order.indexOf(cons[a].id), y = order.indexOf(cons[b].id); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a - b; });
+      const html = idx.map(i => { const c = cons[i]; return '<button class="btn-round rx-con' + (c.n > 0 ? '' : ' off') + '" data-i="' + i + '" data-id="' + c.id + '">' + UI.icon(c.id) + '<b>' + c.n + '</b></button>'; }).join(''); setH(h.cons, 'c', html); }
+    // импульсник: кнопка видна, когда он при себе; на нуле серая, но бой и шаг не блокирует
+    showE(h.fire, !!R.hasPulse && play);
+    if (R.hasPulse){ const n = Math.max(0, R.ammo || 0), on = !!R.firing && n > 0, cls = 'btn-round rx-fire' + (on ? ' on' : '') + (n <= 0 ? ' empty' : '');
+      setH(h.fire, 'f', UI.icon('pulse') + '<b>' + n + '</b><span class="rx-fs">' + (n <= 0 ? 'пусто' : on ? 'огонь' : 'выкл') + '</span>'); if (h.fire.className !== cls) h.fire.className = cls; }
     // перезарядка
     const rl = W && W.reload; showE(h.reload, !!rl && vt < rl.t1 && play);
     if (rl && vt < rl.t1){ const k = Math.round(clamp01((vt - rl.t0) / (rl.t1 - rl.t0)) * 100); if (h.rlK !== k){ h.rlK = k; h.reload.lastChild.firstChild.style.width = k + '%'; } }
@@ -808,6 +879,14 @@ const RaidX = (() => {
     const bossTarget = B && B.state !== 'dead' && (B.state === 'fight' || (R.zone || 0) === bz) ? (bossZ(R) || map.boss) : null;
     if (bossTarget && play){ const p = Render.project(bossTarget.x, bossTarget.y, 1.5), on = offscreen(p); showE(h.bossE, on); if (on) placeEdge(h.bossE, p); }
     else showE(h.bossE, false);
+    // цель за кадром: значок цели и метры у края (маршрут совпадает со строкой цели)
+    const g = h.goal, tg = g && g.target;
+    const choiceOn = W && W.choiceAt !== undefined && vt - W.choiceAt < 0.4;
+    if (choiceOn){ showE(h.pass, false); showE(h.pad, false); }   // развилка у ключницы: значок прохода вглубь не закрывает «Дрезину»
+    if (tg && play && !(R.boss && R.boss.state === 'fight') && !choiceOn){
+      const p = Render.project(tg.x, tg.y, 1), on = offscreen(p); showE(h.goalE, on);
+      if (on){ placeEdge(h.goalE, p); setH(h.goalE, 'g', UI.icon(g.icon || 'route') + '<b>' + Math.round(Math.hypot(tg.x - H.x, tg.y - H.y)) + ' м</b>'); }
+    } else showE(h.goalE, false);
   }
   function bossZ(R){ const B = R.boss; if (!B) return null; for (const z of R.zombies) if (z.id === B.zid) return z; return null; }
   // Сообщение рейда: html, o = { kind: 'zone'|'find'|'big'|'', small — надстрочник, bad, s — длительность, key — без повторов }.
@@ -847,7 +926,15 @@ const RaidX = (() => {
   // надпись над героем уходит вбок: не закрывает героя и ближний бой (смещение к свободной стороне кадра)
   let floatSide = 1;
   function floatBy(html, P, vt){ if (typeof UI === 'undefined') return; floatSide = -floatSide; UI.float(html, P.x + 1.0 * floatSide, P.y + 2.5, vt); }   // выше круга ближнего боя и в сторону
-  function radioSay(who, text){ const h = ensureHud(); if (h.radioQ.length < 4) h.radioQ.push({ who, text }); }
+  // §6: про пикап говорит одна строка наверху — реплики водителя (truck*) схлопываются: новая вытесняет ждущую и звучащую;
+  // одинаковая реплика в пределах RADIO_DUP_S не повторяется
+  function radioSay(who, text, id){
+    const h = ensureHud(), vt = typeof Game !== 'undefined' && Game.vt ? Game.vt() : 0, truck = /^truck/.test(id || '');
+    if (h.lastSay && h.lastSay.text === text && vt - h.lastSay.at < XCFG.RADIO_DUP_S) return;
+    h.lastSay = { text, at: vt };
+    if (truck){ h.radioQ = h.radioQ.filter(q => !q.truck); if (h.radioTruck && vt < h.radioUntil) h.radioUntil = vt; }
+    if (h.radioQ.length < 4) h.radioQ.push({ who, text, truck });
+  }
   // портрет в пузыре рации: Марта и Док — их иконки, остальные (водитель, лесничий) — сама рация
   function radioAva(who){ const id = { 'Марта': 'marta', 'Док': 'doc' }[who]; return id ? UI.icon(id) : UI.icon('radio'); }
 
@@ -871,14 +958,123 @@ const RaidX = (() => {
     bat.visible = w === 'bat'; ud.rxW.axe.visible = w === 'axe'; ud.rxW.nail.visible = w === 'nailer';
   }
   function swingS(R){ return R && R.weapon === 'axe' ? XCFG.AXE_SWING_S : RCFG.SWING_S; }
+  // §5–7: контур цели героя (R.targetId ядра) и заряд особого удара у ног героя (R.hero.xp / xpNext). Контур — и в «Меньше движения».
+  let mark = null;
+  function ensureMarks(){
+    if (mark && mark.tgt.parent === Render.scene) return mark;
+    const ringM = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const tgt = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 28), ringM); tgt.rotation.x = -Math.PI / 2; tgt.renderOrder = 3;
+    const chgM = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    // кольцо заряда: одна штатная форма на полный круг (100 секторов от π/2 с возрастанием угла), доля — setDrawRange
+    const chgGeo = new THREE.RingGeometry(0.9, 1.06, 100, 1, Math.PI / 2, Math.PI * 2); chgGeo.setDrawRange(0, 0);
+    const chg = new THREE.Mesh(chgGeo, chgM); chg.rotation.x = -Math.PI / 2; chg.renderOrder = 3;
+    tgt.visible = chg.visible = false; Render.scene.add(tgt, chg);
+    mark = { tgt, chg, k: -1, full: false }; return mark;
+  }
+  function syncMarks(R, vt){
+    const m = ensureMarks(), H = R.hero, play = R.phase === 'play';
+    const z = play && R.targetId != null ? R.zombies.find(q => q.id === R.targetId) : null;
+    m.tgt.visible = !!z;
+    if (z){ const E = typeof ENEMIES !== 'undefined' && ENEMIES[z.type], r = (E && E.r) || 0.5; m.tgt.position.set(z.x, 0.05, -z.y); m.tgt.scale.setScalar(Math.max(0.8, r / 0.45)); m.tgt.material.color.setHex(z.type === 'screamer' ? 0xffd23a : 0xffe08a); }
+    const nx = H.xpNext || 0, k = nx > 0 ? clamp01((H.xp || 0) / nx) : 0, chargeOn = play && nx > 0 && typeof goalList === 'function';   // старое ядро: xp — опыт уровня, кольцо не рисуем
+    m.chg.visible = chargeOn && k > 0.02;
+    if (m.chg.visible){
+      const kk = Math.round(k * 20) / 20;
+      if (m.k !== kk){ m.k = kk; m.chg.geometry.setDrawRange(0, 6 * Math.round(100 * Math.max(0.02, kk))); }
+      m.chg.position.set(H.x, 0.06, -H.y);
+      const full = k >= 0.999; m.chg.material.opacity = full ? (rm() ? 0.95 : 0.65 + 0.3 * Math.sin(vt * 9)) : 0.75;
+      m.chg.material.color.setHex(full ? 0xfff0a0 : 0xffd36b);
+      if (full && !m.full){ sfx('chargeReady'); fxlog('chargeReady', 0.3, ''); }
+      m.full = full;
+    } else m.full = false;
+  }
+  // ---- §7 «Свой ритм для каждого оружия» (v0.4 этап 3): то, что видно ДО удара. Только чтение состояния ядра. ----
+  // бита: деления до сильного удара (H.swings % every), готовый «Таран» — полоса через ближайшую цель;
+  // топор: зарубка «Разгона» (W.haste); гвоздомёт: остаток ленты дугой, последний гвоздь другой формы, на перезарядке гаснет;
+  // катушка: край притяжения (coilR из ядра), с шайбой рядом — двойной край.
+  // у каждого приёма свой вид срабатывания (§7 «как понять, что сработало»): полоса, кольцо, зарубка, линия, веер
+  const PERK_LOOK = { _: { c: 0xffd36b, cls: 'gold' },
+    bat_ram: { c: 0xff9a3a, cls: 'ram' }, bat_heavy: { c: 0xffd23a, cls: 'heavy' }, bat_spin: { c: 0x8fefff, cls: 'spin' },
+    axe_exec: { c: 0xff4a3a, cls: 'exec' }, axe_haste: { c: 0x8fefff, cls: 'haste' }, axe_quake: { c: 0xc9ad80, cls: 'quake' },
+    nlr_pierce: { c: 0xe6eef5, cls: 'pierce' }, nlr_last_spike: { c: 0xfff0a0, cls: 'spike' }, nlr_last_fan: { c: 0xffb070, cls: 'fan' } };
+  function perkLook(e, H, j){
+    const L = PERK_LOOK[e.id] || PERK_LOOK._, c = L.c, x = e.x !== undefined ? e.x : H.x, y = e.y !== undefined ? e.y : H.y;
+    const line = (a, len, n) => { for (let i = 1; i <= n; i++){ const t = i / n * len; FX.ring(H.x + Math.cos(a) * t, H.y + Math.sin(a) * t, c, 0.2, 0.7, 0.28); } };
+    switch (e.id){
+      case 'bat_ram': line(e.aim || 0, e.len || 5, 5); if (j) j.streaks(H.x + Math.cos(e.aim || 0) * 2, 1, H.y + Math.sin(e.aim || 0) * 2, c, 10, 1.6, 0.3); break;
+      case 'bat_heavy': FX.ring(H.x, H.y, c, 0.6, 2.2, 0.3); if (j) j.flashAt(H.x, 1.1, H.y, c, 1.4, 0.12); break;
+      case 'bat_spin': FX.ring(H.x, H.y, c, (e.r || 2) * 0.5, (e.r || 2) * 1.15, 0.35); FX.ring(H.x, H.y, 0xffffff, (e.r || 2) * 0.9, (e.r || 2) * 1.05, 0.2);
+        if (j) for (let i = 0; i < 10; i++){ const a = i / 10 * 6.28; j.star(H.x + Math.cos(a) * (e.r || 2), 0.9, H.y + Math.sin(a) * (e.r || 2), c, 0.5, 0.35, -Math.sin(a) * 4, 1, Math.cos(a) * 4); } break;
+      case 'axe_exec': FX.ring(x, y, c, 1.2, 0.2, 0.3); if (j){ j.flashAt(x, 1.2, y, c, 1.6, 0.14); j.streaks(x, 1.2, y, c, 6, 1.2, 0.25); } break;
+      case 'axe_haste': FX.ring(H.x, H.y, c, 0.5, 1.5, 0.25); if (j) j.streaks(H.x, 1.2, H.y, c, 8, 1.4, 0.22); break;
+      case 'axe_quake': FX.ring(H.x, H.y, c, 0.4, e.r || 2.4, 0.4); FX.ring(H.x, H.y, 0xffffff, 0.3, (e.r || 2.4) * 0.7, 0.25);
+        if (j) for (let i = 0; i < 12; i++){ const a = i / 12 * 6.28; j.puff(H.x + Math.cos(a) * 0.8, 0.3, H.y + Math.sin(a) * 0.8, 0xe8dcc6, 1.1, 0.6, Math.cos(a) * 3.5, 0.6, Math.sin(a) * 3.5, 0.6); } break;
+      case 'nlr_pierce': if (j) j.flashAt(x, 1.0, y, c, 0.7, 0.08); break;
+      case 'nlr_last_spike': line(e.aim || H.aim || 0, 9, 7); if (j) j.flashAt(H.x, 1.1, H.y, c, 1.5, 0.12); break;
+      case 'nlr_last_fan': FX.ring(H.x, H.y, c, 0.3, 3.2, 0.3); if (j) for (let i = 0; i < 8; i++){ const a = i * Math.PI / 4; j.streaks(H.x + Math.cos(a) * 1.5, 1.1, H.y + Math.sin(a) * 1.5, c, 2, 1.2, 0.2); } break;
+      default: FX.ring(H.x, H.y, c, 0.4, 2.6, 0.4); if (j) j.flash(c, 0.22, 0.35);
+    }
+  }
+  let feel = null;
+  function ensureFeel(){
+    if (feel && feel.root.parent === Render.scene) return feel;
+    const root = new THREE.Group(); root.renderOrder = 3;
+    const mat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const flat = m => { m.rotation.x = -Math.PI / 2; m.renderOrder = 3; return m; };
+    const pip = new THREE.CircleGeometry(0.11, 12), tri = new THREE.CircleGeometry(0.17, 3);
+    const pips = []; for (let i = 0; i < 6; i++){ const m = flat(new THREE.Mesh(pip, mat(0xffffff))); root.add(m); pips.push(m); }
+    const nails = []; for (let i = 0; i < 16; i++){ const m = flat(new THREE.Mesh(pip, mat(0xe6eef5))); m.scale.setScalar(0.7); root.add(m); nails.push(m); }
+    const lastN = flat(new THREE.Mesh(tri, mat(0xfff0a0))); root.add(lastN);
+    const lane = flat(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat(0xff9a3a))); lane.material.opacity = 0.22; lane.material.blending = THREE.AdditiveBlending; root.add(lane);
+    const notch = flat(new THREE.Mesh(new THREE.RingGeometry(1.12, 1.3, 24, 1, -0.35, 0.7), mat(0x8fefff))); root.add(notch);
+    const coil = flat(new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 64), mat(0x9fe8ff))); coil.material.opacity = 0.28; root.add(coil);
+    const coil2 = flat(new THREE.Mesh(new THREE.RingGeometry(0.94, 0.955, 64), mat(0x9fe8ff))); coil2.material.opacity = 0.2; root.add(coil2);
+    Render.scene.add(root);
+    feel = { root, pips, nails, lastN, lane, notch, coil, coil2 }; return feel;
+  }
+  function syncFeel(R, vt){
+    const f = ensureFeel(); f.root.visible = true; const H = R.hero, Wst = R.wstate, play = R.phase === 'play' && !H.ride, red = rm();
+    for (const m of f.pips) m.visible = false; for (const m of f.nails) m.visible = false;
+    f.lastN.visible = f.lane.visible = f.notch.visible = f.coil.visible = f.coil2.visible = false;
+    if (!play || !Wst || typeof perkLv !== 'function') return;
+    const a = H.aim != null ? H.aim : (H.face || 0), side = a + Math.PI * 0.75;   // ряд делений — сбоку-сзади героя, не под целью
+    const put = (m, k, n, r, c) => { const t = side + (k - (n - 1) / 2) * 0.32; m.position.set(H.x + Math.cos(t) * r, 0.07, -(H.y + Math.sin(t) * r)); if (c !== undefined) m.material.color.setHex(c); m.visible = true; };
+    if (R.weapon === 'bat'){
+      const every = Math.max(2, CFG.BAT_HEAVY_EVERY + ((R.mods && R.mods.heavyEvery) || 0)), done = (H.swings || 0) % every, ready = done === every - 1 || (H.xpNext > 0 && H.xp >= H.xpNext);
+      for (let k = 0; k < Math.min(every, f.pips.length); k++){ const on = k < done, last = k === every - 1; put(f.pips[k], k, every, 1.25, last ? (ready ? 0xffd23a : 0x7a5a2a) : on ? 0xffffff : 0x55606e); f.pips[k].scale.setScalar(last ? 1.35 : 1); }
+      // «Таран» готов (следующий удар сильный и приём в паре): полоса той же длины, что бьёт ядро
+      const lv = perkLv(R, 'bat_ram');
+      if (lv && ready){ const len = (CFG.RAM_RANGE || 5) + 2 * (lv - 1), ux = Math.cos(a), uy = Math.sin(a);
+        f.lane.visible = true; f.lane.scale.set(len, 1.2, 1); f.lane.position.set(H.x + ux * len / 2, 0.05, -(H.y + uy * len / 2)); f.lane.rotation.set(-Math.PI / 2, 0, a);
+        f.lane.material.opacity = red ? 0.3 : 0.18 + 0.1 * Math.sin(vt * 8); }
+    } else if (R.weapon === 'axe'){
+      if (Wst.haste > 0){ f.notch.visible = true; f.notch.position.set(H.x, 0.07, -H.y); f.notch.rotation.set(-Math.PI / 2, 0, a); f.notch.material.opacity = red ? 0.9 : 0.6 + 0.35 * Math.sin(vt * 12); }
+    } else if (R.weapon === 'nailer'){
+      const mag = Wst.mag || 8, left = Math.max(0, Wst.ammo || 0), reload = R.t < (Wst.reloadUntil || 0), n = Math.min(mag, f.nails.length);
+      const lastKind = perkLv(R, 'nlr_last_spike') ? 0xfff0a0 : perkLv(R, 'nlr_last_fan') ? 0xffb070 : 0xcfd8e0;
+      for (let k = 0; k < n - 1; k++) put(f.nails[k], k, n, 1.2, reload ? 0x3a434e : k < left - 1 ? 0xe6eef5 : 0x3a434e);
+      // последний — треугольник своего цвета (костыль — жёлтый, веер — оранжевый); на перезарядке всё гаснет
+      put(f.lastN, n - 1, n, 1.2, reload ? 0x3a434e : left >= 1 ? lastKind : 0x3a434e); f.lastN.rotation.set(-Math.PI / 2, 0, a);
+      f.lastN.scale.setScalar(left === 1 && !reload && !red ? 1.2 + 0.25 * Math.sin(vt * 14) : 1);
+      if (mark && mark.tgt) mark.tgt.material.opacity = reload ? 0.25 : 0.85;   // §7: на перезарядке гаснет прицел
+    }
+    const it = R.bag && R.bag.items.find(q => q.id === 'coil');
+    if (it && typeof coilR === 'function'){
+      const r = coilR(R, it), pair = typeof bagNeighbors === 'function' && bagNeighbors(R, it.uid).some(o => o.id === 'washer');
+      f.coil.visible = true; f.coil.position.set(H.x, 0.05, -H.y); f.coil.scale.setScalar(r); f.coil.material.opacity = pair ? 0.4 : 0.26;
+      if (pair){ f.coil2.visible = true; f.coil2.position.copy(f.coil.position); f.coil2.scale.setScalar(r); }
+    }
+  }
   let axeArc = null;
-  function axeSwingFx(H, aim, hits, vt){
+  function axeSwingFx(H, aim, hits, vt, pre){
     if (!axeArc){
       const st = (typeof WEAPONS !== 'undefined' && WEAPONS.axe && WEAPONS.axe.stats) || {}, range = st.range || (CFG.BAT_RANGE || 2) * 1.2, arc = st.arc || Math.min(Math.PI * 1.4, (CFG.BAT_ARC || 2.2) * 1.3);
       const m = new THREE.Mesh(new THREE.RingGeometry(0.6, range, 28, 1, -arc / 2, arc), new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       m.rotation.x = -Math.PI / 2; axeArc = new THREE.Group(); axeArc.add(m); Render.scene.add(axeArc); axeArc.userData.m = m;
     }
-    axeArc.position.set(H.x, 0.08, -H.y); axeArc.rotation.y = aim; axeArc.visible = true; axeArc.userData.at = vt; axeArc.userData.base = hits ? 0.7 : 0.35;
+    // pre — замах (§7 «за 0,22 с замаха показать дугу»): тусклая дуга растёт, удар — яркая вспышка той же дуги
+    axeArc.position.set(H.x, 0.08, -H.y); axeArc.rotation.y = aim; axeArc.visible = true; axeArc.userData.at = vt; axeArc.userData.pre = !!pre; axeArc.userData.base = pre ? 0.3 : hits ? 0.75 : 0.35;
+    axeArc.userData.m.material.color.setHex(pre ? 0xfff2d0 : hits ? 0xffb070 : 0xd9c8b0);
   }
 
   // ==================================================================================================================
@@ -893,7 +1089,9 @@ const RaidX = (() => {
     if (W){ W.truck.awayT = 0; if (R.truck && R.truck.state === 'away') hud.truckPulseUntil = 2; }
   }
   function end(){
-    if (hud){ for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest']) showE(hud[k], false); if (hud.xpC) showE(hud.xpC, false); hud.noteQ.length = 0; hud.noteUntil = 0; if (hud.frame) hud.frame.classList.remove('rx-fight', 'rx-bossbar'); hud.fight = false; }
+    if (feel) feel.root.visible = false;
+    if (mark){ mark.tgt.visible = false; mark.chg.visible = false; }
+    if (hud){ for (const k of ['mid', 'boss', 'plaque', 'radio', 'cons', 'find', 'reload', 'pad', 'pass', 'bossE', 'note', 'quest', 'goalE', 'fire']) showE(hud[k], false); if (hud.xpC) showE(hud.xpC, false); hud.noteQ.length = 0; hud.noteUntil = 0; if (hud.frame) hud.frame.classList.remove('rx-fight', 'rx-bossbar'); hud.fight = false; }
     if (hz) for (const q of hz.list){ q.id = null; q.g.visible = false; }
     if (axeArc) axeArc.visible = false;
     freeClones();
@@ -904,9 +1102,10 @@ const RaidX = (() => {
     const H = R.hero, j = J();
     switch (e.type){
       case 'zone': plaque(R, e, vt); sfx('zone', { first: e.first }); if (e.first) vib(15); fxlog('zonePlaque', XCFG.ZONE_PLAQUE_S, 'zone=' + e.zone); break;
-      case 'radio': radioSay(XWHO[e.who] || e.who, e.text || (typeof RADIO !== 'undefined' && RADIO[e.id] && (RADIO[e.id].text || RADIO[e.id])) || ''); break;
+      case 'radio': if (e.id === 'truckIdle' && W && W.pads.length) break;   // §6: про вызов говорит знак у площадки, без реплики
+        radioSay(XWHO[e.who] || e.who, e.text || (typeof RADIO !== 'undefined' && RADIO[e.id] && (RADIO[e.id].text || RADIO[e.id])) || '', e.id); break;
       case 'truckAway': if (W) W.truck.awayT = R.t; sfx('truckAway'); if (hud) hud.truckPulseUntil = vt + 2; fxlog('truckLeave', XCFG.TRUCK_LEAVE_S, 'back=' + (e.backAt || 0).toFixed(1)); break;
-      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; note(UI.icon('truck') + 'Пикап вернулся — можно грузиться', { key: 'truckBack' }); break;
+      case 'truckBack': sfx('truckBack'); vib([20, 30, 20]); if (hud) hud.truckPulseUntil = vt + 2.5; break;   // §6: строка пикапа сама сменится на «ждёт» — отдельного сообщения нет
       case 'truckCall': sfx('radio', { len: 10 }); if (hud) hud.truckPulseUntil = vt + 2;  break;
       case 'truckArrive': sfx('truckArrive'); if (hud) hud.truckPulseUntil = vt + 2; break;
       case 'padOpen': { sfx('padOpen'); vib([20, 40, 20]); note('<b>Новая высадка!</b>', { kind: 'big' }); const p = W && W.pads[e.pad]; if (p){ p.shownAt = vt; FX.ring(p.pd.x, p.pd.y, 0x7fe0d4, 1, 6, 0.8); } fxlog('padReveal', 0.8, 'pad=' + e.pad); break; }
@@ -952,10 +1151,26 @@ const RaidX = (() => {
         else if (e.id === 'stim'){ sfx('stim'); FX.ring(H.x, H.y, 0x7fe05a, 0.4, 3, 0.5); if (j){ j.flash(0x7fe05a, 0.35, 0.6); for (let i = 0; i < 8; i++) j.star(H.x, 1.2, H.y, 0x9ff07a, 0.6, 0.6, Math.cos(i) * 2, 3, Math.sin(i) * 2); } floatBy(UI.icon('stim') + ' стимулятор', H, vt); }
         break;
       }
-      case 'perk': {
-        sfx('perk'); FX.ring(H.x, H.y, 0xffd36b, 0.4, 2.6, 0.4); if (j){ j.flash(0xffd36b, 0.22, 0.35); for (let i = 0; i < 6; i++){ const a = i / 6 * 6.28; j.star(H.x, 1.4, H.y, 0xffe08a, 0.55, 0.5, Math.cos(a) * 2.5, 2.5, Math.sin(a) * 2.5); } }
-        const U = typeof UPGRADES !== 'undefined' ? (Array.isArray(UPGRADES) ? UPGRADES.find(u => u.id === e.id) : UPGRADES[e.id]) : null;
-        if (typeof UI !== 'undefined' && (!W || vt - (W.perkFloatAt || -9) > 0.6)){ if (W) W.perkFloatAt = vt; floatBy('★ ' + ((U && U.name) || e.id), H, vt); }
+      case 'perk': {   // сработал приём (§2 «В бою подсвечиваем сработавший приём»): имя у героя, вспышка, свой звук
+        sfx('perk'); perkLook(e, H, j);
+        const nm_ = typeof Game !== 'undefined' && Game.skillName ? Game.skillName(e.id) : e.id;
+        if (typeof UI !== 'undefined' && (!W || vt - (W.perkFloatAt || -9) > 0.6)){ if (W) W.perkFloatAt = vt; floatBy('<span class="pk pk-' + (PERK_LOOK[e.id] || PERK_LOOK._).cls + '">★ ' + nm_ + '</span>', H, vt); }
+        if (e.x !== undefined && e.ax !== undefined){ FX.ring(e.x, e.y, 0xfff0a0, 0.3, 1.6, 0.3); }
+        fxlog('skillFire', 0.4, String(e.id));
+        break;
+      }
+      // этап 4: импульсник — луч к цели, остаток зарядов; находка; вкл/выкл
+      case 'pulse': {
+        if (Number.isFinite(e.tx)){ FX.zap([[e.x, e.y], [e.tx, e.ty]], 0.12); if (j){ j.flashAt(e.tx, 1.0, e.ty, 0x8fefff, 0.9, 0.1); j.flashAt(e.x, 1.1, e.y, 0xcff8ff, 0.6, 0.06); } }
+        sfx('pulse', { last: e.left === 0 }); if (e.left === 0 && hud && hud.fire){ hud.fire.classList.remove('out'); void hud.fire.offsetWidth; hud.fire.classList.add('out'); }   // пусто — вспышка на самой кнопке, без длинной подписи у героя
+        break;
+      }
+      case 'ammo': { sfx('item'); floatBy(UI.icon('ammo') + '+' + (e.n || 0) + ' заряд' + ((e.n || 0) % 10 === 1 && (e.n || 0) % 100 !== 11 ? '' : ((e.n || 0) % 10 >= 2 && (e.n || 0) % 10 <= 4 && ((e.n || 0) % 100 < 10 || (e.n || 0) % 100 >= 20) ? 'а' : 'ов')), H, vt); break; }
+      case 'firing': { sfx(e.on ? 'pulseOn' : 'pulseOff'); fxlog('firing', 0.2, e.on ? 'on' : 'off'); break; }
+      case 'pulseFound': { note('<b>Импульсник!</b>', { kind: 'big', small: 'Кнопка огня — справа. Заряды тратятся только при выстреле' }); sfx('uniq'); vib([30, 40, 30]); if (Number.isFinite(e.x)) FX.ring(e.x, e.y, 0x8fefff, 0.4, 3, 0.5); fxlog('pulseFound', 1.2, ''); break; }
+      case 'interrupt': {   // крик сорван: кольцо резко сжимается к крикуну
+        const z = R.zombies.find(q => q.id === e.id) || e;
+        if (Number.isFinite(z.x)){ FX.ring(z.x, z.y, 0xffd23a, 2.4, 0.2, 0.22); if (j) j.streaks(z.x, 1.6, z.y, 0xfff0a0, 8, 1.0, 0.25); }
         break;
       }
       case 'reload': if (W) W.reload = { t0: vt, t1: vt + (e.time || 1) }; sfx('reload', { time: e.time }); break;
@@ -967,27 +1182,34 @@ const RaidX = (() => {
         if (e.last){ FX.ring(mx, my, 0xfff0a0, 0.2, 1.4, 0.2); Render.shake(Math.cos(a) * 0.5, -Math.sin(a) * 0.5); }
         break;
       }
-      case 'windup': if (W){ W.wind = { t0: R.t, t1: R.t + (e.time || 0.3), aim: e.aim }; } sfx('screamWind'); break;
+      // §7: замах топора — свой низкий звук и дуга заранее (раньше звучал как подготовка крика)
+      case 'windup': if (W){ W.wind = { t0: R.t, t1: R.t + (e.time || 0.3), aim: e.aim }; } sfx('axeWind'); axeSwingFx(H, e.aim, 0, vt, true); break;
       case 'execute': {   // топор добивает раненого: тяжёлый удар, брызги, короткий стоп-кадр
         sfx('axeHit'); if (j){ j.chunks(e.x, 1.0, e.y, e.x - H.x, e.y - H.y, 9, 6, [0x93a383, 0x748566, 0x9ed65a], 0.16); j.streaks(e.x, 1.1, e.y, 0xffe0b0, 8, 1.6, 0.25); j.droplets(e.x, 1.1, e.y, e.x - H.x, e.y - H.y, 8, 5); }
-        FX.ring(e.x, e.y, 0xffd0a0, 0.3, 2, 0.25); Render.shake(1, 0.5); if (typeof G !== 'undefined' && G && !G.driving) G.freezeUntil = Math.max(G.freezeUntil || 0, performance.now() + 90);
+        FX.ring(e.x, e.y, 0xffd0a0, 0.3, 2, 0.25); Render.shake(1, 0.5); if (typeof Game !== 'undefined' && Game.hitstop) Game.hitstop(APP.HITSTOP_KILL_MS, 'execute');
         break;
       }
       case 'swing':
         if (W) W.wind = null;
-        if (R.weapon === 'axe'){ sfx('axeSwing'); axeSwingFx(H, e.aim, e.hits, vt); if (e.hits > 0){ Render.shake(Math.cos(e.aim) * 1.2, -Math.sin(e.aim) * 1.2); if (typeof G !== 'undefined' && G && !G.driving) G.freezeUntil = Math.max(G.freezeUntil || 0, performance.now() + 70); } }
+        // §7: один тяжёлый акцент за взмах топора — звук, дуга, толчок камеры, стоп-кадр (самый сильный за взмах берёт app)
+        if (R.weapon === 'axe'){ sfx(e.hits > 0 ? 'axeSwing' : 'axeWhiff'); axeSwingFx(H, e.aim, e.hits, vt); if (e.hits > 0){ Render.shake(Math.cos(e.aim) * 1.2, -Math.sin(e.aim) * 1.2); if (typeof Game !== 'undefined' && Game.hitstop) Game.hitstop(APP.HITSTOP_BIG_MS, 'axe hits=' + e.hits); } }
         break;
       case 'hit':
-        if (R.weapon === 'axe' && e.src !== 'nail' && j){ sfx('axeHit'); j.chunks(e.x, 1.0, e.y, e.x - H.x, e.y - H.y, 5, 4.5, [0x93a383, 0x748566, 0x9ed65a], 0.14); j.streaks(e.x, 1.1, e.y, 0xffd0a0, 4, 1.0, 0.16); }
+        if (R.weapon === 'axe' && e.src !== 'nail' && j){ if (!W || W.axeHitAt !== R.tick){ sfx('axeHit'); if (W) W.axeHitAt = R.tick; } j.chunks(e.x, 1.0, e.y, e.x - H.x, e.y - H.y, 5, 4.5, [0x93a383, 0x748566, 0x9ed65a], 0.14); j.streaks(e.x, 1.1, e.y, 0xffd0a0, 4, 1.0, 0.16); }
         break;
       default: break;
     }
   }
   function frame(R, vt, dt){
     syncHud(R, vt);
+    try { syncMarks(R, vt); } catch (e) {}
+    try { syncFeel(R, vt); } catch (e) {}
     if (!W || W.R !== R) { if (hz && hz.list.some(q => q.id !== null)) syncHazards(R, vt); return; }
     armWeapon(R);
     syncHazards(R, vt);
+    // вывески Промзоны на столбах: скрыть целиком, только пока герой стоит под щитом или вплотную за ним
+    // (камера с юга под RCFG.PITCH: щит на высоте 2,7–3,5 закрывает фигуру с кольцом до ~2,6 м за собой)
+    if (W.signs) for (const q of W.signs){ const d = R.hero.y - q.y, on = !(Math.abs(R.hero.x - q.x) < q.hw + 0.8 && d > -0.6 && d < 2.9); if (q.g.visible !== on) q.g.visible = on; }
     const H = R.hero, S = Render.S, red = rm();
     // вода течёт
     for (const t of W.waterTex) t.offset.y = (t.offset.y + dt * 0.12) % 1;
@@ -1086,7 +1308,9 @@ const RaidX = (() => {
     const rl = W.reload; S.reloadK = R.weapon === 'nailer' && rl && vt < rl.t1 ? clamp01((vt - rl.t0) / Math.max(0.01, rl.t1 - rl.t0)) : null;   // поза перезарядки
     if (R.weapon === 'nailer' && S.hero && !S.hero.userData.glb){ const Pp = S.hero.userData.parts; if (Pp && Pp.armR && S.aimK > 0.05){ Pp.armR.rotation.set(0, 0, 1.45 * Math.min(1, S.aimK * 2) - 0.25 * S.recoilK); Pp.armL.rotation.set(0.3, 0, 1.2 * Math.min(1, S.aimK * 2)); } }
     // дуга топора гаснет
-    if (axeArc && axeArc.visible){ const u = (vt - axeArc.userData.at) / 0.22; if (u >= 1) axeArc.visible = false; else { axeArc.userData.m.material.opacity = axeArc.userData.base * (1 - u); axeArc.scale.setScalar(0.9 + 0.15 * u); } }
+    if (axeArc && axeArc.visible){ const A = axeArc.userData, u = (vt - A.at) / (A.pre ? 0.3 : 0.22);
+      if (A.pre){ if (u >= 1) axeArc.visible = false; else { A.m.material.opacity = A.base * (0.3 + 0.7 * u); axeArc.scale.setScalar(0.7 + 0.3 * u); } }
+      else if (u >= 1) axeArc.visible = false; else { A.m.material.opacity = A.base * (1 - u); axeArc.scale.setScalar(0.9 + 0.15 * u); } }
     // луч редкой находки
     if (W.findBeam){ const u = (vt - W.findBeam.at) / 1.6; if (!W.findBeam.b){ W.findBeam.b = FX.beamTake(); } const b = W.findBeam.b; if (u >= 1){ FX.beamFree(b); W.findBeam = null; } else { b.position.set(H.x, 1.6, -H.y); b.scale.set(1.6, 2.2, 1.6); b.material.opacity = 0.5 * (1 - u); } }
   }
@@ -1095,25 +1319,56 @@ const RaidX = (() => {
     const T = R.truck, map = MAPS[R.mapId], H = R.hero;
     // прежние подписи app.js под старую карту: «Пикап · стой рядом» — только когда пикап стоит; «Мастерская» — только над мастерской
     for (let i = list.length - 1; i >= 0; i--){ const L = list[i], s = String(L.html || '');
-      if (/^Пикап|^Стой — заводим/.test(s) && T.state && T.state !== 'parked') list.splice(i, 1);
+      if (/^Пикап|^Стой — заводим/.test(s) && (typeof goalList === 'function' || (T.state && T.state !== 'parked'))) list.splice(i, 1);
       else if (/^Мастерская/.test(s)) list.splice(i, 1); }
     if (R.phase !== 'play') return;
     if (T.state === 'away'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: UI.icon('truck') + mmss((T.backAt || 0) - R.t), cls: 'rx-away' }); }
     else if (T.state === 'coming'){ const pd = padOfTruck(R); list.push({ x: pd.x, y: pd.y, h: 1.6, html: UI.icon('truck') + 'едет ' + mmss((T.eta || 0) - R.t), cls: 'go' }); }
     // открытые площадки без машины: вызов
-    for (const p of W.pads){ const st = (R.pads || [])[p.i] || {}; if (!st.open || (T.pad || 0) === p.i) continue; if (Math.hypot(p.pd.x - H.x, p.pd.y - H.y) < 16) list.push({ x: p.pd.x, y: p.pd.y, h: 1.4, html: UI.icon('truck') + (st.calling ? 'вызываем…' : 'встань — вызвать'), cls: st.calling ? 'go' : '' }); }
-    for (const d of W.doors){ const st = (R.doors || [])[d.i] || {}; if (st.open || Math.hypot(d.d.x - H.x, d.d.y - H.y) > 12) continue; const key = R.setup && R.setup.keys && R.setup.keys[d.d.key] || R.bag && R.bag.items.some(it => /^key/.test(it.id)); list.push({ x: d.d.x + d.d.w / 2, y: d.d.y + d.d.h / 2, h: 2.9, html: key ? UI.icon('door') + 'стой — открыть' : UI.icon('lock') + 'ключ в депо', cls: key ? 'go' : 'rx-lock' }); }
+    for (const p of W.pads){ const st = (R.pads || [])[p.i] || {}; if (!st.open || ((T.pad || 0) === p.i && T.state !== 'idle')) continue; if (Math.hypot(p.pd.x - H.x, p.pd.y - H.y) < 16) list.push({ x: p.pd.x, y: p.pd.y, h: 1.4, html: UI.icon('truck') + (st.calling ? 'вызываем…' : 'встань — вызвать'), cls: st.calling ? 'go' : '' }); }
+    for (const d of W.doors){ const st = (R.doors || [])[d.i] || {}; if (st.open || Math.hypot(d.d.x - H.x, d.d.y - H.y) > 12) continue; const key = R.setup && R.setup.keys && R.setup.keys[d.d.key] || (typeof Game !== 'undefined' && Game.hasKey ? Game.hasKey(R) : R.bag && R.bag.items.some(it => /^key/.test(it.id))); list.push({ x: d.d.x + d.d.w / 2, y: d.d.y + d.d.h / 2, h: 2.9, html: key ? UI.icon('door') + 'стой — открыть' : UI.icon('lock') + 'ключ в депо', cls: key ? 'go' : 'rx-lock' }); }
     for (const st of W.stashes){ const s = st.s; if (Math.hypot(s.x - H.x, s.y - H.y) > 13) continue;
       if (st.kind === 'workshop' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.6, html: UI.icon('wrench') + 'Мастерская' + (R.opts && R.opts.demo ? ' · диск!' : '') });
       else if (st.kind === 'cabinet' && (s.empty || (s.opened && st.openAt >= 0))) list.push({ x: s.x, y: s.y, h: 2.3, html: 'пусто', cls: 'rx-empty' });
+      else if (XSTASH[s.id] && !s.opened){ const X = XSTASH[s.id], again = s.id === 'garage' && !!(R.setup && R.setup.hasPulse);
+        list.push({ x: s.x, y: s.y, h: 2.6, html: UI.icon(X[0]) + X[1] + '<small>' + (again ? 'заряды' : X[2]) + '</small>', cls: s.id === 'garage' ? 'go' : '' }); }
       else if (st.kind === 'keybox' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: UI.icon('key_firepost') + 'Ключница' });
       else if (st.kind === 'firepost' && !s.opened) list.push({ x: s.x, y: s.y, h: 2.4, html: UI.icon('axehead') + 'Пожарный щит' }); }
     for (const sc of W.shortcuts){ const f = sc.sc.from; if (!H.ride && Math.hypot(f.x - H.x, f.y - H.y) < 10) list.push({ x: f.x, y: f.y, h: 2.8, html: UI.icon('truck') + (sc.sc.kind === 'handcar' ? 'Дрезина' : 'Лоток') + ' домой', cls: 'go' }); }
+    // §5 «Как показать выбор в депо»: ключ на поясе — у ключницы два указателя: к шкафу (риск, крикун) и к дрезине (домой)
+    // шкаф ремзоны — по id (во дворе депо есть второй, yard_cabinet); пустой/открытый — указателя нет, остаётся дрезина
+    const kb = W.stashes.find(q => q.kind === 'keybox'), cab0 = W.stashes.find(q => q.s.id === 'repair_cabinet') || W.stashes.find(q => q.kind === 'cabinet' && q.s.part), cab = cab0 && !cab0.s.opened && !cab0.s.empty && !cab0.s.gone ? cab0 : null;
+    const hasKey = typeof Game !== 'undefined' && Game.hasKey ? Game.hasKey(R) : false;
+    if (kb && kb.s.opened && hasKey && Math.hypot(kb.s.x - H.x, kb.s.y - H.y) < 16){
+      const hc = W.shortcuts.find(q => q.sc.kind === 'handcar'), sx = Render.project(kb.s.x, kb.s.y, 2).sx;
+      const side = P2 => { const p = Render.project(P2.x, P2.y, 2); return p.sx < sx - 4 ? '← ' : ''; }, tail = P2 => { const p = Render.project(P2.x, P2.y, 2); return p.sx >= sx - 4 ? ' →' : ''; };
+      // Главная развилка: подпись — от героя в сторону цели, как можно дальше (до 5,5 м), но целиком в кадре
+      // (подбираем отступ по проекции: от 5,5 до 1,5 м; ни один не влез — 1,5 м, у самого героя)
+      const sz = Render.size ? Render.size() : { w: 390, h: 844 }, MX = 78, MY = 70;
+      const anchor = (P2, h0) => { const d = Math.hypot(P2.x - H.x, P2.y - H.y) || 1, ux = (P2.x - H.x) / d, uy = (P2.y - H.y) / d;
+        for (let k = Math.min(5.5, d * 0.6); k >= 1.5; k -= 0.5){ const x = H.x + ux * k, y = H.y + uy * k, p = Render.project(x, y, h0); if (p.on && p.sx >= MX && p.sx <= sz.w - MX && p.sy >= MY && p.sy <= sz.h - MY * 2) return { x, y }; }
+        return { x: H.x + ux * 1.5, y: H.y + uy * 1.5 }; };
+      // стрелка — по экранному направлению от подписи к цели (8 сторон), приз шкафа словом
+      const ARR = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'], arrow = (from, h0, to) => { const a = Render.project(from.x, from.y, h0), b = Render.project(to.x, to.y, 1); const ang = Math.atan2(b.sy - a.sy, b.sx - a.sx); return ARR[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8]; };
+      const PRIZE = { pneumo: 'гвоздомёт', axehead: 'топор', disc: 'диск', coil: 'катушка' }, part = cab ? (cab.s.part || map.cabinetPart || 'pneumo') : null;
+      if (cab){ const P2 = { x: cab.s.x, y: cab.s.y }, a = anchor(P2, 3.4);
+        list.push({ x: a.x, y: a.y, h: 3.4, html: '<b class="rx-arr">' + arrow(a, 3.4, P2) + '</b> Шкаф · ' + UI.icon(part) + (PRIZE[part] || '') + '<small class="rx-scr">крикун</small>', cls: 'rx-risk' }); }
+      if (hc){ const f = hc.sc.from, a = anchor(f, 1.6);
+        list.push({ x: a.x, y: a.y, h: 1.6, html: '<b class="rx-arr">' + arrow(a, 1.6, f) + '</b> ' + UI.icon('truck') + 'Дрезина домой', cls: 'go' }); }
+      W.choiceAt = Game && Game.vt ? Game.vt() : 0;   // пока видна развилка, краевой указатель цели («14 м») не рисуем — он перекрывал дрезину
+    }
     const B = R.boss, bz = W.boss || (map.boss && { x: map.boss.x, y: map.boss.y });
-    if (B && B.state === 'sleep' && bz && Math.hypot(bz.x - H.x, bz.y - H.y) < 22) list.push({ x: bz.x, y: bz.y, h: 3.8, html: UI.icon('skull') + (XNAMES[B.type] || 'Босс') + ' · z z z', cls: 'rx-boss' });
+    // §7 «До арены показать разряд или рывок»: у спящего — чем бьёт; в бою — где выход (ближайшая открытая площадка или дрезина)
+    if (B && B.state === 'sleep' && bz && Math.hypot(bz.x - H.x, bz.y - H.y) < 22) list.push({ x: bz.x, y: bz.y, h: 3.8, html: UI.icon('skull') + (XNAMES[B.type] || 'Босс') + ' · z z z<small>' + (BOSS_TELL[B.type] || 'красное на земле — уйди') + '</small>', cls: 'rx-boss' });
+    if (B && B.state === 'fight'){
+      let best = null, bd = 1e9;
+      for (const p of W.pads){ const st = (R.pads || [])[p.i] || {}; if (!st.open) continue; const d = Math.hypot(p.pd.x - H.x, p.pd.y - H.y); if (d < bd){ bd = d; best = { x: p.pd.x, y: p.pd.y, t: 'выход · пикап' }; } }
+      for (const sc of W.shortcuts){ const f = sc.sc.from, d = Math.hypot(f.x - H.x, f.y - H.y); if (d < bd){ bd = d; best = { x: f.x, y: f.y, t: 'выход · ' + (sc.sc.kind === 'handcar' ? 'дрезина' : 'лоток') }; } }
+      if (best && bd > 4) list.push({ x: best.x, y: best.y, h: 2.2, html: UI.icon('truck') + best.t, cls: 'go rx-exit' });
+    }
   }
   // для кадров и проверок: состояние оболочки рейда
   function debug(){ return W ? { map: W.mapId, gates: W.gates.map(g => +(g.openAt >= 0)), doors: W.doors.map(d => +(d.openAt >= 0)), pads: W.pads.map(p => p.grp.visible), hazards: hz ? hz.list.filter(q => q.id !== null).length : 0, slots: hz ? hz.list.filter(q => q.id !== null).map(q => ({ id: q.id, vis: q.g.visible, pos: q.g.position.toArray().map(v => +v.toFixed(1)), ry: +q.g.rotation.y.toFixed(2), sc: q.m.scale.toArray(), lane: q.m.geometry === hz.lane, type: q.mat.uniforms.uType.value, prog: +q.mat.uniforms.uProg.value.toFixed(2), inScene: !!q.g.parent })) : [], truck: W.truck.pose } : null; }
-  return { start, event, frame, labels, end, buildWorld, buildTruck, truckSync, swingS, debug, radioSay, note, floatBy, xpPing };
+  return { start, event, frame, labels, end, buildWorld, buildTruck, truckSync, swingS, debug, radioSay, note, floatBy, xpPing, fireToggle };
 })();
 window.RaidX = RaidX;

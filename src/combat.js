@@ -5,6 +5,11 @@
 // (игра — <script>, sim/test — core-load.mjs). Стыки с ядром — PLAN.md «Стыки ядра»: combatInit, combatTick,
 // combatOnHurt, combatOnKill, combatCommand. До сведения с новым ядром — защитные умолчания (R.setup || {}).
 Object.assign(CFG, {
+  CHARGE_T: 5,                // секунд без жетона до сброса заряда
+  CHARGE_AXE_ARC: 1.4,        // ширина усиленного взмаха топора
+  CHARGE_AXE_REACH: 0.6,      // добавка дальности усиленного взмаха, м
+  EXEC_HEAVY: 0.18,           // Палач дополнительно добивает грузчиков с этого запаса здоровья
+  RAM_RANGE: 5,               // длина полосы Тарана, м
   STREAK_GAP: 2.0,            // серия попаданий рвётся, если оружие не попадало столько секунд, с
   PERK_FX_GAP: 0.9,           // событие perk одного перка — не чаще, с (оболочка показывает всплывашку)
   RING_R: 2.4,                // «окружение»: зомби ближе этого (от края тела), м …
@@ -25,16 +30,16 @@ const ITEMS = {
              target: 'Зомби на линии броска, на обратном пути — те, что между диском и героем',
              stats: { dmg: 8, pierce: 3, speed: 14, range: 7, curl: 3.5, back: 13, steer: 5, hitR: 0.5, knock: 0.15, cd: 1.0, catchR: 0.9, maxAge: 4, bounceV: 0.85, bounceRange: 5 } },
   coil:    { name: 'Тяговая катушка',   cells: 1, shape: [[0,0]],       kind: 'gear',   part: true, uniq: 'depot',   kit: 'collector', desc: 'Тянет подбираемое издалека; долетевший предмет бьёт искрой ближайшего.',
-             target: 'Опыт, ресурсы и вещи вокруг героя; искра — в ближайшего зомби',
+             target: 'Жетоны, ресурсы и вещи вокруг героя; искра — в ближайшего зомби',
              stats: { r: 6, minR: 1.2, speed: 10, dmg: 7, sparkR: 6, cd: 0.5, queue: 6, chainR: 3.5 } },
-  pneumo:  { name: 'Пневмоблок',        cells: 1, shape: [[0,0]],       kind: 'part',   desc: 'Деталь гвоздомёта-очереди. В рейде не работает — довези до верстака.', target: 'Сборка гвоздомёта-очереди на базе' },
-  axehead: { name: 'Пожарный топор',    cells: 1, shape: [[0,0]],       kind: 'part',   desc: 'Красный пожарный топор с поста. Довези — на верстаке станет оружием.', target: 'Сборка топора на базе' },
+  pneumo:  { name: 'Пневмоблок',        cells: 1, shape: [[0,0]],       kind: 'part',   desc: 'Довези домой — у ворот появится гвоздомёт.', target: 'Навсегда открывает гвоздомёт' },
+  axehead: { name: 'Пожарный топор',    cells: 1, shape: [[0,0]],       kind: 'part',   desc: 'Довези с поста — сможешь взять у ворот.', target: 'Навсегда открывает топор' },
   key_firepost: { name: 'Ключ от пожарного поста', cells: 1, shape: [[0,0]], kind: 'key', desc: 'Из диспетчерской депо. Вывезешь — пост на лесопилке откроется навсегда.', target: 'Дверь пожарного поста лесопилки' },
   freqlog: { name: 'Журнал частот',     cells: 1, shape: [[0,0]],       kind: 'intel',  desc: 'Частоты лесничества. Вывезешь — рация поймает второй контакт.', target: 'Рация на базе: второй контакт' },
   nailgun: { name: 'Гвоздомёт',         cells: 1, shape: [[0,0]],       kind: 'weapon', proj: true, desc: 'Стреляет гвоздями в ближайшего.', target: 'Ближайший зомби до 9 м',
              stats: { dmg: 9, cd: 0.8, range: 9, speed: 24, ttl: 0.6, pierce: 0, hitR: 0.25, knock: 0.2, bounceR: 6 } },
   spring:  { name: 'Пружина',           cells: 1, shape: [[0,0]],       kind: 'mod', affects: 'proj', desc: 'Соседний снаряд получает один отскок.',
-             target: 'Соседний по рюкзаку снаряд (диск, гвоздомёт): +1 отскок к следующему зомби' },
+             target: 'Соседний по рюкзаку снаряд диска: +1 отскок к следующему зомби' },
   washer:  { name: 'Магнитная шайба',   cells: 1, shape: [[0,0]],       kind: 'mod', affects: ['coil'], desc: 'Шире радиус подбора.',
              target: 'Радиус подбора героя +40%; соседняя катушка тянет ещё на 60% дальше, искра перескакивает на второго', stats: { pickR: 1.4, coilR: 1.6, chain: 1 } },
   lamp:    { name: 'Фонарь',            cells: 1, shape: [[0,0]],       kind: 'gear',   desc: 'Луч замедляет зомби перед героем.', target: 'Зомби в луче перед героем',
@@ -44,7 +49,7 @@ const ITEMS = {
              stats: { cd: 9, ring: 5, r: 11, throw: 6, fly: 0.5, need: 3, near: 7, daze: 2.2, dazeMul: 2 } },
 };
 // Общие находки (обе карты): вес выпадения. Падают из тайников (CFG.FIND_STASH), мастерской (CFG.FIND_WORKSHOP) и грузчика (всегда).
-const FINDS = { nailgun: 3, lamp: 2, alarm: 2, spring: 2, washer: 2 };
+const FINDS = { lamp: 2, alarm: 2, spring: 2, washer: 2 };
 
 // Основное оружие — одно на рейд (R.setup.weapon), в руке, не занимает рюкзак. Поведение — WEAPON_TICK[id].
 //  bat    — быстрый автоудар по ближнему, каждый N-й сильный (числа биты — в CFG.BAT_*, как в v0.2).
@@ -70,7 +75,7 @@ const GEAR = {
 const WMODS = {
   bat_tape:    { weapon: 'bat',    slot: 'grip',   name: 'Обмотка рукояти',     desc: 'Удары чаще на 12%',                                 mul: { batCd: 0.88 } },
   bat_long:    { weapon: 'bat',    slot: 'grip',   name: 'Удлинённая бита',     desc: 'Достаёт на 0,4 м дальше, сектор чуть уже',           add: { batRange: 0.4 }, mul: { batArc: 0.88 } },
-  bat_nails:   { weapon: 'bat',    slot: 'head',   name: 'Гвозди в бите',       desc: 'Урон +20%',                                         mul: { batDmg: 1.2 } },
+  bat_nails:   { weapon: 'bat',    slot: 'head',   name: 'Гвозди в бите',       desc: 'Урон +20%, замах дольше на 10%',                                         mul: { batDmg: 1.2, batCd: 1.1 } },
   bat_lead:    { weapon: 'bat',    slot: 'head',   name: 'Свинцовый сердечник', desc: 'Сильный удар: урон и отброс +35%',                  mul: { batHeavyDmg: 1.35, knock: 1.35 } },
   bat_wire:    { weapon: 'bat',    slot: 'head',   name: 'Колючая проволока',   desc: 'Задевает за взмах на одного зомби больше',           add: { batHits: 1 } },
   axe_short:   { weapon: 'axe',    slot: 'haft',   name: 'Короткое топорище',   desc: 'Взмах на 20% быстрее, сектор уже',                   mul: { axeCd: 0.8, axeArc: 0.85 } },
@@ -100,14 +105,14 @@ const UPGRADES = [
   { id: 'bat_dmg',    name: 'Тяжёлая бита',    desc: 'Урон биты +25%',                          max: 3, tag: 'weapon', weapon: 'bat', mul: { batDmg: 1.25 } },
   { id: 'bat_speed',  name: 'Быстрый замах',   desc: 'Удары чаще на 15%',                       max: 3, tag: 'weapon', weapon: 'bat', mul: { batCd: 0.85 } },
   { id: 'bat_arc',    name: 'Широкий замах',   desc: 'Сектор шире на треть, бита достаёт дальше', max: 2, tag: 'weapon', weapon: 'bat', mul: { batArc: 1.3 }, add: { batRange: 0.4, batHits: 1 } },
-  { id: 'bat_heavy',  name: 'Через раз',       desc: 'Сильный удар чаще, отброс +40%',           max: 2, tag: 'line',   weapon: 'bat', add: { heavyEvery: -1 }, mul: { knock: 1.4 } },
-  { id: 'bat_ram',    name: 'Таран',           desc: 'Сильный удар прошибает линию: бьёт всех в полосе 5 м перед героем (+2 м за уровень)', max: 2, tag: 'line', weapon: 'bat' },
-  { id: 'bat_spin',   name: 'Карусель',        desc: 'В окружении (3+ вплотную с разных сторон) удар круговой: бьёт всех вокруг, до 6 (+2 за уровень), урон −25%', max: 2, tag: 'surround', weapon: 'bat' },
+  { id: 'bat_heavy',  name: 'Через раз',       desc: 'Каждый третий удар сильный, отброс +40%',           max: 2, tag: 'line',   weapon: 'bat', add: { heavyEvery: -1 }, mul: { knock: 1.4 } },
+  { id: 'bat_ram',    name: 'Таран',           desc: 'Сильный удар прошибает линию: бьёт всех в полосе 5 м перед героем и сбивает крик', max: 2, tag: 'line', weapon: 'bat' },
+  { id: 'bat_spin',   name: 'Карусель',        desc: 'В окружении (3+ вплотную с разных сторон) удар круговой: бьёт всех вокруг, до 6, урон −25%', max: 2, tag: 'surround', weapon: 'bat' },
   // топор
   { id: 'axe_dmg',    name: 'Заточка',         desc: 'Топор: урон +25%',                        max: 3, tag: 'weapon', weapon: 'axe', mul: { axeDmg: 1.25 } },
-  { id: 'axe_exec',   name: 'Палач',           desc: 'Топор добивает раненых с большего здоровья (+12%)', max: 2, tag: 'weapon', weapon: 'axe', add: { axeExec: 0.12 } },
+  { id: 'axe_exec',   name: 'Палач',           desc: 'Добивает ниже 42% здоровья, грузчиков — ниже 60%. Не действует на боссов.', max: 2, tag: 'weapon', weapon: 'axe', add: { axeExec: 0.12 } },
   { id: 'axe_quake',  name: 'Обух о землю',    desc: 'В окружении взмах ещё и отталкивает всех вокруг и тормозит их на 1 с', max: 2, tag: 'surround', weapon: 'axe' },
-  { id: 'axe_haste',  name: 'Разгон',          desc: 'Каждое добивание — следующий взмах на 40% быстрее (до 3 зарядов)', max: 1, tag: 'streak', weapon: 'axe' },
+  { id: 'axe_haste',  name: 'Разгон',          desc: 'Убийство или добивание ускоряет следующий взмах на 40%', max: 1, tag: 'streak', weapon: 'axe' },
   // гвоздомёт-очередь
   { id: 'nlr_mag',    name: 'Длинная лента',   desc: 'Гвоздомёт: лента +3 гвоздя',              max: 2, tag: 'weapon', weapon: 'nailer', add: { nlrMag: 3 } },
   { id: 'nlr_reload', name: 'Ловкая перезарядка', desc: 'Гвоздомёт: перезарядка на 30% быстрее', max: 2, tag: 'weapon', weapon: 'nailer', mul: { nlrReload: 0.7 } },
@@ -194,7 +199,11 @@ function combatInit(R){
   const S = R.setup || {};
   R.weapon = WEAPONS[S.weapon] ? S.weapon : 'bat';
   R.mods = Object.assign({}, R.mods || {}, MODS0);
-  R.upLv = R.upLv || {}; R.upgrades = R.upgrades || [];
+  R.upLv = {}; R.upgrades = [];
+  for (const id of (S.skills || []).slice(0,CFG.META_SKILLS)){
+    const u=UPGRADES.find(u=>u.id===id);
+    if (u && SKILLS[R.weapon].includes(id) && !R.upLv[id] && upgradeOk(R,u)) applyUpgrade(R,u);
+  }
   const wm = [], slots = {};
   for (const id of S.wmods || []){
     const W = WMODS[id]; if (!W || W.weapon !== R.weapon || slots[W.slot]) continue;
@@ -256,6 +265,7 @@ function combatCommand(R, cmd){
   const W = R.wstate || combatInit(R), c = (R.cons || [])[cmd.i];
   if (!c || c.n <= 0 || !CONS[c.id]) return false;
   const H = R.hero;
+  const hp=H.hp;
   if (c.id === 'firebomb'){
     const S = CONS.firebomb.stats, map = MAPS[R.mapId];
     let best = null, bn = 0;                         // точка: зомби, вокруг которого больше всего других в радиусе огня
@@ -278,7 +288,8 @@ function combatCommand(R, cmd){
     W.stimUntil = R.t + S.time;
   }
   c.n--;
-  emit(R, 'cons', { id: c.id, x: H.x, y: H.y, left: c.n, tx: c.tx, ty: c.ty });   // tx,ty — куда летит огнесмесь
+  raidProgress(R,'consUsed');
+  emit(R, 'cons', { id: c.id, heal:H.hp-hp, x: H.x, y: H.y, left: c.n, tx: c.tx, ty: c.ty });   // tx,ty — куда летит огнесмесь
   delete c.tx; delete c.ty;
   return true;
 }
@@ -323,6 +334,7 @@ function wHit(R, z, dmg, dx, dy, knock, heavy, src, tag){
 }
 // Учёт попадания основным оружием: серия (и «Кураж»), «Подсечка».
 function weaponHitNote(R, z){
+  if (R.wstate.wmods.length) raidProgress(R,'modHit');
   const W = R.wstate, H = R.hero;
   if (R.t - W.streakAt > CFG.STREAK_GAP) W.streak = 0;
   W.streak++; W.streakAt = R.t;
@@ -333,6 +345,69 @@ function weaponHitNote(R, z){
     z.wHits = (z.wHits || 0) + 1;
     if (z.wHits % 3 === 0){ z.windAt = 0; z.wslow = 0.7; z.wslowUntil = R.t + 1.2; perkFx(R, 'heavy_stagger', z.x, z.y, { zid: z.id }); }
   }
+}
+
+function giveCharge(R,n){
+  const H=R.hero;
+  H.xp=R.opts.cards ? H.xp+n : Math.min(H.xpNext,H.xp+n);
+  H.chargeUntil=R.t+CFG.CHARGE_T;
+}
+function useCharge(R){
+  const H=R.hero;
+  if (R.opts.cards || H.xp<H.xpNext) return false;
+  H.xp=0;
+  emit(R,'charged',{weapon:R.weapon,x:H.x,y:H.y});
+  return true;
+}
+// Проверяем прямую до цели, включая закрытые двери и кузов. Крик в замахе важнее расстояния.
+function clearAim(R,z){
+  const H=R.hero, dx=z.x-H.x, dy=z.y-H.y;
+  for (const w of R.solids){
+    if (Math.max(H.x,z.x)<=w.x || Math.min(H.x,z.x)>=w.x+w.w ||
+        Math.max(H.y,z.y)<=w.y || Math.min(H.y,z.y)>=w.y+w.h) continue;
+    const ax=(w.x-H.x)/(dx||1e-12), bx=(w.x+w.w-H.x)/(dx||1e-12);
+    const ay=(w.y-H.y)/(dy||1e-12), by=(w.y+w.h-H.y)/(dy||1e-12);
+    if (Math.max(Math.min(ax,bx),Math.min(ay,by))<Math.min(Math.max(ax,bx),Math.max(ay,by))) return false;
+  }
+  for (const o of MAPS[R.mapId].rounds){
+    const t=clamp(((o.x-H.x)*dx+(o.y-H.y)*dy)/(dx*dx+dy*dy||1),0,1);
+    if ((H.x+t*dx-o.x)**2+(H.y+t*dy-o.y)**2 < o.r*o.r) return false;
+  }
+  return true;
+}
+function weaponTarget(R,range,ram=false,aim=null,arc=null){
+  const H=R.hero;
+  let best=null, dist=Infinity, priority=false;
+  for (const z of R.zombies){
+    if (z.idle || z.hp<=0) continue;
+    const dx=z.x-H.x,dy=z.y-H.y,d=Math.hypot(dx,dy)-(R.weapon==='nailer'?0:ENEMIES[z.type].r);
+    const urgent=z.cast?.kind==='scream';
+    if (d>(ram && urgent?CFG.RAM_RANGE:range) || (priority && !urgent) || (urgent===priority && d>=dist)) continue;
+    if (aim!=null && Math.abs(angWrap(Math.atan2(dy,dx)-aim))>arc/2) continue;
+    if (!clearAim(R,z)) continue;
+    best=z; dist=d; priority=urgent;
+  }
+  R.targetId=best?.id ?? null;
+  return best;
+}
+
+// Вспомогательный слот не меняет цель, темп и приёмы основного оружия.
+// Расходуем один заряд только при попадании по доступной живой цели.
+function pulseTick(R){
+  if (!R.firing || !R.ammo || !R.hasPulse || R.t<R.pulseAt) return;
+  const H=R.hero;
+  let target=null,dist=CFG.PULSE_RANGE;
+  for (const z of R.zombies){
+    if (z.idle || z.hp<=0) continue;
+    const d=Math.hypot(H.x-z.x,H.y-z.y);
+    if (d<=dist && clearAim(R,z)){ target=z; dist=d; }
+  }
+  if (!target) return;
+  const {x:tx,y:ty}=target;
+  R.ammo--; R.ammoSpent++; R.pulseAt=R.t+CFG.PULSE_CD;
+  emit(R,'pulse',{x:H.x,y:H.y,tx,ty,left:R.ammo});
+  damageZombie(R,target,CFG.PULSE_DMG,(tx-H.x)/(dist||1),(ty-H.y)/(dist||1),0,false,'pulse');
+  if (!R.ammo){ R.firing=false; emit(R,'firing',{on:false}); }
 }
 
 // Тик боя: вызывается из stepRaid (core.js) после движения зомби и до подбора.
@@ -349,6 +424,7 @@ function combatTick(R){
   WEAPON_TICK[weaponId(R)](R);
   for (const it of R.bag.items){ const f = EQUIP[it.id]; if (f) f(R, it); }
   shotsTick(R);
+  pulseTick(R);
   R.shots = R.shots.filter(s => !s.dead && (s.wpn || R.bag.items.some(it => it.uid === s.uid)));
   if (!W.hookHurt || !W.hookKill) lazyHooks(R);
 }
@@ -387,18 +463,19 @@ function firesTick(R){
 // --- бита ---
 function batTick(R){
   const H = R.hero, m = R.mods, W = R.wstate, cd = CFG.BAT_CD * m.batCd * cdMul(R), range = CFG.BAT_RANGE + m.batRange;
-  if (R.t - H.swingAt < cd) return;
-  let near = null, nearD = 1e9;
-  for (const z of R.zombies){ const d = Math.hypot(z.x - H.x, z.y - H.y) - ENEMIES[z.type].r; if (d < nearD){ nearD = d; near = z; } }
-  if (!near || nearD > range) return;
+  const every = Math.max(2, CFG.BAT_HEAVY_EVERY + m.heavyEvery);
+  const heavy = (H.swings+1)%every===0 || (!R.opts.cards && H.xp>=H.xpNext);
+  const near=weaponTarget(R,range,heavy && !!perkLv(R,'bat_ram'));
+  if (!near || R.t - H.swingAt < cd) return;
+  if (heavy) useCharge(R);
   H.swingAt = R.t; H.swings++; R.stats.swings++; H.aim = Math.atan2(near.y - H.y, near.x - H.x);
-  const every = Math.max(2, CFG.BAT_HEAVY_EVERY + m.heavyEvery), heavy = H.swings % every === 0;
+  if (heavy && perkLv(R,'bat_heavy')) perkFx(R,'bat_heavy',H.x,H.y);
   const spinLv = perkLv(R, 'bat_spin'), spin = spinLv > 0 && ringCount(R) >= CFG.RING_N;
   const arc = spin ? Math.PI * 2 : CFG.BAT_ARC * m.batArc;
   const hitList = [];
   for (const z of R.zombies){
     const dx = z.x - H.x, dy = z.y - H.y, d = Math.hypot(dx, dy) || 1e-6, ang = angWrap(Math.atan2(dy, dx) - H.aim);
-    if (d - ENEMIES[z.type].r > range + (spin ? 0.3 : 0)) continue;
+    if (z.idle || z.hp<=0 || d - ENEMIES[z.type].r > range + (spin ? 0.3 : 0) || !clearAim(R,z)) continue;
     if (!spin && z !== near && Math.abs(ang) > arc / 2) continue;
     hitList.push([d, z, dx / d, dy / d, ang]);
   }
@@ -415,12 +492,12 @@ function batTick(R){
   let ram = 0;
   const ramLv = perkLv(R, 'bat_ram');
   if (heavy && ramLv){                                // «Таран»: полоса перед героем, всем — урон сильного удара и отброс вдоль удара
-    const len = 5 + 2 * (ramLv - 1), ux = Math.cos(H.aim), uy = Math.sin(H.aim);
+    const len = CFG.RAM_RANGE + 2 * (ramLv - 1), ux = Math.cos(H.aim), uy = Math.sin(H.aim);
     for (const z of R.zombies){
-      if (hit[z.id] || z.hp <= 0) continue;
+      if (hit[z.id] || z.idle || z.hp <= 0) continue;
       const px = z.x - H.x, py = z.y - H.y, along = px * ux + py * uy, perp = Math.abs(px * uy - py * ux);
-      if (along < 0 || along > len + ENEMIES[z.type].r || perp > 0.6 + ENEMIES[z.type].r) continue;
-      wHit(R, z, dmg0 * wMul(R, z, true, 0), ux, uy, knock0, false, 'bat', 'bat:ram'); ram++; weaponHitNote(R, z);
+      if (along < 0 || along > len + ENEMIES[z.type].r || perp > 0.6 + ENEMIES[z.type].r || !clearAim(R,z)) continue;
+      wHit(R, z, dmg0 * wMul(R, z, true, 0), ux, uy, knock0, true, 'bat', 'bat:ram'); ram++; weaponHitNote(R, z);
     }
     perkFx(R, 'bat_ram', H.x, H.y, { aim: H.aim, len, w: 1.2, n: ram });
   }
@@ -434,43 +511,41 @@ function axeTick(R){
   const H = R.hero, m = R.mods, W = R.wstate, S = WEAPONS.axe.stats, range = S.range + m.axeRange;
   if (W.windAt){
     if (R.t - W.windAt + 1e-9 < S.wind) return;
-    W.windAt = 0; axeStrike(R, range + S.slack); return;
+    W.windAt = 0; axeStrike(R, range + S.slack + (W.charged?CFG.CHARGE_AXE_REACH:0)); W.charged=false; return;
   }
   const cd = S.cd * m.axeCd * cdMul(R) * (W.haste > 0 ? 0.6 : 1);
-  if (R.t - W.swingAt < cd) return;
-  let near = null, nearD = 1e9;
-  for (const z of R.zombies){ if (z.hp <= 0) continue; const d = Math.hypot(z.x - H.x, z.y - H.y) - ENEMIES[z.type].r; if (d < nearD){ nearD = d; near = z; } }
-  if (!near || nearD > range) return;
+  const near=weaponTarget(R,range);
+  if (!near || R.t - W.swingAt < cd) return;
+  W.charged=useCharge(R);
   if (W.haste > 0){ W.haste--; perkFx(R, 'axe_haste', H.x, H.y, { left: W.haste }); }
   W.windAt = R.t; W.swingAt = R.t + S.wind; W.windAim = Math.atan2(near.y - H.y, near.x - H.x); H.aim = W.windAim;
-  emit(R, 'windup', { weapon: 'axe', aim: W.windAim, time: S.wind, target: near.id });
+  emit(R, 'windup', { weapon: 'axe', aim: W.windAim, charged:W.charged, time: S.wind, target: near.id });
 }
 function axeStrike(R, reach){
-  const H = R.hero, m = R.mods, W = R.wstate, S = WEAPONS.axe.stats, arc = S.arc * m.axeArc;
+  const H = R.hero, m = R.mods, W = R.wstate, S = WEAPONS.axe.stats, arc = S.arc * m.axeArc * (W.charged?CFG.CHARGE_AXE_ARC:1);
   H.swingAt = R.t; H.swings++; R.stats.swings++;
   // прицел подправляется к ближнему в секторе (замах заметен, но мимо стоящего рядом не промахиваемся)
-  let near = null, nd = 1e9;
-  for (const z of R.zombies){ if (z.hp <= 0) continue; const dx = z.x - H.x, dy = z.y - H.y, d = Math.hypot(dx, dy) - ENEMIES[z.type].r;
-    if (d < reach && Math.abs(angWrap(Math.atan2(dy, dx) - W.windAim)) < arc / 2 && d < nd){ nd = d; near = z; } }
+  const near=weaponTarget(R,reach,false,W.windAim,arc);
   H.aim = near ? Math.atan2(near.y - H.y, near.x - H.x) : W.windAim;
   const ring = ringCount(R), quake = perkLv(R, 'axe_quake') > 0 && ring >= CFG.RING_N;
   const hitList = [];
   for (const z of R.zombies){
     if (z.hp <= 0) continue;
     const dx = z.x - H.x, dy = z.y - H.y, d = Math.hypot(dx, dy) || 1e-6, ang = angWrap(Math.atan2(dy, dx) - H.aim);
-    if (d - ENEMIES[z.type].r > reach || Math.abs(ang) > arc / 2) continue;
+    if (z.idle || d - ENEMIES[z.type].r > reach || Math.abs(ang) > arc / 2 || !clearAim(R,z)) continue;
     hitList.push([d, z, dx / d, dy / d, ang]);
   }
   hitList.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
   const dmg0 = S.dmg * m.axeDmg, knock0 = S.knock * m.axeKnock, exec = S.exec + m.axeExec;
-  let hits = 0, execs = 0; const hit = {};
+  let hits = 0, execs = 0, kills = 0; const hit = {};
   for (const [, z, dx, dy, ang] of hitList.slice(0, S.hits)){
     const kill = wHit(R, z, dmg0 * wMul(R, z, true, ang), dx, dy, knock0 * (perkLv(R, 'line_brace') && Math.abs(ang) < 0.35 ? 1 + 0.3 * perkLv(R, 'line_brace') : 1), true, 'axe', 'axe');
     hits++; hit[z.id] = 1; weaponHitNote(R, z);
-    if (!kill && z.hp > 0 && z.hp < z.hpMax * exec && !(z.boss || (ENEMIES[z.type] || {}).boss)){
+    if (kill) kills++;
+    if (!kill && z.hp > 0 && z.hp < z.hpMax * (exec + (z.type==='loader' && perkLv(R,'axe_exec') ? CFG.EXEC_HEAVY : 0)) && !(z.boss || (ENEMIES[z.type] || {}).boss)){
       wHit(R, z, z.hp + 1, dx, dy, 0, false, 'axe', 'axe:exec'); execs++;
       emit(R, 'execute', { id: z.id, x: z.x, y: z.y });
-      if (perkLv(R, 'axe_haste')) W.haste = Math.min(3, W.haste + 1);
+      if (perkLv(R,'axe_exec')) perkFx(R,'axe_exec',z.x,z.y);
     }
   }
   let pushed = 0;
@@ -484,6 +559,9 @@ function axeStrike(R, reach){
     }
     perkFx(R, 'axe_quake', H.x, H.y, { r, n: pushed });
   }
+  if (kills+execs && perkLv(R,'axe_haste')){
+    W.haste=1; perkFx(R,'axe_haste',H.x,H.y,{left:1});
+  }
   R.stats.batHits += hits;
   const e = emit(R, 'swing', { weapon: 'axe', aim: H.aim, heavy: true, hits, arc, range: reach, execs: execs || undefined, quake: quake || undefined });
   if (hits){ e.stop = CFG.HITSTOP * 1.3; e.vib = CFG.HIT_VIB; e.shake = CFG.HIT_SHAKE * 1.2; }
@@ -494,11 +572,11 @@ function nailerTick(R){
   const H = R.hero, m = R.mods, W = R.wstate, S = WEAPONS.nailer.stats, mag = S.mag + m.nlrMag;
   W.mag = mag; if (W.ammo > mag) W.ammo = mag;
   if (W.reloadUntil){
-    if (R.t + 1e-9 < W.reloadUntil) return;
+    if (R.t + 1e-9 < W.reloadUntil){ R.targetId=null; return; }
     W.reloadUntil = 0; W.ammo = mag; W.shot = 0;
   }
+  const range = S.range + m.nlrRange, z = weaponTarget(R,range);
   if (R.t + 1e-9 < W.nextAt) return;
-  const range = S.range + m.nlrRange, z = nearestZombie(R, H.x, H.y, range);
   if (!z){
     if (W.ammo < mag && R.t - W.idleAt >= S.idleReload) nailerReload(R);   // пауза без целей — дозарядиться
     return;
@@ -508,7 +586,8 @@ function nailerTick(R){
   const d = Math.hypot(z.x - H.x, z.y - H.y) || 1, a0 = Math.atan2(z.y - H.y, z.x - H.x);
   const off = S.spread * m.nlrSpread * ((i % 3) - 1);            // детерминированный разброс: -, 0, + по кругу
   H.aim = a0;
-  const lastKind = last ? (perkLv(R, 'nlr_last_spike') ? 'spike' : perkLv(R, 'nlr_last_fan') ? 'fan' : perkLv(R, 'nlr_last_shock') ? 'shock' : null) : null;
+  const charged=useCharge(R);
+  const lastKind = last || charged ? (perkLv(R, 'nlr_last_spike') ? 'spike' : perkLv(R, 'nlr_last_fan') ? 'fan' : perkLv(R, 'nlr_last_shock') ? 'shock' : charged ? 'spike' : null) : null;
   const dmg = S.dmg * m.nlrDmg;
   if (lastKind === 'fan'){
     for (let k = 0; k < 8; k++) nailShot(R, a0 + k * Math.PI / 4, { dmg: dmg * 1.5, pierce: m.nlrPierce, tag: 'nailer:fan' });
@@ -523,7 +602,7 @@ function nailerTick(R){
     if (m.nlrPair) nailShot(R, a0 + off + (i % 2 ? 0.16 : -0.16), { dmg, pierce: m.nlrPierce, tag: 'nailer' });
   }
   W.ammo--; W.shot++;
-  emit(R, 'burstShot', { i, n: mag, last, aim: a0, x: H.x, y: H.y, kind: lastKind || undefined });
+  emit(R, 'burstShot', { i, n: mag, last, charged, aim: a0, x: H.x, y: H.y, kind: lastKind || undefined });
   W.nextAt = R.t + S.rate * m.nlrRate * cdMul(R);
   if (W.ammo <= 0) nailerReload(R);
 }
@@ -728,7 +807,7 @@ function shotsTick(R){
     if (s.type === 'nail'){
       const S = ITEMS.nailgun.stats, hitR = s.wpn ? s.hitR : S.hitR;
       s.x += s.vx * dt; s.y += s.vy * dt;
-      if (s.age > s.ttl || inWall(map, s.x, s.y) || s.x < 0 || s.y < 0 || s.x > map.w || s.y > map.h){
+      if (s.age > s.ttl || inWall(R, s.x, s.y) || s.x < 0 || s.y < 0 || s.x > map.w || s.y > map.h){
         s.dead = true; if (s.big === 'shock' && !s.boom){ s.boom = true; nailShock(R, s); } continue;
       }
       for (const z of R.zombies){
@@ -738,7 +817,7 @@ function shotsTick(R){
         if (s.wpn){                                   // гвоздь основного оружия: числа на самом снаряде
           if (s.big === 'shock'){ s.dead = true; s.boom = true; nailShock(R, s); break; }
           wHit(R, z, s.dmg * wMul(R, z, false, 0), s.vx / sp, s.vy / sp, s.knock, s.heavy, 'nailer', s.tag); weaponHitNote(R, z);
-          if (s.pierce > 0){ s.pierce--; continue; }
+          if (s.pierce > 0){ if (!s.big && perkLv(R,"nlr_pierce")) perkFx(R,"nlr_pierce",s.x,s.y); s.pierce--; continue; }
           s.dead = true; break;
         }
         damageZombie(R, z, S.dmg * R.mods.nailDmg, s.vx / sp, s.vy / sp, S.knock, false, 'nail');

@@ -22,6 +22,8 @@ const JCFG = {
   VIG_S: 0.38,        // сколько гаснет вспышка по краям экрана, с
   LEVEL_DELAY: 0.45,  // пауза между вспышкой уровня и карточками, с
   WARN_EVERY: 0.28,   // шаг бегущих шевронов у входа волны, с
+  // v0.4 §7 «В толпе сначала сокращать останки»: живых на поле больше CROWD1/CROWD2 → ошмётков, капель и пятен ×K1/×K2
+  CROWD1: 18, CROWD2: 36, CROWD_K1: 0.5, CROWD_K2: 0.25,
 };
 const Juice = (() => {
   let scene = null, tex = null, W = null, T = null, L = null, D = null, ST = null, vig = null, reduced = false, vt = 0;
@@ -218,6 +220,8 @@ const Juice = (() => {
   }
   function setReduced(on){ reduced = !!on; }
   const nn = n => reduced ? Math.ceil(n / 2) : n;
+  let crowdK = 1;                                            // доля останков в толпе (afterSync)
+  const nr = n => Math.max(1, Math.round(nn(n) * crowdK));
 
   // --- кирпичики ---
   // координаты ядра: x, y (вглубь), h — высота; в сцене X = x, Z = −y
@@ -235,20 +239,21 @@ const Juice = (() => {
       q.ox = 0; q.oy = 0.55; }        // сдвиг вдоль своей оси — лучи расходятся из точки
   }
   function droplets(x, h, y, dx, dy, n, speed, hex){
-    for (let i = 0; i < nn(n); i++){
+    for (let i = 0; i < nr(n); i++){
       const q = tint(sp(W), hex || JCFG.GOO), a = Math.atan2(dy, dx) + (jr() - 0.5) * 2.2, v = speed * (0.5 + jr() * 0.7);
       q.x = x; q.y = h; q.z = -y; q.vx = Math.cos(a) * v; q.vz = -Math.sin(a) * v; q.vy = 2 + jr() * 3.5; q.g = JCFG.GRAV; q.floor = 0.05;
       q.s0 = q.s1 = 0.16 + jr() * 0.14; q.life = 0.45 + jr() * 0.25; q.aOut = 0.7; q.rot = jr() * 6.28; q.vr = (jr() - 0.5) * 10; q.cell = jr() < 0.5 ? C.GOO : C.GOO2;
     }
   }
   function chunks(x, h, y, dx, dy, n, speed, pal, size){
-    for (let i = 0; i < nn(n); i++){
+    for (let i = 0; i < nr(n); i++){
       const q = ringAdd(D, pal[Math.floor(jr() * pal.length)]), a = Math.atan2(dy, dx) + (jr() - 0.5) * 2.6, v = speed * (0.35 + jr() * 0.8), s = (size || 0.12) * (0.6 + jr() * 0.8);
       q.x = x + (jr() - 0.5) * 0.3; q.y = h; q.z = -(y + (jr() - 0.5) * 0.3); q.vx = Math.cos(a) * v; q.vz = -Math.sin(a) * v; q.vy = 2.5 + jr() * 4;
       q.rx = jr() * 6; q.ry = jr() * 6; q.rz = jr() * 6; q.vr = (jr() - 0.5) * 16; q.sx = s * (0.8 + jr() * 0.8); q.sy = s * (0.6 + jr() * 0.5); q.sz = s * (0.8 + jr() * 0.6);
     }
   }
   function stain(x, y, size, hex){
+    if (crowdK < 1 && jr() > crowdK) return;
     const q = ringAdd(ST, hex || JCFG.STAIN); q.x = x; q.y = 0.012 + (ST.head % 7) * 0.0006; q.z = -y; q.rx = 0; q.ry = jr() * 6.28; q.rz = 0; q.sx = q.sz = size * (0.8 + jr() * 0.45); q.sy = 1; q.k = 0.35;
   }
   // цифра урона: по цифре на спрайт, общий полёт; серия по одному зомби — стопкой выше
@@ -389,6 +394,7 @@ const Juice = (() => {
   // --- после синхронизации рейда (render.js): смерть зомби и прыжок опыта поверх поз оболочки ---
   function afterSync(R, vt0, dt){
     if (!W) return; vt = vt0;
+    if (R && R.zombies){ let n = 0; for (const z of R.zombies) if (z.hp > 0 && !z.idle) n++; crowdK = n > JCFG.CROWD2 ? JCFG.CROWD_K2 : n > JCFG.CROWD1 ? JCFG.CROWD_K1 : 1; }
     const S = Render.S;
     for (const [, o] of S.zmap){
       if (!o.userData.killed || o.userData.deadAt === undefined) continue;
@@ -466,6 +472,6 @@ const Juice = (() => {
     for (const R0 of [D, ST]){ R0.head = 0; R0.count = 0; R0.active = 0; R0.mesh.count = 0; for (const q of R0.it) q.moving = false; }
     vig.amt = 0; vig.hold = 0; vig.m.visible = false; stack.clear(); exAt = -9; swingKills = 0;
   }
-  function stats(){ return { world: W ? W.geo.instanceCount : 0, glow: L ? L.geo.instanceCount : 0, top: T ? T.geo.instanceCount : 0, debris: D ? D.count : 0, stains: ST ? ST.count : 0, vig: vig ? +vig.amt.toFixed(2) : 0 }; }
+  function stats(){ return { crowdK, world: W ? W.geo.instanceCount : 0, glow: L ? L.geo.instanceCount : 0, top: T ? T.geo.instanceCount : 0, debris: D ? D.count : 0, stains: ST ? ST.count : 0, vig: vig ? +vig.amt.toFixed(2) : 0 }; }
   return { init, setReduced, onRaidEvent, afterSync, update, warm, clear, built, harvest, land, step, xpTrail, xpIn, flash, stats, puff, star, flashAt, streaks, droplets, chunks, number, stain, get LEVEL_DELAY(){ return JCFG.LEVEL_DELAY; } };
 })();

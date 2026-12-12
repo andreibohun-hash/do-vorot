@@ -32,6 +32,9 @@ const RCFG = {
   LEAD: 0.38,          // упреждение камеры по скорости героя, с (≈ 1,4 м на бегу)
   LEAD_RATE: 2.4,      // упреждение набирается и возвращается плавно, 1/с (не дёргается за пальцем)
   AHEAD: 0.6,          // постоянный сдвиг взгляда вглубь карты, м
+  THREAT_KEEP_R: 5.5,  // §7: враг в замахе ближе этого и герой от него уходит — держать обоих в кадре, м
+  THREAT_KEEP_K: 0.4,  // доля сдвига взгляда к врагу
+  THREAT_KEEP_W: 1.2,  // насколько шире кадр в это время, м
   FOLLOW: 6.5,         // жёсткость следования камеры, 1/с
   YAW_RATE: 26,        // доворот корпуса героя за направлением, 1/с (0.3.2: было 16)
   BANK: 0.035,         // крен в повороте: рад на рад/с поворота (до ±0,16)
@@ -1031,8 +1034,14 @@ const Render = (() => {
       // отъезд при толпе и боссе: бодрствующие зомби в 7 м и бой с боссом расширяют обзор (возврат — так же плавно)
       let near = 0; for (const z of R.zombies) if (!z.idle && Math.abs(z.x - Hh.x) < 7 && Math.abs(z.y - Hh.y) < 7) near++;
       const boss = !!(R.boss && R.boss.state === 'fight');
-      const wide = RCFG.VIEW_W + Math.min(RCFG.VIEW_W_CROWD, Math.max(0, near - 6) * 0.14) + (boss ? RCFG.VIEW_W_BOSS : 0);
-      follow(hx, hy, Hh.vx, Hh.vy, dt, MAPS[R.mapId], reducedMotion ? RCFG.VIEW_W : wide);
+      let wide = RCFG.VIEW_W + Math.min(RCFG.VIEW_W_CROWD, Math.max(0, near - 6) * 0.14) + (boss ? RCFG.VIEW_W_BOSS : 0);
+      // §7: пока открываю тайник — обзор не сужается (держим прежнюю ширину)
+      if (R.stashes && R.stashes.some(s => !s.opened && !s.gone && s.progress > 0)) wide = Math.max(wide, cam.vw || wide);
+      // §7: отступаю от врага в замахе — камера смещается к середине между ним и героем и отъезжает, пока удар не прошёл
+      let fx = hx, fy = hy, lvx = Hh.vx, lvy = Hh.vy, thr = null, td = 1e9;
+      for (const z of R.zombies){ if (!z.windAt || z.idle) continue; const dx = z.x - Hh.x, dy = z.y - Hh.y, d = Math.hypot(dx, dy); if (d > RCFG.THREAT_KEEP_R || d < 0.3) continue; if (dx * Hh.vx + dy * Hh.vy < 0 && d < td){ td = d; thr = z; } }
+      if (thr && !reducedMotion){ fx = hx + (thr.x - hx) * RCFG.THREAT_KEEP_K; fy = hy + (thr.y - hy) * RCFG.THREAT_KEEP_K; lvx *= 0.2; lvy *= 0.2; wide += RCFG.THREAT_KEEP_W; }
+      follow(fx, fy, lvx, lvy, dt, MAPS[R.mapId], reducedMotion ? RCFG.VIEW_W : wide);
     }
     else follow(S.truck.position.x * 0.7 + hx * 0.3, -S.truck.position.z + 3, 0, 0, dt, null, reducedMotion ? RCFG.VIEW_W : RCFG.VIEW_W_EXTRACT);
     applyCamera(vt);
@@ -1312,7 +1321,7 @@ const Render = (() => {
     if (id === 'wood' || id === 'metal') return Models.make('res_' + id);
     if (window.Assets && Assets.has && Assets.has('res_' + id)) return Models.make('res_' + id);
     if (window.Assets && Assets.has && Assets.has('item_' + id)) return Models.make('item_' + id);
-    if (id === 'disc' || id === 'coil') return Models.make('item_' + id);
+    if (id === 'disc' || id === 'coil' || id === 'axe' || id === 'nailer') return Models.make('item_' + id);
     const g = new THREE.Group(), M_ = Models;
     if (id === 'cloth'){ g.add(M_.mesh(M_.cyl(0.17, 0.17, 0.7, 10), RESC.cloth[0], [0, 0.17, 0], [0, 0, Math.PI / 2])); g.add(M_.mesh(M_.cyl(0.18, 0.18, 0.08, 10), 0xd9c08a, [0.2, 0.17, 0], [0, 0, Math.PI / 2])); g.add(M_.mesh(M_.cyl(0.18, 0.18, 0.08, 10), 0xd9c08a, [-0.2, 0.17, 0], [0, 0, Math.PI / 2])); }
     else if (id === 'bolts'){ g.add(M_.mesh(M_.cyl(0.14, 0.14, 0.1, 6), RESC.bolts[1], [0, 0.05, 0])); g.add(M_.mesh(M_.cyl(0.05, 0.05, 0.36, 8), RESC.bolts[0], [0.05, 0.12, 0.12], [1.2, 0, 0.3])); g.add(M_.mesh(M_.cyl(0.11, 0.11, 0.09, 6), RESC.bolts[0], [-0.15, 0.05, -0.1])); }
@@ -1657,24 +1666,32 @@ const Render = (() => {
         }
       }
     }
-    // верстак: на доске висят детали дома и собранное (диск, катушка, пневмоблок, топор), ключ — на гвозде
-    const parts = Object.assign({}, M.parts || {}); for (const k in (M.made || {})) if (M.made[k]) parts[k] = (parts[k] || 0) + 1;
-    if (M.kits){ if (M.kits.sawyer) parts.disc = parts.disc || 1; if (M.kits.collector) parts.coil = parts.coil || 1; }
+    // верстак (мастерская): на доске — детали дома, ключ и журнал, и готовые вещи, которые сейчас НЕ взяты с собой.
+    // Взял диск/катушку или топор/гвоздомёт в руку — вещь снимается со стены; сменил — возвращается. Оружие при
+    // построенном стенде висит на его крюках (тоже кроме того, что в руке). Пересборка — только при смене состава.
+    const LO = M.loadout || {}, made = M.made || {}, inHand = LO.weapon || 'bat', worn = [].concat(LO.gear || []);
+    const standOn = !!(M.built && M.built.stand);
+    const parts = {};
+    for (const k in (M.parts || {})) if (M.parts[k] > 0) parts[k] = M.parts[k];
+    for (const g of ['disc', 'coil']) if ((made[g] || (M.kits && M.kits[g === 'disc' ? 'sawyer' : 'collector'])) && !worn.includes(g)) parts[g] = (parts[g] || 0) + 1;
+    if (!standOn) for (const w of ['axe', 'nailer']) if (made[w] && inHand !== w) parts[w] = 1;
+    if (made.axe) delete parts.axehead; if (made.nailer) delete parts.pneumo;   // готовое оружие занимает место своей детали
     if (M.world && M.world.keys && M.world.keys.firepost) parts.key_firepost = 1;
     const inP = F.incomingParts || {}; for (const k in inP) if (inP[k] > 0 && parts[k]) parts[k] = Math.max(0, parts[k] - inP[k]);
     const hungKey = JSON.stringify(parts);
     if (force || FS.hungKey !== hungKey){
       FS.hungKey = hungKey; for (const k in FS.hung){ FS.bench.remove(FS.hung[k]); disposeObj(FS.hung[k]); } FS.hung = {};
-      const SPOT = { disc: [-0.4, 1.9, 0.45, 1.5], coil: [-0.36, 1.45, -0.35, 1], pneumo: [-0.38, 1.4, 0.55, 0.8], axehead: [-0.42, 1.3, -0.95, 1], key_firepost: [-0.42, 2.0, -0.25, 1.2], freqlog: [0.2, 1.05, -0.3, 1] };
-      for (const k in SPOT){ if (!parts[k]) continue; const [x, y, z, sc] = SPOT[k]; const o = farmModel(k); o.scale.setScalar(sc); if (k === 'disc' || k === 'coil') o.rotation.z = Math.PI / 2; if (k === 'axehead' || k === 'key_firepost') o.rotation.x = Math.PI / 2; o.position.set(x, y, z); FS.bench.add(o); FS.hung[k] = o; }
+      const SPOT = { disc: [-0.4, 1.9, 0.45, 1.5], coil: [-0.36, 1.45, -0.35, 1], pneumo: [-0.38, 1.4, 0.55, 0.8], axehead: [-0.42, 1.3, -0.95, 1], key_firepost: [-0.42, 2.0, -0.25, 1.2], freqlog: [0.2, 1.05, -0.3, 1],
+        axe: [-0.4, 1.3, -0.95, 0.9], nailer: [-0.38, 1.4, 0.55, 0.9] };
+      for (const k in SPOT){ if (!parts[k]) continue; const [x, y, z, sc] = SPOT[k]; const o = farmModel(k); o.scale.setScalar(sc); if (k === 'disc' || k === 'coil') o.rotation.z = Math.PI / 2; if (k === 'axehead' || k === 'key_firepost') o.rotation.x = Math.PI / 2; if (k === 'axe' || k === 'nailer') o.rotation.y = Math.PI / 2; o.position.set(x, y, z); FS.bench.add(o); FS.hung[k] = o; }
       const lit = Object.keys(parts).some(k => parts[k] > 0);
       FS.benchLamp.material.color.setHex(lit ? 0xfff1a8 : 0x6a6a6a); FS.benchLamp.material.emissive.setHex(lit ? 0xffd36b : 0); FS.benchLamp.material.emissiveIntensity = lit ? 1.3 : 0;
     }
-    // стенд: на крюках висит собранное оружие
+    // стенд: на крюках висит собранное оружие, кроме того, что в руке
     const stS = FS.sites.stand; if (stS && stS.model && stS.model.userData.hang){
-      const made = ['bat'].concat(['axe', 'nailer'].filter(w => M.made && M.made[w])), k = made.join(',');
+      const made_ = ['bat', 'axe', 'nailer'].filter(w => (w === 'bat' || made[w]) && w !== inHand), k = made_.join(',');
       if (force || stS.hangKey !== k){ stS.hangKey = k; const hg = stS.model.userData.hang; removeAll(hg, 0);
-        made.forEach((w, i) => { const x = -0.8 + i * 0.8; if (w === 'bat') hg.add(wood(0.1, 0.95, 0.1, PAL.bat, [x, 1.15, -0.1], [0, 0, 0.15])); else if (w === 'axe'){ hg.add(wood(0.08, 1.0, 0.08, 0x8a5a32, [x, 1.15, -0.1])); hg.add(Models.mesh(Models.box(0.36, 0.24, 0.05), 0xd4503a, [x + 0.15, 1.55, -0.1])); } else { hg.add(Models.mesh(Models.box(0.55, 0.2, 0.16), 0xe08a2a, [x, 1.3, -0.08])); hg.add(Models.mesh(Models.box(0.12, 0.3, 0.12), 0x3a3a3a, [x - 0.12, 1.1, -0.08], [0, 0, 0.3])); } }); }
+        made_.forEach((w, i) => { const x = -0.8 + i * 0.8; if (w === 'bat') hg.add(wood(0.1, 0.95, 0.1, PAL.bat, [x, 1.15, -0.1], [0, 0, 0.15])); else if (w === 'axe'){ hg.add(wood(0.08, 1.0, 0.08, 0x8a5a32, [x, 1.15, -0.1])); hg.add(Models.mesh(Models.box(0.36, 0.24, 0.05), 0xd4503a, [x + 0.15, 1.55, -0.1])); } else { hg.add(Models.mesh(Models.box(0.55, 0.2, 0.16), 0xe08a2a, [x, 1.3, -0.08])); hg.add(Models.mesh(Models.box(0.12, 0.3, 0.12), 0x3a3a3a, [x - 0.12, 1.1, -0.08], [0, 0, 0.3])); } }); }
     }
     FS.hero.userData.parts && FS.hero.userData.parts.rack && (FS.hero.userData.parts.rack.visible = !!(M.built.rack || (M.hero && M.hero.bag)));
   }
