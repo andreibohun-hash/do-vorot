@@ -40,7 +40,7 @@ function create(scene,G){
   const arrow=get('swipeGuide'),press=get('holdArc'),touch=cursor.querySelector('.touchTarget'),hand=get('hand');
   const visible=new Map();
   let hold=0,previous=null,route=null,routeAt=0,weather='',lastVerb='',shotKey='',msgAt=0,W=0,H=0;
-  let panelKey='',renderedSheet='',mini='',guideKey='',helpText='',effect=null,filmMode=false;
+  let panelKey='',renderedSheet='',sheetHTML='',mini='',guideKey='',helpText='',effect=null,filmMode=false;
   function show(text,style='',seconds=2){
     toast.hidden=false;toast.className=style;toast.textContent=text;hold=performance.now()+seconds*1000;
   }
@@ -316,14 +316,18 @@ function create(scene,G){
     if(overlay){
       const id=overlay+'|'+G.revision+'|'+r.event;
       if(panelKey!==id){
-        const prev=renderedSheet===overlay?sheet.querySelector('.content')?.scrollTop||0:0;
         const html=Sheets.view(r,G,overlay);
-        sheet.innerHTML=html;
-        const body=sheet.querySelector('.content');if(body)body.scrollTop=prev;
+        // Смена размеров или повторная отрисовка между pointerdown и click
+        // не должна удалять из DOM кнопку, на которой ещё лежит палец.
+        if(renderedSheet!==overlay||sheetHTML!==html){
+          const prev=renderedSheet===overlay?sheet.querySelector('.content')?.scrollTop||0:0;
+          sheet.innerHTML=sheetHTML=html;
+          const body=sheet.querySelector('.content');if(body)body.scrollTop=prev;
+        }
         renderedSheet=overlay;panelKey=id;
       }
     }else{
-      panelKey=renderedSheet='';
+      panelKey=renderedSheet=sheetHTML='';
       if(inFight)cinematic(r);else if(!leaving)game(r);
     }
     const fade=effect?clamp(1-(r.real-effect.at)/(effect.hurt?.48:.245)):0;
@@ -334,7 +338,7 @@ function create(scene,G){
     frame.classList.toggle('calm',r.settings.calm);
     frame.classList.toggle('blood',r.hero.hp<=28&&mode);
   }
-  function resize(){W=frame.clientWidth;H=frame.clientHeight;panelKey='';}
+  function resize(){W=frame.clientWidth;H=frame.clientHeight;}
   function refresh(){panelKey='';routeAt=0;}
   resize();
   return {draw,resize,show,stick,react,refresh};

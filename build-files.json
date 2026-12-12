@@ -534,8 +534,8 @@
     },
     {
       "file": "index.html",
-      "bytes": 2705,
-      "sha256": "07d68c353987cea1db3ccb102d6ee6148be5975095cf6831bb185fcf7a3e8950"
+      "bytes": 2707,
+      "sha256": "b805fa523087a487362c9af79989dbe593f6d1bb09f326b9ba8f425f33bc6e83"
     },
     {
       "file": "src/app.js",
@@ -679,8 +679,8 @@
     },
     {
       "file": "src/shift/interface.js",
-      "bytes": 24794,
-      "sha256": "5516d0f83191f7cfe71da793a0d16a87a340a36d76311b230c0e933eb77a171c"
+      "bytes": 25119,
+      "sha256": "5c759ab0fac56fc47e193127690f0800cbc1eef636854e3292c008c7d5ee29ad"
     },
     {
       "file": "src/shift/kinetics.js",
