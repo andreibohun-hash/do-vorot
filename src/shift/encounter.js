@@ -3,6 +3,7 @@
 'use strict';
 const C=Shift,{CFG,TAU,emit,dist,angle,wrap,clamp,slide,see,clear,free,rand,family}=C;
 const byId=(r,id)=>r.zombies.find(z=>z.id===id);
+const prone=(r,z)=>z.floorUntil>r.t;
 const night=r=>r.clock%24>=20||r.clock%24<5.7;
 const radius=(r,z)=>family[z.kind].vision*(night(r)?.72:1)*(r.weather==='rain'?.86:1);
 const fov=z=>z.state==='hunt'?1.5:z.kind==='screamer'?1.08:.87;
@@ -128,9 +129,26 @@ function hurt(r,n,why,from,force=false){
   if(h.hp<=0)C.lose(r,why);
   return true;
 }
+// В одном проходе второй тянется за первым. С другого бока к Филу можно
+// подступить одновременно, даже пока он отбивается спереди.
+function clearLane(r,z,h){
+  const face=angle(h,z),g=CFG.groupFight;
+  let busy=0;
+  for(const a of r.zombies){
+    if(a.wind<=r.t||a.down>=0||a===z)continue;
+    if(Math.abs(wrap(angle(h,a)-face))<g.arc||++busy>=g.front)return false;
+  }
+  return true;
+}
 function zombie(r,z,dt){
   const h=r.hero,kind=family[z.kind],d=dist(z,h),safe=h.y<CFG.SAFE&&Math.abs(h.x-CFG.gate.x)<5.4;
   z.cv=0;
+  if(prone(r,z)){z.wind=0;z.shouting=0;return;}
+  if(z.floorUntil){
+    delete z.floorUntil;delete z.floorAt;delete z.rest;delete z.shoved;
+    z.attack=Math.max(z.attack,r.t+.14);
+    emit(r,'rise',{id:z.id,x:z.x,y:z.y});
+  }
   if(z.stun>r.t){z.wind=0;z.shouting=0;return;}
   const saw=!safe&&perceives(r,z);
   if(saw){
@@ -157,7 +175,7 @@ function zombie(r,z,dt){
       emit(r,'lost',{id:z.id,x:z.x,y:z.y});
     }else if((saw||d<1.05)&&d<1.24&&clear(r,z,h,.04)){
       z.a=angle(z,h);
-      if(z.attack<=r.t&&!z.shouting){
+      if(z.attack<=r.t&&!z.shouting&&clearLane(r,z,h)){
         z.wind=r.t+(z.kind==='runner'?.43:z.kind==='loader'?.87:.65);
         emit(r,'wind',{id:z.id,x:z.x,y:z.y});
       }
@@ -201,21 +219,27 @@ function people(r){
     a.at+=a.every;
     if(--a.left<=0)r.alarms.splice(i,1);
   }
-  const close=[];
+  const close=[],g=CFG.groupFight;
+  let chasing=0;
   for(const z of r.zombies){
     if(z.down>=0||Math.abs(z.x-h.x)>32||Math.abs(z.y-h.y)>32)continue;
     zombie(r,z,CFG.DT);
     if(r.phase!=='play')return;
-    if(z.state==='hunt'||z.state==='check'||dist(z,h)<7)close.push(z);
+    if(!prone(r,z)&&(z.state==='hunt'||z.state==='check'||dist(z,h)<7))close.push(z);
+    if(z.state==='hunt'&&!prone(r,z)&&dist(z,h)<g.radius)chasing++;
   }
   // Разводим тела только в пределах одного прохода. Толкотня не проталкивает за стену.
-  for(let i=0;i<close.length;i++){
+  // Второй проход нужен в давке, иначе напор сзади проталкивает задний ряд в первый.
+  const jam=chasing>=g.dense;
+  for(let pass=0;pass<(jam?2:1);pass++)for(let i=0;i<close.length;i++){
     const z=close[i];
+    const near=jam&&dist(z,h)<g.radius;
     for(let j=0;j<i;j++){
-      const b=close[j];if(Math.abs(b.x-z.x)>.84||Math.abs(b.y-z.y)>.84)continue;
+      const b=close[j];if(Math.abs(b.x-z.x)>g.space||Math.abs(b.y-z.y)>g.space)continue;
+      const space=near&&dist(b,h)<g.radius?g.space:.8;
       const d=dist(z,b);
-      if(d>=.8||!clear(r,z,b,0))continue;
-      const a=d<.001?z.phase:angle(b,z),k=Math.min(.025,(.8-d)*.37);
+      if(d>=space||!clear(r,z,b,0))continue;
+      const a=d<.001?z.phase:angle(b,z),k=Math.min(space>.8?.08:.025,(space-d)*.37);
       slide(r,z,k*Math.cos(a),k*Math.sin(a),.32);slide(r,b,-k*Math.cos(a),-k*Math.sin(a),.32);
     }
     const d=dist(z,h);
@@ -231,8 +255,37 @@ function nearby(r,reach=CFG.crowd){
   const h=r.hero;
   return r.zombies.filter(z=>z.down<0&&Math.abs(z.x-h.x)<=reach&&dist(z,h)<=reach&&clear(r,h,z,.075)).sort((a,b)=>dist(a,h)-dist(b,h));
 }
+function pinned(r){
+  const h=r.hero,space=CFG.searchSpace;
+  let hands=0;
+  for(const z of r.zombies){
+    if(z.down>=0||z.state!=='hunt'||z.stun>r.t||prone(r,z)||Math.abs(z.x-h.x)>space)continue;
+    if(dist(h,z)<=space&&clear(r,h,z,.075)&&++hands===2)return true;
+  }
+  return false;
+}
+// В поле зрения, в схватке и на расстоянии захвата — три разных числа.
+// Нельзя вычислять засаду за стеной по индикатору улицы.
+function pressure(r){
+  const h=r.hero;
+  let visible=0,standing=0,close=0,fallen=0,winding=0,first=null,nearest=Infinity;
+  for(const z of r.zombies){
+    if(z.down>=0||Math.abs(z.x-h.x)>CFG.streetView)continue;
+    const d=dist(h,z);
+    if(d>CFG.streetView||!see(r,h,z))continue;
+    visible++;
+    if(d>CFG.crowd||!clear(r,h,z,.075))continue;
+    if(prone(r,z)){fallen++;continue;}
+    standing++;
+    if(d<=CFG.grab)close++;
+    if(z.wind>r.t)winding++;
+    const score=z.wind>r.t?z.wind-r.t:d+1;
+    if(score<nearest){nearest=score;first=z;}
+  }
+  return {visible,standing,close,fallen,winding,first,crowd:standing>2};
+}
 function opportunity(r,from){
-  const h=r.hero,all=nearby(r),first=from||all[0];
+  const h=r.hero,all=nearby(r).filter(z=>!prone(r,z)),first=from&&!prone(r,from)?from:all[0];
   const n=all.length;
   if(!n||dist(first,h)>CFG.grab)return {n,ok:false,why:'far',first};
   if(n>2)return {n,ok:false,why:'crowd',first};
@@ -247,7 +300,7 @@ function opportunity(r,from){
 }
 const pushCost=r=>r.hero.repelUntil>r.t?0:CFG.push;
 function push(r){
-  const h=r.hero,v=nearby(r,2.88);
+  const h=r.hero,v=nearby(r,2.88).filter(z=>!prone(r,z));
   const perfect=v.some(z=>z.wind>r.t&&z.wind-r.t<=CFG.melee.parry);
   const cost=perfect?0:pushCost(r);
   if(!v.length||h.energy<cost||r.t-h.push<CFG.pushCD)return false;
@@ -258,8 +311,16 @@ function push(r){
   for(const z of affected){
     z.stun=r.t+(z.kind==='loader'?.68:crowd?CFG.effort.crowdStun:1.55);z.shouting=z.wind=0;z.hit=r.t;
     if(perfect)z.openUntil=r.t+CFG.melee.stagger;
-    const a=angle(h,z),d=perfect?.47:z.kind==='loader'?.75:2;
+    const falls=!perfect&&!crowd&&z===v[0]&&z.kind==='walker';
+    const a=angle(h,z),d=falls?.48:perfect?.47:z.kind==='loader'?.75:2;
     z.shoved={x:z.x,y:z.y};slide(r,z,d*Math.cos(a),d*Math.sin(a),.32);wake(r,z,h);z.shouting=0;
+    if(falls){
+      z.floorAt=r.t;z.floorUntil=r.t+CFG.groundHit.floorTime;z.stun=z.floorUntil;
+      z.fall=a;z.rest={clip:'counter',side:z.id%2?1:-1,normal:true};
+      C.planFall(r,z);
+      r.stats.knockdowns=(r.stats.knockdowns||0)+1;
+      emit(r,'knockdown',{id:z.id,x:z.x,y:z.y});
+    }
   }
   if(perfect){r.stats.parries++;if(!crowd)h.energy=Math.min(100,h.energy+3);}
   emit(r,'push',{x:h.x,y:h.y,n:affected.length,perfect,crowd});noise(r,h,6.8,'push');return true;
@@ -473,6 +534,6 @@ function fightTick(r){
   }
 }
 Object.assign(C,{byId,night,radius,fov,reach,distracted,lureTargets,perceives,hear,aim,flight,pushCost,noise,investigate,wake,hurt,people,steer,waypoint,closestPoint,
-  hears,nearby,opportunity,action,current,routines,upcoming,sequence,startFight,cue,touchFor,fightTick,fightAct});
+  hears,nearby,prone,pressure,pinned,opportunity,action,current,routines,upcoming,sequence,startFight,cue,touchFor,fightTick,fightAct});
 })();
 /* КОНЕЦ ЯДРА */

@@ -87,6 +87,7 @@ function ev(e,r){
       }else if(e.kind==='rush')hiss(760,2300,.48,.29);
       break;
     case 'swing':{
+      if(e.ground){tone(115,62,.13,.13,.23,'triangle');break;}
       const swing=Shift.weapons[e.id].wind;
       if(e.id==='flare'){tone(340,484,.068,.064,0,'triangle');break;}
       hiss(e.id==='axe'?98:233,e.id==='pan'?3450:1790,swing+.094,e.id==='bare'?.2:.36,

@@ -183,6 +183,7 @@ function choose(id,key,el,x,y){
     case 'god':god(!G.invincible);break;
     case 'unlock':unlockAll();break;
     case 'rejoin':rejoin();break;
+    case 'aidDrill':goto('ambulance',r.drill==='ambulance'?r.seed:CFG.seed);break;
     case 'lesson':lesson(0,true);break;
     case 'lessonNext':lesson((G.lesson.i+1)%lessons.length);break;
     case 'lessonRetry':lesson(G.lesson.i);break;
@@ -207,8 +208,8 @@ function input(){
   const vx=+keys.has('KeyD')+keys.has('ArrowRight')-keys.has('KeyA')-keys.has('ArrowLeft');
   const vy=+keys.has('KeyW')+keys.has('ArrowUp')-keys.has('KeyS')-keys.has('ArrowDown');
   const attack=G.attack!=null||keys.has('KeyX');
-  if(vx||vy)return {x:vx,y:vy,attack};
-  const j=G.joy;return j?{x:j.dx/39,y:-j.dy/39,attack}:{attack};
+  if(vx||vy)return {...scene.walkVector(vx,vy),attack};
+  const j=G.joy;return j?{...scene.walkVector(j.dx/39,-j.dy/39),attack}:{attack};
 }
 const local=e=>{const b=frame.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top,w:b.width,h:b.height};};
 function capture(e){try{frame.setPointerCapture(e.pointerId);}catch{}}
@@ -301,7 +302,7 @@ function key(e){
   if(e.target.closest('button,a')&&code==='Enter')return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault();
   if(code==='Escape'||code==='KeyP'){
-    if(['training','spar','sparResult','medic','hush'].includes(G.panel))rejoin();
+    if(['training','spar','sparResult','medic','hush','aidIntro'].includes(G.panel))rejoin();
     else if(G.panel)back();
     else if(r.phase==='loot')act({type:'close'});
     else if(G.arm)G.arm=false;
@@ -357,6 +358,7 @@ function step(player){
   const p=player||(G.bot?C.botInput(r,G.bot):input());
   if(G.invincible){r.hero.immune=r.t+1;r.hero.hp=100;r.hero.energy=100;}
   C.tick(r,p);events();
+  if(r.drill==='ambulance'&&['home','dead'].includes(r.phase))G.bot=null;
   if(G.waiting&&!C.canWait(r))G.waiting=false;
   if(G.spar){
     if(r.stats.kills>=G.spar.count&&G.spar.wonAt===null)G.spar.wonAt=r.real;
@@ -464,8 +466,8 @@ function goto(name,seed=CFG.seed,routine=0){
   if(name==='duel')return lesson(0,true);
   const settings={...r.settings};
   protect();
-  reset(C.create(seed),true);G.debug=true;
-  if(name==='streetfight'||name==='medic'||name==='stealth'){
+  reset(name==='ambulance'?C.ambulance(seed):C.create(seed),true);G.debug=true;
+  if(name==='streetfight'||name==='medic'||name==='stealth'||name==='ambulance'){
     Object.assign(r.settings,settings);
     Sound.control(r.settings,!document.hidden);scene?.quality(r.settings.low?'low':'full');
   }
@@ -536,6 +538,7 @@ function goto(name,seed=CFG.seed,routine=0){
   if(name==='diary'){home();enter('diary');}
   if(name==='supplies'){home();r.stored={};r.bag={};G.building='pack';enter('supplies');}
   if(['settings','pause','map','learn','dev','new'].includes(name)){G.newHard=false;enter(name);}
+  if(name==='ambulance')enter('aidIntro',true);
   if(name==='night'||name==='rain'){
     locate(29,31.9);r.weather=name;r.clock=name==='night'?22.4:19.1;r.flags.radio=true;
   }
@@ -555,11 +558,12 @@ function goto(name,seed=CFG.seed,routine=0){
   seen=r.event;dirty();draw();return state();
 }
 function state(){
-  const h=r.hero;
+  const h=r.hero,{first,...pressure}=C.pressure(r);
   return {ready:G.ready,v:r.v,seed:r.seed,preview:G.preview,phase:r.phase,panel:G.panel,paused:!!G.panel,
     unlockAll:!!r.unlockAll,approach:r.approach,pin:r.pin&&{...r.pin},lure:G.aim?C.lureTargets(r,G.aim.target):[],
     x:h.x,y:h.y,hp:h.hp,energy:h.energy,water:h.water,food:h.food,gait:h.gait,noise:h.noise,hidden:h.hidden,
     street:{...r.street,alarm:r.street.alarm&&{...r.street.alarm}},quiet:C.quiet(r),tired:C.outOfBreath(r),waiting:G.waiting,
+    drill:r.drill||'',pressure:{...pressure,pinned:C.pinned(r),first:first?.id||null,ground:C.floorTarget(r)?.id||null},
     t:r.t,real:r.real,clock:r.clock,day:C.day(r),weather:r.weather,kills:r.stats.kills,stats:{...r.stats},
     district:C.district(h),weapon:C.weapon(r).id,arms:r.arms.map(a=>a&&{...a}),rack:r.rack.map(a=>({...a})),ammo:r.ammo,
     swing:h.swing?{...h.swing}:null,finisher:C.opportunity(r).why,shots:r.fight?.shots.map(q=>q.gesture),
@@ -581,7 +585,7 @@ window.DO_VOROT={
 };
 async function boot(){
   const models=new Set(['hero','tram','garden_bed','radio','workbench','truck',...Object.keys(C.family).map(k=>'zombie_'+k)]);
-  await Promise.all([document.fonts.load('900 18px Nunito','Ночная'),Assets.loadAll('assets/models/manifest.json',(i,n)=>{
+  await Promise.all([document.fonts.load('700 18px Roboto','Ночная 0123'),Assets.loadAll('assets/models/manifest.json',(i,n)=>{
     document.querySelector('.bootBar i').style.transform='scaleX('+(i/n*.88)+')';
   },models)]);
   const was=read(),demo=location.hash.slice(1).split(/[?&]/)[0];

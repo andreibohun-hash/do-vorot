@@ -143,6 +143,12 @@ function action(a,k,id){
   }else held(a,k,id);
   fist(a,'Right',1);fist(a,'Left',id==='bare'?1:k.grip);
 }
+function press(a,f){
+  update(a);
+  plant(a,-1,.064-f.lean,-.17,0,.065,0);
+  plant(a,1,-.078+f.step-f.lean,.15,.014+.075*f.weight+f.lift,-.06,.23*f.lift);
+  fist(a,'Right',.76);fist(a,'Left',.65);
+}
 function duel(a,h){
   update(a);
   plant(a,1,.105-h.hx,.17+h.offset,0,-.17,.06);
@@ -165,5 +171,5 @@ function duel(a,h){
   }
   fist(a,'Right',close);fist(a,'Left',close*.93);
 }
-return {init,ground,plant,action,duel,arm,fist,update,sole};
+return {init,ground,plant,action,press,duel,arm,fist,update,sole};
 })();

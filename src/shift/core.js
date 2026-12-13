@@ -27,6 +27,13 @@ const CFG = {
     crowd:1.37,slow:.78,stuck:.53,press:2.6,group:3,short:28,shuffle:.65,shoveTargets:2,crowdStun:1.08},
   // Сопровождение. Зазор в метрах, темп в м/с, разгон и торможение в м/с².
   escort:{gap:1.42,catchUp:5.72,accel:12,brake:17,turn:6.8,response:3.7,pace:2.25,stride:.532,fastStride:.84},
+  // Сваленный ходок поднимается через floorTime секунд. До касания удар можно прервать отходом.
+  groundHit:{floorTime:2.6,land:.52,rise:.69,reach:1.75,wind:.32,period:.78,cost:8,damage:4},
+  // Дворы на боковых маршрутах. Центр, число жителей и радиус разброса в метрах.
+  blocks:{market:[53,15,3,2.7],cafe:[12,10,4,3.8],lane:[75,35,9,5],depot:[70,88,9,5.4]},
+  streetView:14,arrival:18,nightLimit:96,searchSpace:1.6,
+  // Свободное место для замаха в радианах, ширина шага в толпе в метрах.
+  groupFight:{arc:1.67,front:3,dense:6,radius:5,space:1.24},
   // Игровые секунды, метры района, очки сил. Обычная драка не останавливает мир.
   melee:{ready:4.85,queue:.20,windStep:.43,followStep:.70,loose:.23,stepIn:.20,
     stagger:1.55,parry:.32,finishRest:18,stepOut:.75,dashCost:11,shock:.052,
@@ -428,8 +435,28 @@ function create(seed=CFG.seed,options={}){
     if(!free(r,px,py,.4))continue;
     spawn(r,k||'walker',px,py,i===0?a*Math.PI/180:a*Math.PI/180+rand(r)*.62-.31,i>0&&i%3===0&&!room({x,y}));
   }
+  populateBlocks(r,[r.hero],8.1);
   Shift.initArms(r);Shift.initStreet(r);
   return r;
+}
+// Каждая группа получает свою последовательность, чтобы её размещение не влияло на патрули.
+function populateBlocks(r,protectedPeople,minDistance){
+  if(r.populatedBlocks)return;
+  const saved=r.rng;
+  const occupied=new Set(r.zombies.map(z=>z.group));
+  let roomLeft=CFG.nightLimit-r.zombies.filter(z=>z.down<0).length;
+  for(const [group,[cx,cy,count,radius]] of Object.entries(CFG.blocks)){
+    if(occupied.has(group))continue;
+    r.rng=(r.seed^Math.imul(Math.floor(cx*37+cy*127),0x9e3779b9))>>>0;
+    let placed=0;
+    for(let i=0;i<count*24&&placed<count&&roomLeft>0;i++){
+      const a=rand(r)*TAU,d=radius*Math.sqrt(rand(r)),x=cx+d*Math.cos(a),y=cy+d*Math.sin(a);
+      const p={x,y};
+      if(!free(r,x,y,.43)||room(p)||protectedPeople.some(person=>dist(person,p)<minDistance)||r.zombies.some(z=>dist(z,p)<1.12))continue;
+      spawn(r,'walker',x,y,rand(r)*TAU).group=group;placed++;roomLeft--;
+    }
+  }
+  r.rng=saved;r.populatedBlocks=true;
 }
 function goal(r){
   return Shift.story?Shift.story(r):{target:r.loot[0]};
@@ -530,9 +557,13 @@ function tick(r,inp={}){
   Shift.brawlTick(r,inp);
   Shift.people?.(r);
   if(r.phase==='play'){Shift.streetTick(r);Shift.life?.(r);}
+  // Защита от второго ранения не даёт обыскивать вещи сквозь толпу.
+  if(r.phase==='play'&&r.task?.kind==='search'&&Shift.pinned(r)){
+    emit(r,'crowded',{id:r.task.id});r.task=null;
+  }
   if(r.phase==='play'&&r.task&&r.task.kind!=='vault'&&r.t-r.task.at+1e-8>=r.task.duration)Shift.complete(r);
 }
 return {CFG,map,sites,siteByProp,siteOf,indoor,alignSites,carAngle,rooms,roomBy,toMap,local,portal,bank,district,item,notes,fixtures,family,TAU,rand,clamp,dist,angle,wrap,point,inside,field,room,across,
-  free,see,clear,trace,route,slide,intersects,create,goal,emit,spawn,act,tick};
+  free,see,clear,trace,route,slide,intersects,create,populateBlocks,goal,emit,spawn,act,tick};
 })();
 /* КОНЕЦ ЯДРА */

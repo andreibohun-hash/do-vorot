@@ -19,19 +19,19 @@ function actions(r,G){
 function create(scene,G){
   const frame=$('frame'),hud=$('hud'),film=$('film'),joy=$('joy'),sheet=$('sheet'),world=$('world'),flash=$('flash'),toast=$('toast');
   const get=id=>document.getElementById(id);
-  hud.innerHTML='<div id="status">'+
-    '<button data-do="health" id="portrait" aria-label="Состояние и припасы"><img src="assets/ui/hero.png" alt=""></button>'+
-    '<button data-do="health" class="vital" aria-label="Здоровье, силы, еда и вода"><span class="meter red">'+I('hp',15)+'<u><b id="hp"></b></u><em id="hpN"></em></span>'+
-    '<span class="meter mint">'+I('energy',15)+'<u><b id="energy"></b></u><em id="energyN"></em></span>'+
-    '<span class="needs">'+[['food','Сытость','ration'],['water','Вода','sip']].map(([key,title,icon])=>'<span class="meter '+key+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="'+title+'">'+I(icon,15)+'<u><b id="'+key+'"></b></u></span>').join('')+'</span></button>'+
-    '<div id="clock"></div>'+icon('pause','pause','Пауза')+'</div>'+
-    '<div id="streetHeader"><div id="route"><button data-do="map" id="goal"><b id="goalIcon"></b><span><strong id="goalTitle"></strong><small id="goalSub"></small></span></button>'+
-    icon('map','map','Карта района','cart')+'</div><div id="infoBar"><div id="conditions"></div><div id="sound" role="meter" aria-label="Шум на улице" aria-valuemin="0" aria-valuemax="100">'+I('ear',16)+'<span></span><div>'+[1,2,3,4,5,6,7,8].map(()=>'<i></i>').join('')+'</div></div></div></div>'+
+  hud.innerHTML='<div id="status"><div id="clock"></div>'+icon('pause','pause','Пауза')+'</div>'+
+    '<div id="streetHeader"><button data-do="map" id="goal" title="Карта района"><b id="goalIcon"></b><span><strong id="goalTitle"></strong><small id="goalSub"></small></span>'+I('map',19,'cart')+'</button></div>'+
+    '<nav id="fieldTools" aria-label="Состояние Фила">'+
+    '<button data-do="health" class="vital" aria-label="Здоровье, силы, сытость и вода">'+
+    [[['hp','Здоровье','hp','red'],['energy','Силы','energy','mint']],[['food','Сытость','ration'],['water','Вода','sip']]]
+      .map((pair,i)=>'<span class="'+(i?'needs':'vigor')+'">'+pair.map(([key,title,icon,color])=>
+        '<span class="meter '+(color||key)+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="'+title+'">'+I(icon,15)+'<u><b id="'+key+'"></b></u><em id="'+key+'N"></em></span>').join('')+'</span>').join('')+'</button></nav>'+
+    '<div id="infoBar"><div id="conditions"></div><div id="sound" role="meter" aria-label="Шум на улице" aria-valuemin="0" aria-valuemax="100">'+I('ear',16)+'<span></span><div>'+[1,2,3,4,5,6,7,8].map(()=>'<i></i>').join('')+'</div></div></div>'+
     '<div id="help"></div><div id="progress"></div><div id="verbs"></div>'+
-    '<div id="bottom"><div id="pace">'+Object.keys(pace).map(k=>'<button data-do="gait" data-id="'+k+'">'+I(k,25)+'<small>'+pace[k]+'</small></button>').join('')+
-    '</div><button data-do="hand" id="hand" aria-label="Оружие"></button>'+
-    '<button data-do="arm" id="jar" aria-label="Бросить банку">'+I('jar',26)+'<b></b></button>'+
-    '<button data-do="bag" id="bag" aria-label="Рюкзак">'+I('pack',26)+'<b></b></button></div>';
+    '<div id="bottom"><div id="pace">'+Object.keys(pace).map(k=>'<button data-do="gait" data-id="'+k+'">'+I(k,21)+'<small>'+pace[k]+'</small></button>').join('')+
+    '</div><div id="quickSlots"><button data-do="hand" id="hand" aria-label="Оружие"></button>'+
+    '<button data-do="arm" id="jar" aria-label="Бросить банку">'+I('jar',24)+'<small>Банка</small><b></b></button>'+
+    '<button data-do="bag" id="bag" aria-label="Рюкзак">'+I('pack',23)+'<b></b></button></div></div>';
   film.innerHTML='<div class="bar top"></div><div class="bar base"></div>'+icon('pause','pause','Приостановить схватку')+
     '<div id="takeName"></div><div id="swipeGuide" hidden><i></i><b></b></div><div id="cue"><svg viewBox="0 0 100 100"><circle class="cueGuide" cx="50" cy="50" r="44"/><circle id="timer" cx="50" cy="50" r="44" pathLength="100"/></svg>'+
     '<div class="touchTarget"></div><svg id="holdArc" viewBox="0 0 100 100"><circle cx="50" cy="50" r="37" pathLength="100"/></svg></div><div id="cuePrompt"></div>';
@@ -54,7 +54,7 @@ function create(scene,G){
   function react(e,r){
     const text={tired:'Выдохся. Остановись на секунду',alarm:'Сигнализация через 3 с. Беги!',
       follow:(e.name||'')+' идёт за тобой',power:e.quiet?'Ток есть. Сирена не сработала':'Сирена! К рубильнику идёт стая',called:e.relay?'Гудок справа · оставайся в укрытии':'Гудок! Уходи с путей',arrive:'Вагон ждёт у перрона',
-      hurt:e.bleed?'Рана кровоточит. Нужен бинт':'Здоровье −'+e.n,board:'Дверь укреплена',heal:'Марта перевязала раны',
+      hurt:'Здоровье −'+e.n,board:'Дверь укреплена',heal:'Марта перевязала раны',
       sleep:'Утренний развоз · ищи машину на карте',use:C.item[e.id]?.name+' · использовано',craft:'Бинт готов',message:e.text,
       build:C.builds[e.id]?.name+' · готово',nightfall:'Стемнело. Ходоки вышли на улицы'};
     if(text[e.type])show(text[e.type],['hurt','alarm','power'].includes(e.type)&&!e.quiet?'bad':'',e.type==='hurt'?1.5:2.55);
@@ -67,7 +67,8 @@ function create(scene,G){
       const n=r.street.alarm?.n;
       show(n?'Срыв! На шум '+(n===1?'идёт':'идут')+' ещё '+n:'Срыв! Шум на всю улицу','bad',2.45);
     }
-    if(e.type==='push'&&e.perfect)show(C.opportunity(r).ok?'Вовремя! Можно добить':'Есть проход · отходи','brief',1.14);
+    if(e.type==='push'&&e.perfect)show(C.opportunity(r).ok?'Вовремя! Можно добить':e.crowd?'Оттолкнул двоих':'Есть проход · отходи','brief',1.14);
+    if(e.type==='crowded')show('Обыск прерван · оттолкни ходоков','bad',1.7);
     if(e.type==='equip')show((e.spare?'В запасе · ':'В руке · ')+C.weapons[e.id].name,'brief',1.16);
     if(e.type==='empty')show(e.id==='water'?'Фил хочет пить · нажми на шкалы':'Фил голоден · нажми на шкалы','bad',3);
     if(e.type==='mended')show('Восстановлено · '+e.left+'/'+C.weapons[e.id].life,'brief',1.12);
@@ -77,7 +78,7 @@ function create(scene,G){
     if(['door','power','leave','retry','enter','taken','follow','called','return','loot'].includes(e.type))routeAt=0;
     if(e.type==='return'&&!e.miss&&(e.pair||e.heavy)&&!G.lesson)show(e.heavy?'Громила повержен':'Двое подряд','brief',1.06);
   }
-  function labels(r,guide,op,acts,ear,lure){
+  function labels(r,guide,op,acts,ear,lure,pressure){
     const h=r.hero,mark=new Set(),pending=[];
     function tag(id,x,y,html,cls,priority=1,height=26,wide=30){
       pending.push({id,x,y,html,cls,priority,height,wide});
@@ -91,8 +92,12 @@ function create(scene,G){
     const head=scene.project(h.x,h.y,.77);
     for(const [i,p] of ear.entries()){
       const u=p.close?49:67;
-      tag('hear'+i,head.x+u*Math.cos(p.a),head.y-u*Math.sin(p.a),I('ear',16),'listening'+(p.close?' close':''),9);
+      const tip=scene.project(h.x+Math.cos(p.a),h.y+Math.sin(p.a),.77);
+      const a=Math.atan2(tip.y-head.y,tip.x-head.x);
+      tag('hear'+i,head.x+u*Math.cos(a),head.y+u*Math.sin(a),I('ear',16),'listening'+(p.close?' close':''),9);
     }
+    const target=pressure.first;
+    const busy=pressure.crowd||pressure.winding||pressure.close&&r.street.eyes||h.swing||pressure.fallen;
     for(const z of r.zombies){
       if(z.down>=0||!scene.cast.ids.has(z.id)||dist(z,h)>14.4)continue;
       const danger=z.state==='hunt',hold=z.stun>r.t,alert=z.state==='check'||z.sense>.08;
@@ -104,8 +109,8 @@ function create(scene,G){
         field('lure'+z.id,z,2.52,html,'enemyMark lured '+(active?'active':'plan'),8,15,28);
         continue;
       }
-      if(danger||hold||alert||z.kind!=='walker'){
-        const s=hold?'✦':hot?'!!':danger?'!':alert?'?':z.kind==='runner'?'Бегун':z.kind==='loader'?'Громила':'Крикун';
+      if(z===target&&(hot||hold||alert&&!danger)){
+        const s=hold?'✦':hot?'!':'?';
         const gauge=z.hp<z.max&&dist(h,z)<5?'<i class="life" style="--remaining:'+Math.max(1,Math.round(100*z.hp/z.max))+'%"></i>':!danger&&!hold&&z.sense>.04?'<i style="width:'+Math.ceil(24*z.sense)+'px"></i>':'';
         field('z'+z.id,z,z.kind==='walker'?2.41:2.65,s+gauge,'enemyMark '+(hold?'stun':hot&&z.wind-r.t<=CFG.melee.parry?'counter':danger?'red':alert?'gold':'sage')+(z.rally>r.t&&!hot&&!hold?' rally':''),4,15,s.length>3?63:25);
       }
@@ -120,7 +125,7 @@ function create(scene,G){
     const pin=same&&!guide.via&&C.indoor(guide.dest);
     const close=pin?C.mark(guide.dest,r):dist(h,a)<1.9;
     let v=pin?scene.project(pin.x,pin.y,pin.z):scene.project(a.x,a.y,1.08);
-    if(!G.spar&&!G.arm&&!r.task&&(!close||!same&&dist(h,a)>1.35)){
+    if(!G.spar&&!G.arm&&!r.task&&!busy&&(!close||!same&&dist(h,a)>1.35)){
       const l=21,u=H<630?128:151,R=W-l,b=H-(H<630?152:171);
       const screen=scene.project(h.x,h.y,.88);
       const dx=v.x-screen.x,dy=v.y-screen.y;
@@ -129,22 +134,23 @@ function create(scene,G){
       const icon=aim?'<i style="transform:rotate('+Math.atan2(dy,dx)+'rad)">'+I('next',20)+'</i>':I(guide.via?(guide.window?'window':'door'):guide.icon,19);
       tag('destination',screen.x+k*dx,screen.y+k*dy,icon,'waypoint '+(aim?'edge':''),6,34,36);
     }
-    if(r.belt.key&&r.flags.power&&!r.tram){
+    if(!busy&&r.belt.key&&r.flags.power&&!r.tram){
       const pin=C.sites.siding.pin;
       field('booth',pin,pin.z+.68,I('radio',19),'npcMark',5,11);
     }
-    for(const l of r.loot){
+    if(!busy)for(const l of r.loot){
       if(l.id==='siding'&&r.belt.key&&r.flags.power||l.id===guide.dest.id||l.open&&!C.contents(l)||dist(l,h)<1.54||dist(l,h)>8.3||!C.see(r,h,l))continue;
       const place=C.siteOf(l)?.pin||C.indoor(l);
       field('l'+l.id,place||l,place?.z||1.47,I(l.dropped?'pack':'search',15),'itemMark',2,9);
     }
-    for(const a of C.rooms){
+    if(!busy)for(const a of C.rooms){
       if(dist(h,a.win)<4.99&&dist(h,a.win)>1.73)field('win'+a.id,a.win,1.56,I('window',16),'itemMark',1);
       if(dist(h,a.door)<6.8&&dist(h,a.door)>1.87&&guide.via!==a.id&&!r.doors[a.id].broken)
         field('door'+a.id,a.door,1.27,I('door',16),'itemMark',1);
     }
-    const taken=[];
+    const taken=[{x:head.x,y:head.y,height:48,wide:28}];
     for(const v of pending.sort((a,b)=>b.priority-a.priority)){
+      if(v.y-v.height/2<108||v.y+v.height/2>H-137)continue;
       let node=visible.get(v.id);
       if(taken.some(k=>Math.abs(k.y-v.y)<(v.height+k.height)*.53&&Math.abs(k.x-v.x)<(v.wide+k.wide)*.53))continue;
       if(!node){node=document.createElement('span');world.append(node);visible.set(v.id,node);}
@@ -157,16 +163,18 @@ function create(scene,G){
   }
   function hint(r,op,list,seen,ear,lure){
     const h=r.hero,first=list[0];
+    if(r.task)return '';
     if(G.bot)return 'Автопилот · '+({idle:'ожидание',random:'наугад',miss:'промахи',rush:'бег',careful:'через двери',ghost:'через окна',hush:'вызов по рации',family:'спасти обоих'}[G.bot.policy]||'по цели');
     if(G.arm)return G.aim?(C.aim(r,G.aim.target)?(lure.length?'Услышат · '+lure.length+' · отпусти для броска':'Отпусти для броска · к Филу для отмены'):'Выбери свободное место ближе'):'Укажи на дороге место для броска';
     if(G.waiting)return 'Ждём ×'+CFG.signal.pass+' · шаг вернёт обычный темп';
-    if(r.task)return '';
     if(first?.type==='talk'&&first.id==='marta')return r.belt.kit?'Марта · «Фил, ты нашёл мою сумку!»':'Марта · «Моя сумка у скорой»';
     if(h.bleed>0)return 'Кровотечение · открой рюкзак';
+    if(C.pinned(r)&&r.loot.some(l=>!l.open&&C.mark(l,r)))return 'Мешают обыску · оттолкни или отойди';
+    if(C.floorTarget(r)&&!h.swing)return 'Он встанет. Добей или уходи';
     if(C.weapon(r).ranged&&!r.ammo)return 'Заряды кончились · смени оружие';
     if(r.street.eyes>=CFG.effort.watchers&&h.energy<62&&!G.spar)return 'Стая на хвосте · за углом переведи дух';
     if(op.n&&h.energy<C.strikeCost(r))return 'Отступи и переведи дух';
-    if(op.why==='crowd')return h.swing?'Стая · держи дистанцию':'Зажми «'+(C.weapon(r).ranged?'Огонь':'Бить')+'» и тяни для отхода';
+    if(op.why==='crowd')return G.attack!=null?'Тяни палец, чтобы отойти':'Удерживай «'+(C.weapon(r).ranged?'Огонь':'Бить')+'» и отходи';
     if(op.why==='energy'&&op.n)return 'Мало сил · отступи';
     if(first?.type==='finish'&&!r.flags.fought)return op.quiet&&!op.two?'За спиной · можно снять тихо':'Добивание · '+(op.two||C.routines[C.upcoming(r)].moves.length===3?'три движения':'два движения');
     if(op.first&&op.first.wind>r.t&&op.first.wind-r.t<=CFG.melee.parry)return 'Сейчас · толкни в ответ!';
@@ -222,7 +230,7 @@ function create(scene,G){
     return '';
   }
   function game(r){
-    const h=r.hero,ops=C.opportunity(r),act=actions(r,G),first=act[0],goal=C.goal(r);
+    const h=r.hero,ops=C.opportunity(r),act=actions(r,G),first=act[0],goal=C.goal(r),pressure=C.pressure(r);
     const key=(r.pin?.id||'')+' '+goal.i+goal.target.id;
     if(!route||routeAt<r.t||routeAt===0||key!==guideKey){
       route=C.guide(r);routeAt=r.t+.17;guideKey=key;
@@ -230,16 +238,15 @@ function create(scene,G){
     const seen=r.zombies.some(z=>z.down<0&&z.state==='hunt'&&r.t-z.seen<.35&&dist(z,h)<12);
     const ear=C.hear(r);
     const lure=G.aim?C.lureTargets(r,G.aim.target):[];
-    labels(r,route,ops,act,ear,lure);
-    for(const k of ['hp','energy']){
-      const n=Math.ceil(h[k]);get(k).style.transform='scaleX('+clamp(h[k]/100)+')';str(get(k+'N'),String(n));
-    }
-    for(const k of ['food','water']){
+    labels(r,route,ops,act,ear,lure,pressure);
+    for(const k of ['hp','energy','food','water']){
       const bar=get(k),n=Math.ceil(h[k]),line=bar.closest('.meter');
       bar.style.transform='scaleX('+clamp(h[k]/100)+')';
+      str(get(k+'N'),String(n));
       if(line.getAttribute('aria-valuenow')!==String(n))line.setAttribute('aria-valuenow',n);
       line.classList.toggle('low',n<25);
     }
+    hud.classList.toggle('need-supplies',Math.min(h.food,h.water)<25);
     const w=C.weapon(r),spare=r.arms[1],active=r.arms[0];
     const kit=w.id+':'+(spare?.id||'')+':'+(active?.left||0)+':'+r.ammo;
     if(hand.dataset.key!==kit){
@@ -247,7 +254,7 @@ function create(scene,G){
       const ratio=active?active.left/w.life:1;
       hand.className=ratio<.26?'worn':'';
       hand.setAttribute('aria-label',w.name+(active?' · '+active.left+' из '+w.life:'')+(spare?' · сменить на '+C.weapons[spare.id].name:' · оружие'));
-      hand.innerHTML=I(w.id,27)+(spare?'<span class="spare">'+I(spare.id,15)+'</span>':'')+
+      hand.innerHTML=I(w.id,24)+(spare?'<span class="spare">'+I(spare.id,15)+'</span>':'')+
         (w.ranged?'<em>'+r.ammo+'</em>':'')+(active?'<u><b style="width:'+ratio*100+'%"></b></u>':'');
     }
     const status=time(r.clock)+r.weather+C.day(r);
@@ -266,11 +273,12 @@ function create(scene,G){
     const hurt=h.bleed?'<span class="red">'+I('band',15)+'Рана</span>':'';
     const mob=street.eyes>=CFG.effort.watchers;
     get('energy').closest('.meter').classList.toggle('chased',mob);
-    const eye=mob?'Стая':seen?'Видят':street.tail?'Ищут':shadow?'Скрыт':street.cover?'Тише…':h.hidden?'В тени':'';
-    const miniState=eye?h.bleed?'injured'+eye:eye:h.bleed?'injured':'';
+    const eye=pressure.crowd?'Стая · '+pressure.standing:pressure.close?'Рядом · '+pressure.close:
+      seen?'Видят':street.tail?'Ищут':shadow?'Скрыт':street.cover?'Тише…':h.hidden?'В тени':'';
+    const tone=seen||mob?'red':street.tail?'amber':'mint';
+    const miniState=(h.bleed?'injured':'')+(eye?eye+tone:'');
     if(miniState!==mini){
-      conditions.innerHTML=hurt+(eye?'<span class="'+(seen||mob?'red':street.tail?'amber':'mint')+'">'+
-        I(seen||street.tail?'eye':'eyeOff',16)+eye+'</span>':'');
+      conditions.innerHTML=hurt+(eye?'<span class="'+tone+'">'+I(tone==='mint'?'eyeOff':'eye',16)+eye+'</span>':'');
       mini=miniState;
     }
     const hideBar=conditions.lastElementChild;
@@ -278,19 +286,19 @@ function create(scene,G){
     else if(hideBar?.style.getPropertyValue('--hide'))hideBar.style.removeProperty('--hide');
     conditions.classList.toggle('hiding',street.cover&&!shadow);
     for(const p of paceButtons){
-      p.classList.toggle('on',p.dataset.id===h.gait);
+      p.classList.toggle('on',p.dataset.id===h.gait);p.setAttribute('aria-pressed',String(p.dataset.id===h.gait));
       if(p.dataset.id==='run')p.classList.toggle('spent',C.outOfBreath(r));
     }
-    const pressure=street.heat/CFG.attention.cap,high=street.heat>=CFG.attention.warn;
-    const level=alert?bars.length:Math.floor(pressure*bars.length);
+    const heat=street.heat/CFG.attention.cap,high=street.heat>=CFG.attention.warn;
+    const level=alert?bars.length:Math.floor(heat*bars.length);
     sound.hidden=!alert&&street.heat<=0&&h.noise<=CFG.attention.safeSound&&h.gait==='sneak';
     if(!sound.hidden){
       const label=alert?(alarm?.n?'На шум · '+alarm.n:'Грохот'):high?'Громко':'Шум';
       str(volume,label);sound.classList.toggle('alarm',alert);sound.classList.toggle('warning',high&&!alert);
       sound.classList.toggle('audible',h.noise>CFG.attention.safeSound);
-      const value=String(alert?100:Math.floor(pressure*100));
+      const value=String(alert?100:Math.floor(heat*100));
       if(sound.getAttribute('aria-valuenow')!==value)sound.setAttribute('aria-valuenow',value);
-      bars.forEach((v,i)=>v.classList.toggle('on',i<level||pressure>0&&!i));
+      bars.forEach((v,i)=>v.classList.toggle('on',i<level||heat>0&&!i));
     }
     jar.classList.toggle('on',G.arm);str(jar.querySelector('b'),String(r.bag.jar||0));str(bag.querySelector('b'),C.count(r.bag)+'/'+C.capacity(r));
     const s=hint(r,ops,act,seen,ear,lure);
@@ -314,14 +322,18 @@ function create(scene,G){
     }
     const counter=ops.first&&C.nearby(r,2.88).some(z=>z.wind>r.t&&z.wind-r.t<=CFG.melee.parry);
     const shove=ops.first&&dist(ops.first,h)<=2.88&&!r.task&&!h.swing&&(counter||h.energy>=C.pushCost(r))&&r.t-h.push>=CFG.pushCD;
-    const canFight=!r.task&&(h.swing||G.attack!=null||ops.n||C.targets(r,w,Math.max(CFG.melee.ready,w.reach)).length);
+    const floor=C.floorTarget(r);
+    const canFight=!r.task&&(h.swing||G.attack!=null||ops.n||floor||C.targets(r,w,Math.max(CFG.melee.ready,w.reach)).length);
     // Палец, который держит удар, остаётся на месте, даже если появился добивающий приём.
     const opList=[];
     const verb=(action,icon,label,cls='')=>opList.push({action,icon,label,cls});
     const add=(a,key)=>{if(a)verb(key,a.icon,a.label,(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''));};
     if(G.arm)verb('arm','close','Отмена','primary');
     else{
-      if(canFight)verb('strike',w.id,w.ranged?'Огонь':'Бить','primary strike');
+      if(canFight){
+        const down=h.swing?h.swing.ground:floor;
+        verb('strike',down?'foot':w.id,down?'Добить':w.ranged?'Огонь':'Бить','primary strike'+(down?' ground':''));
+      }
       if(!h.swing)add(first,'main');
       if(shove)verb('push',counter?'shield':'push',counter?'Ответить':C.pushCost(r)?'Толкнуть':'Отпор',counter?'counter':'');
       if(!h.swing&&opList.length<3)add(act[1],'alt');
@@ -341,7 +353,7 @@ function create(scene,G){
       const swing=h.swing,button=verbs.firstChild,k=swing?clamp((r.t-swing.at)/(swing.end-swing.at)):1;
       button.style.setProperty('--ready',k);
       button.classList.toggle('held',G.attack!=null);
-      button.classList.toggle('empty',w.ranged&&!r.ammo||!swing&&h.energy<C.strikeCost(r));
+      button.classList.toggle('empty',!swing&&(floor?h.energy<CFG.groundHit.cost:w.ranged&&!r.ammo||h.energy<C.strikeCost(r)));
     }
   }
   function cinematic(r){

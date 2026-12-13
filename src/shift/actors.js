@@ -53,10 +53,13 @@ function makeActor(scene,kind,variant,id,shadow){
     m.color.multiply(new T.Color(tint));
     m.emissive=new T.Color(0);m.emissiveIntensity=0;
     // Портретное освещение силуэта в сумерках. Контровой свет на краях формы.
+    m.customProgramCacheKey=()=>human?'phil-rim':'street-rim';
     m.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
         'float rim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition),normal)),0.0,1.0),2.7);\n'+
-        'outgoingLight += vec3(0.52,0.42,0.25) * rim * (0.32 + max(normal.y,0.0)*0.84);\n#include <opaque_fragment>');
+        (human?'outgoingLight = outgoingLight*1.28 + vec3(0.064,0.67,0.59) * rim * (0.86 + max(normal.y,0.0));':
+          'outgoingLight += vec3(0.41,0.37,0.28) * rim * (0.29 + max(normal.y,0.0)*0.59);')+
+        '\n#include <opaque_fragment>');
     };
     mats.push(m);
   });
@@ -72,6 +75,29 @@ function makeActor(scene,kind,variant,id,shadow){
     if(kind==='hero')actor.gear=Gear.create(actor,scene);
   }
   return actor;
+}
+// Скелет и вершины общие с Филом. Второй проход рисует только заслонённые части
+// фигуры, если перед камерой оказались плечи ходока.
+function occlusion(avatar){
+  const meshes=[],sleeves=[];
+  avatar.model.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o);});
+  const mat=new T.MeshBasicMaterial({color:0x5dffe2,transparent:true,opacity:.55,
+    depthWrite:false,depthFunc:T.GreaterDepth,toneMapped:false});
+  for(const src of meshes){
+    const o=new T.SkinnedMesh(src.geometry,mat);
+    o.bind(src.skeleton,src.bindMatrix);
+    o.frustumCulled=false;o.visible=false;o.renderOrder=5;
+    src.add(o);sleeves.push(o);
+  }
+  return function(r,cast,az){
+    const h=r.hero,c=Math.cos(az),s=Math.sin(az);
+    const masked=r.phase==='play'&&r.zombies.some(z=>{
+      if(z.down>=0||!cast.has(z.id)||Shift.prone(r,z))return false;
+      const x=z.x-h.x,y=z.y-h.y,d=x*c+y*s;
+      return d>.1&&d<2.29&&Math.abs(y*c-x*s)<.86;
+    });
+    for(const o of sleeves)o.visible=masked;
+  };
 }
 function setVisible(a,value){a.root.visible=value;a.blob.visible=value;}
 function set(a,x,y,az,tilt=0,air=0){
@@ -97,6 +123,12 @@ function hero(a,h,r,s,dt){
     flare(a,s.shock*.19);return;
   }
   const dead=r.phase==='dead',stow=r.task&&r.task.kind!=='vault',hop=r.task?.kind==='vault';
+  if(h.swing?.ground&&rig&&!dead){
+    const f=Stage.press(h.swing,r.t);
+    set(a,h.x+f.lean*Math.cos(h.a),h.y+f.lean*Math.sin(h.a),h.a);
+    rig.pose(f.p);Kinetics.press(a,f);
+    Gear.attach(a,r,null,true);flare(a,0);return;
+  }
   if(h.swing&&rig&&!dead){
     const sw=h.swing,k=Stage.swing(h,sw,r.t,Shift.weapons[sw.id]);
     // Короткий перенос веса. Задняя стопа сохраняет точку опоры.
@@ -158,6 +190,10 @@ function animateZombie(a,z,r,s,outro=0){
     const b=s.foe;set(a,b.x,b.y,b.a,b.tilt,b.air);rig?.pose(b.p);
     if(rig&&b.grounded)Kinetics.ground(a,b,z);
     flare(a,s.shock*.28,0xffcc88);
+  }else if(z.down<0&&z.floorUntil>t){
+    const b=Stage.prone(z,t);
+    set(a,b.x,b.y,b.a,b.tilt,b.air);rig?.pose(b.p);
+    if(rig)Kinetics.ground(a,b);flare(a,0);
   }else if(z.down>=0){
     const k=clamp((t-z.down-7)/3);
     const b=Stage.fall(z,Math.max(0,r.real-z.dropAt-(z.rest?.normal?0:.049)));
@@ -194,6 +230,7 @@ function animateZombie(a,z,r,s,outro=0){
 }
 function create(scene,shadow){
   const avatar=makeActor(scene,'hero',0,'hero',shadow),pool=new Map(),used=new Map();
+  const reveal=occlusion(avatar);
   const cast=[],ids=new Map();
   function get(kind,id){
     const variant=typeof id==='number'?(id-1)%5:0,key=kind+'#'+variant;
@@ -210,10 +247,10 @@ function create(scene,shadow){
     if(s?.foe.id===z.id)return true;
     if(z.down>=0&&r.t-z.down>=10)return false;
     const d=dist(h,z);
-    if(d>(s?13:24)||!s&&z.y<h.y-13)return false;
+    if(d>(s?13:Shift.CFG.arrival))return false;
     return see(r,h,z);
   };
-  function update(r,s,dt,outro=0,portraitTime=null){
+  function update(r,s,dt,outro=0,portraitTime=null,az=0){
     const h=r.hero;
     ids.clear();used.clear();
     for(const a of cast)setVisible(a,false);
@@ -237,6 +274,7 @@ function create(scene,shadow){
       }
       const a=get(z.kind,z.id);animateZombie(a,z,r,s,outro);
     }
+    reveal(r,ids,az);
     for(const a of Object.values(r.survivors)){
       const atHome=a.state==='safe',x=atHome?(a.id==='marta'?40:44):a.x,y=atHome?5.4:a.y;
       if(dist(h,{x,y})>17||(!atHome&&!a.cross&&!see(r,h,{x,y})))continue;

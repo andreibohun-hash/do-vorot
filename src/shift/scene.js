@@ -126,12 +126,13 @@ function combatSigns(scene,shadow){
     for(const o of Object.values(sweeps))o.visible=false;
     let n=0;
     if(enabled){
-      const target=s?C.byId(r,s.target):C.targets(r,w,w.reach+.07)[0];
-      if(target&&cast.ids.has(target.id)&&target.down<0&&dist(h,target)<=w.reach+.08){
+      const down=s?s.ground:C.floorTarget(r);
+      const target=s?C.byId(r,s.target):down||C.targets(r,w,w.reach+.07)[0];
+      if(target&&cast.ids.has(target.id)&&target.down<0&&dist(h,target)<=(down?CFG.groundHit.reach:w.reach)+.08){
         aim.visible=true;pos(aim,target.x,target.y,.098);aim.rotation.z=angle(target,h);
-        aim.material.color.setHex(target.openUntil>r.t?teal:amber);
+        aim.material.color.setHex(down?white:target.openUntil>r.t?teal:amber);
       }
-      if(s&&!w.ranged&&r.t<s.contact+.075){
+      if(s&&!s.ground&&!w.ranged&&r.t<s.contact+.075){
         const g=sweeps[w.id];g.visible=true;g.rotation.z=s.a;pos(g,h.x,h.y,.085);
         g.material.opacity=.6*clamp((s.contact+.08-r.t)/.13);
       }
@@ -167,8 +168,9 @@ function combatSigns(scene,shadow){
 }
 function traces(scene,shadow){
   const combat=combatSigns(scene,shadow);
-  const pointer=groundMesh(scene,new T.RingGeometry(.74,.816,44,1,.48,TAU-.96),flat(teal,.84));
-  const arrow=new T.Mesh(new T.ConeGeometry(.15,.42,4),flat(teal,.92));scene.add(arrow);
+  const pointer=groundMesh(scene,new T.RingGeometry(.676,.794,52,1,.41,TAU-.82),flat(0x71ffe4,.98));
+  const border=groundMesh(scene,new T.RingGeometry(.629,.838,52,1,.41,TAU-.82),flat(0x031826,.86),1);
+  const arrow=new T.Mesh(new T.ConeGeometry(.198,.46,4),flat(0x71ffe4,1));scene.add(arrow);
   const arcs=[],rings=[],bags=new Map();
   const cover=groundMesh(scene,new T.RingGeometry(.863,.94,60,1,Math.PI/2,-TAU),flat(teal,.95));
   const wave=groundMesh(scene,new T.RingGeometry(.935,1,54),flat(0xff754f,.92));
@@ -181,7 +183,7 @@ function traces(scene,shadow){
   const tmp=new T.Object3D(),hit=new T.Sprite(new T.SpriteMaterial({map:shadow,blending:T.AdditiveBlending,color:0xffb174,depthWrite:false}));scene.add(hit);
   const halo=groundMesh(scene,ringGeo,flat(teal,.7));
   function pop(r,e,l){
-    const t=r.real-e.at,k=clamp(t/l),x=e.x,y=e.y,z=e.type==='impact'?e.clip==='sweep'?.67:1.26:e.type==='connect'?1.21:.14;
+    const t=r.real-e.at,k=clamp(t/l),x=e.x,y=e.y,z=e.ground?.23:e.type==='impact'?e.clip==='sweep'?.67:1.26:e.type==='connect'?1.21:.14;
     const bright=e.type==='impact'||e.type==='connect',p=t<.045?.5+t*4:1;
     burst.visible=true;hit.visible=bright;burst.count=e.soft?6:e.type==='connect'?13:22;
     hit.material.color.setHex(e.type==='connect'&&e.id==='pan'?0xbaffff:0xffb174);
@@ -221,7 +223,7 @@ function traces(scene,shadow){
       }
     }
     let count=0,n=0;
-    pointer.visible=arrow.visible=!s&&r.phase==='play'&&G.panel!=='medic';
+    pointer.visible=border.visible=arrow.visible=!s&&r.phase==='play'&&G.panel!=='medic';
     combat(r,cast,pointer.visible&&!G.arm&&!r.task);
     const street=r.street,alarm=street.alarm;
     const age=alarm?(r.t-alarm.at)/1.17:2;
@@ -238,16 +240,19 @@ function traces(scene,shadow){
       wave.material.opacity=.93*(1-age);
     }
     if(pointer.visible){
-      const color=street.eyes?0xff7350:street.hiding?0x8af6df:h.hidden?0x5eff88:h.gait==='run'?amber:teal;
-      pointer.material.color.setHex(color);arrow.material.color.setHex(color);
       pos(pointer,h.x,h.y,.076);pointer.rotation.z=h.a;
+      pos(border,h.x,h.y,.073);border.rotation.z=h.a;
       pos(arrow,h.x+Math.cos(h.a)*.94,h.y+Math.sin(h.a)*.94,.131);arrow.rotation.set(0,h.a,-TAU/4,'YXZ');
-      for(const z of r.zombies){
-        if(!cast.ids.has(z.id)||z.down>=0||z.stun>r.t)continue;
+      // Показываем сектор одного ближайшего наблюдателя, когда игрок крадётся.
+      let watcher=null,range=10;
+      if(h.gait==='sneak'&&!street.eyes)for(const z of r.zombies){
+        if(!cast.ids.has(z.id)||z.down>=0||z.stun>r.t||z.state==='hunt')continue;
         const d=dist(h,z);
-        if(d>13.65||count>=9||z.state==='hunt')continue;
-        if(!arcs[count])arcs.push(fading(scene));
-        arcs[count++].aim(r,z,d);
+        if(d<range){watcher=z;range=d;}
+      }
+      if(watcher){
+        if(!arcs[0])arcs.push(fading(scene));
+        arcs[count++].aim(r,watcher,range);
       }
       for(const e of r.sound){
         const t=r.t-e.at,u=clamp(t/(e.kind==='step'?.64:1.42));
@@ -374,29 +379,14 @@ function create(host){
   }
   function compose(r,s,dt,portrait){
     const h=r.hero,inside=C.room(h),still=r.settings.calm;
-    const k=1-Math.exp(-dt*(aiming?29:10.1)),walking=Math.hypot(h.vx,h.vy);
-    const meet=!still&&Object.values(r.survivors).find(p=>p.state==='wait'&&dist(p,h)<4.4&&C.see(r,h,p));
-    const hello=meet?smooth((4.4-dist(meet,h))/2.35):0;
-    // Без остановки мира. При отходе сохраняем обзор, а при сближении виден замах.
-    const threat=!still&&!aiming&&r.phase==='play'?C.nearby(r,4.6):[];
-    const sw=h.swing,weapon=sw?C.weapons[sw.id]:C.weapon(r);
-    const close=threat[0]&&smooth((4.6-dist(h,threat[0]))/2.7)||0;
-    const engaged=close*(threat[0]?.state==='hunt'||sw||h.comboAt>r.t?1:.45);
-    const zoom=weapon.ranged?.27:1;
-    const weight=!still&&!aiming&&h.comboAt>r.t?clamp((h.comboAt-r.t)*2):0;
-    const melee=Math.max(engaged,.92*weight)*zoom;
-    const near=lerp(lerp(inside?13:14.52,threat.length>=3?10.43:8.88,melee),8.35,hello);
-    let normal={x:h.x+(still?0:.18*h.vx),y:h.y+1.5+(still?0:.254*h.vy),z:.67,
-      span:lerp(near+.4*clamp(walking/6),24.7,aiming),az:-Math.PI*.5,el:inside?1.015:.935};
-    if(melee>0){
-      normal.y+=(-1.16+.11*(threat[0]?clamp(threat[0].y-h.y,-1.1,1.1):0))*melee;
-      normal.z+=.17*melee;normal.el-=.189*melee;
-    }
-    if(meet){
-      normal.y-=.91*hello;normal.x+=(meet.x-h.x)*.39*hello;
-      normal.az+=hello*.31*clamp((h.x-meet.x)/1.46,-1,1)*clamp(1-walking/3.9);
-      normal.el-=hello*.24;
-    }
+    const k=1-Math.exp(-dt*(aiming?29:10.1));
+    const sw=h.swing;
+    // Ширина видимого квартала сохраняется при первом ударе; стая помещается в кадр целиком.
+    const threat=r.phase==='play'?C.nearby(r,6):[];
+    const streetWidth=inside?12.42:13.9;
+    const spread=still?0:smooth(clamp((threat.length-1)/6))*2.15;
+    let normal={x:h.x+(still?0:.18*h.vx),y:h.y+.78+(still?0:.18*h.vy),z:.67,
+      span:lerp(streetWidth+spread,24.7,aiming),az:-Math.PI*.30,el:.72};
     if(outro>0&&r.phase==='won'){
       const u=smooth(outro/(still?1.63:.836)),retreat=smooth((outro-1.55)/2.3);
       normal=mixCam(normal,{x:42,y:88.44+5.63*retreat,z:1.48,span:still?11.2:6.37+3.99*retreat,
@@ -404,7 +394,12 @@ function create(host){
     }
     if(previous!==r){follow=normal;exit=0;cut=null;shot=null;}
     previous=r;
-    follow=dist(follow,normal)>5?normal:mixCam(follow,normal,k);
+    if(dist(follow,normal)>5)follow=normal;
+    else {
+      const width=follow.span;
+      follow=mixCam(follow,normal,k);
+      if(!aiming&&!outro&&width<17.5)follow.span=lerp(width,normal.span,1-Math.exp(-dt*2.7));
+    }
     let at=follow;
     if(s){
       const cinema={...s.focus,az:s.azimuth,el:s.elevation,span:s.span};
@@ -474,7 +469,8 @@ function create(host){
   function cutaway(r,s,a){
     const h=r.hero,camPos={x:cam.position.x,y:-cam.position.z};
     const shot=s?.take>.4||exit>.25&&!s;
-    town.arch.visible=dist(h,CFG.gate)>3.94&&!shot;
+    const foreground={x:h.x+3.4*Math.cos(a.az),y:h.y+3.4*Math.sin(a.az)};
+    town.arch.visible=!shot&&!C.intersects(h,foreground,{x:38.85,y:5.72,w:6.3,h:1.04},.55)&&dist(h,CFG.gate)>3.94;
     // Камера смотрит с юга. При отходе через ворота дальние кроны выходят
     // из кадра до того, как закроют героя. При низкой камере оставляем больше места.
     const treeLine=shot?12:lerp(5.5,9.43,clamp((.935-a.el)/.194));
@@ -509,8 +505,9 @@ function create(host){
     for(const [g,o] of town.props){
       const dx=h.x-o.x0,dy=h.y-o.y0;
       const tree=o.kind==='tree';
-      const hidden=tree?dy>=-o.w*.85&&dy<o.h*.74+5.25&&Math.abs(dx)<o.w*.95+.35:
-        dy>=-.33&&dy<o.h*.5+1.86&&Math.abs(dx)<o.w*.5+.38;
+      const inFront=C.intersects(h,foreground,{x:o.x0-o.w*.5,y:o.y0-o.h*.5,w:o.w,h:o.h},.38);
+      const hidden=inFront||(tree?dy>=-o.w*.85&&dy<o.h*.74+5.25&&Math.abs(dx)<o.w*.95+.35:
+        dy>=-.33&&dy<o.h*.5+1.86&&Math.abs(dx)<o.w*.5+.38);
       g.visible=Math.abs(dx)<23+o.w&&Math.abs(dy)<27+o.h;
       if(!g.visible)continue;
       const closeToSet=o.scenery&&Math.abs(dy)<o.h*.5+.4&&Math.abs(dx)<o.w*.5+.38;
@@ -546,7 +543,7 @@ function create(host){
       face.position.set(r.hero.x,2.84,-r.hero.y);face.intensity=6.4;
       cam.near=Math.max(.15,a.d-1.38);cam.updateProjectionMatrix();
     }
-    cast.update(r,s,dt,outro,portraitTime);sites(r);fx(r,cast,s,G);air(r,s,outro);
+    cast.update(r,s,dt,outro,portraitTime,a.az);sites(r);fx(r,cast,s,G);air(r,s,outro);
     renderer.render(scene,cam);
     st++;avg=.972*avg+.028*(performance.now()-t);
   }
@@ -556,6 +553,13 @@ function create(host){
     renderer.shadowMap.autoUpdate=!low;renderer.shadowMap.enabled=!low;
     renderer.shadowMap.needsUpdate=true;resize(true);
   }
+  function walkVector(right,up){
+    if(!right&&!up)return {x:0,y:0};
+    const az=last.az,forward=up/Math.sin(last.el);
+    const scale=Math.min(1,Math.hypot(right,up))/Math.hypot(right,forward);
+    return {x:(-right*Math.sin(az)-forward*Math.cos(az))*scale,
+      y:(right*Math.cos(az)-forward*Math.sin(az))*scale};
+  }
   function metrics(){
     const n=renderer.info;
     const current=circuit.arm.rotation.x===0&&circuit.bulb.material.color.getHex()===0x74ffcc;
@@ -564,7 +568,7 @@ function create(host){
       triangles:n.render.triangles,geometries:n.memory.geometries,textures:n.memory.textures,quality:low?'low':'full'};
   }
   resize(true);
-  return {draw,resize,metrics,ground,project,cast,cam,canvas,quality};
+  return {draw,resize,metrics,walkVector,ground,project,cast,cam,canvas,quality};
 }
 return {create};
 })();

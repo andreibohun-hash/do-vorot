@@ -26,7 +26,7 @@ function newArm(r,id){
 }
 function initArms(r){
   r.nextArm=0;r.rack=[];r.arms=[newArm(r,'bat'),null];r.ammo=0;
-  Object.assign(r.stats,{parries:0,swings:0,struck:0,regular:0,multis:0,finishers:0,shots:0,shattered:0});
+  Object.assign(r.stats,{parries:0,swings:0,struck:0,regular:0,multis:0,finishers:0,shots:0,shattered:0,ground:0,knockdowns:0});
   for(const [place,id,n] of sources){
     const l=r.loot.find(a=>a.id===place);if(!l)continue;
     if(id)l.weapons=[newArm(r,id)];
@@ -93,27 +93,37 @@ function armCommand(r,c){
 // Разрешено удерживать кнопку во время отхода. Цель фиксируется при нажатии, следования сквозь стены нет.
 function targets(r,w=weapon(r),d=w.reach){
   const h=r.hero;
-  const list=C.nearby(r,d);
+  const list=C.nearby(r,d).filter(z=>!C.prone(r,z));
   if(list.length<2)return list;
   const score=z=>dist(h,z)+(z.wind>r.t?-.41:0)+(z.stun>r.t?.35:0)+Math.abs(wrap(angle(h,z)-h.a))*.075;
   return list.sort((a,b)=>score(a)-score(b)||a.id-b.id);
 }
+function floorTarget(r){
+  const g=CFG.groundHit,all=C.nearby(r,CFG.grab);
+  if(all.some(z=>!C.prone(r,z)))return null;
+  return all.find(z=>dist(z,r.hero)<=g.reach&&r.t+g.wind>=z.floorAt+g.land&&
+    r.t+g.wind<z.floorUntil-g.rise*.61)||null;
+}
 function strike(r,target){
   const h=r.hero,w=weapon(r);
-  if(r.phase!=='play'||r.task||h.energy<strikeCost(r,w)||w.ranged&&!r.ammo)return false;
+  if(r.phase!=='play'||r.task)return false;
   if(h.swing){
     if(h.swing.end-r.t>K.queue||h.nextSwing)return false;
     h.nextSwing={target:target||0};return true;
   }
-  const v=targets(r,w,w.reach+K.loose),z=v.find(z=>z.id===target)||v[0];
+  const floor=floorTarget(r),ground=!!floor&&(!target||target===floor.id);
+  const move=ground?CFG.groundHit:w, cost=ground?move.cost:strikeCost(r,w);
+  if(h.energy<cost||!ground&&w.ranged&&!r.ammo)return false;
+  const v=targets(r,w,w.reach+K.loose),z=ground?floor:v.find(z=>z.id===target)||v[0];
+  if(!z&&C.nearby(r,CFG.grab).some(b=>C.prone(r,b)))return false;
   if(w.ranged&&!z)return false;
   const a=z?angle(h,z):h.a;
   const side=h.comboAt>=r.t?-h.lastSide:1;
   h.lastSide=side;h.comboAt=r.t+w.period+.39;
-  h.energy-=strikeCost(r,w);
-  const swing=h.swing={id:w.id,uid:r.arms[0]?.uid||0,n:++r.stats.swings,hit:false,side,a,target:z?.id||0,
-    startA:h.a,at:r.t,contact:r.t+w.wind,end:r.t+w.period,x:h.x,y:h.y};
-  emit(r,'swing',{id:w.id,a,side,n:swing.n});return true;
+  h.energy-=cost;
+  const swing=h.swing={ground,id:w.id,uid:r.arms[0]?.uid||0,n:++r.stats.swings,hit:false,side,a,target:z?.id||0,
+    startA:h.a,at:r.t,contact:r.t+move.wind,end:r.t+move.period,x:h.x,y:h.y};
+  emit(r,'swing',{id:w.id,ground,a,side,n:swing.n});return true;
 }
 function wear(r,s){
   const a=r.arms[0];if(!a||a.uid!==s.uid)return;
@@ -154,9 +164,15 @@ function impact(r,z,s,w,index){
   z.reaction={x,y,a,side,at:r.t,weapon:s.id,heavy:w.id==='axe'};
   if(dead){
     r.stats.kills++;r.stats.regular++;
-    z.down=r.t;z.dropAt=r.real;z.state='down';z.sense=0;z.fall=a;z.cv=0;
-    z.rest={clip:w.id==='pan'?'sweep':w.id==='axe'?'toss':w.ranged?'flare':'counter',side,big:z.kind==='loader',normal:true};
-    C.planFall?.(r,z);
+    z.down=r.t;z.dropAt=r.real;z.state='down';z.sense=0;z.cv=0;
+    if(s.ground&&z.rest){
+      z.rest.ground=true;r.stats.ground=(r.stats.ground||0)+1;
+      z.dropAt-=r.t-z.floorAt;
+    }else{
+      z.fall=a;
+      z.rest={clip:w.id==='pan'?'sweep':w.id==='axe'?'toss':w.ranged?'flare':'counter',side,big:z.kind==='loader',normal:true};
+      C.planFall?.(r,z);
+    }
   }else{
     z.stun=r.t+w.stun*(z.kind==='loader'?.63:1);
     z.openUntil=r.t+K.stagger;
@@ -164,14 +180,21 @@ function impact(r,z,s,w,index){
     z.shoved={x,y};slide(r,z,d*Math.cos(a),d*Math.sin(a),.32);
   }
   r.stats.struck++;
-  emit(r,'connect',{id:w.id,target:z.id,x,y,a,side,dead,hp:z.hp,main:index===0,kind:z.kind});
+  emit(r,'connect',{id:w.id,target:z.id,x,y,a,side,dead,hp:z.hp,main:index===0,kind:z.kind,ground:!!s.ground});
 }
 function connect(r,s){
   const w=weapons[s.id],h=r.hero;
   s.hit=true;
+  if(s.ground){
+    const z=C.byId(r,s.target);
+    if(z&&z.down<0&&z.floorUntil>r.t&&dist(h,z)<=CFG.groundHit.reach&&clear(r,h,z,.075)){
+      impact(r,z,s,{...weapons.bare,damage:CFG.groundHit.damage,push:0},0);s.landed=1;
+    }else emit(r,'whiff',{id:s.id});
+    noise(r,h,4,'brawl');return;
+  }
   const score=z=>dist(h,z)+Math.abs(wrap(angle(h,z)-s.a))*.72;
   const sorted=C.nearby(r,w.reach+.065)
-    .filter(z=>Math.abs(wrap(angle(h,z)-s.a))<=w.sector)
+    .filter(z=>!C.prone(r,z)&&Math.abs(wrap(angle(h,z)-s.a))<=w.sector)
     .sort((a,b)=>(a.id===s.target?-1:b.id===s.target?1:score(a)-score(b)));
   const hit=sorted.slice(0,w.count);
   if(w.ranged){
@@ -211,8 +234,8 @@ function brawlTick(r,inp){
     const q=h.nextSwing;h.nextSwing=null;
     if(q&&strike(r,q.target))return;
   }
-  if(inp?.attack&&targets(r,weapon(r),weapon(r).reach+K.loose).length)strike(r,inp.target);
+  if(inp?.attack&&(targets(r,weapon(r),weapon(r).reach+K.loose).length||floorTarget(r)))strike(r,inp.target);
 }
-Object.assign(C,{planFall,weapons,newArm,weapon,initArms,validArms,contents,takeArm,resupply,armCommand,targets,strikeCost,brawlTick});
+Object.assign(C,{floorTarget,planFall,weapons,newArm,weapon,initArms,validArms,contents,takeArm,resupply,armCommand,targets,strikeCost,brawlTick});
 })();
 /* КОНЕЦ ЯДРА */

@@ -24,6 +24,20 @@ function guide(r,pin=r.pin,approach=r.approach,quiet=r.hero.gait==='sneak'&&!r.u
   return {dest,button,via:via?.id||null,window,line,distance:d||dist(h,button),title:pin?pin.name||'Моя метка':g.title,
     hint:via?via.name+(window?' · окно':' · дверь'):pin?'Путь к метке':g.hint,icon:pin?'pin':g.icon};
 }
+// Отдельный эпизод на настоящей улице. Обычные предметы, зрение и слух, без усиления Фила.
+function ambulance(seed=CFG.seed,options={}){
+  const r=C.create(seed,options);
+  r.drill='ambulance';r.flags.radio=true;r.trick='ear';r.approach='window';
+  Object.assign(r.hero,{x:29,y:27.6,a:1.9,still:.06});
+  r.zombies=r.zombies.filter(z=>dist(z,r.hero)>11||!see(r,z,r.hero));
+  const street=[
+    [28.7,30.85,87],[26.5,31.9,192],
+    [24.7,33.6,176],[23,31.9,86],[23,33.8,170],[21.5,32.8,124],[20.6,34.2,116],[22,35.65,128],[23.43,36.16,91],
+    [29.9,34.25,36],[31.5,33.5,15],[30.66,31.9,7]
+  ];
+  for(const [x,y,a] of street)C.spawn(r,'walker',x,y,a*Math.PI/180).group='medic';
+  return r;
+}
 function bot(policy='careful'){return {policy,update:0,turn:0};}
 function steer(h,p,pace=1){
   const a=Math.atan2(p.y-h.y,p.x-h.x);
@@ -65,6 +79,7 @@ function botInput(r,b){
     act(r,{type:'take',id:both&&r.browse==='cold'?'ration':undefined});act(r,{type:'close'});b.update=0;return {};
   }
   if(r.phase==='home'){
+    if(r.drill==='ambulance')return {};
     if(both&&!r.up.gloves)act(r,{type:'build',id:'gloves'});
     if(ghost&&r.flags.radio){
       act(r,{type:'trick',id:'vault'});
@@ -139,7 +154,10 @@ function botInput(r,b){
     }
     if(r.t<b.decoy)return wait();
   }
-  if(ghost&&target.id==='ambulance'){
+  if(ghost&&r.drill==='ambulance'&&target.id==='ambulance'){
+    if(!b.distract&&act(r,{type:'throw',x:36,y:33}))b.distract=r.t+5.7;
+    if(r.t<b.distract)return wait();
+  }else if(ghost&&target.id==='ambulance'){
     // Увести ходоков от двух перекрёстков. Обе площадки доступны с дороги.
     if(!b.bait&&h.y>15.9&&act(r,{type:'throw',x:23.1,y:18.43}))b.bait=true;
     if(!b.extra&&h.y>26&&act(r,{type:'throw',x:37.27,y:32.93}))b.extra=true;
@@ -181,6 +199,8 @@ function botInput(r,b){
       }
     }
     if(!waiting&&l>1.8){
+      if(b.flee&&r.bag.jar&&l<19&&r.street.tail>4&&!b.diverted&&
+         act(r,{type:'throw',x:h.x<42?25:55,y:83}))b.diverted=true;
       if(!b.loop)b.loop=0;
       const path=[[33,84],[29,78.8],[48.5,78.4],[52,84],[42,85]];
       if(dist(h,point(...path[b.loop]))<1.6)b.loop=(b.loop+1)%path.length;
@@ -263,6 +283,6 @@ function play(r,policy='careful',max=360,observe){
   }
   return r;
 }
-Object.assign(C,{guide,bot,botInput,play});
+Object.assign(C,{guide,ambulance,bot,botInput,play});
 })();
 /* КОНЕЦ ЯДРА */

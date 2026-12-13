@@ -86,7 +86,7 @@ function actions(r){
     if(z.state==='wait'&&mark(z,r))add('talk',z.id,z.id==='marta'?'Марта':'Лев',z.id==='marta'?'kit':'person',z,7);
   }
   if(!r.flags.power&&mark(fixtures.power,r))add('power','switch',C.quiet(r)?'Тихий пуск':'Включить','switch',fixtures.power,7);
-  for(const l of r.loot){
+  if(!C.pinned(r))for(const l of r.loot){
     if((!l.open||C.contents(l))&&mark(l,r))add('search',l.id,l.open?'Забрать':'Обыскать','search',l,l.id===g.target.id?7:4,l.name);
   }
   for(const a of rooms){
@@ -167,13 +167,20 @@ function wave(r,at,n){
   const points=at===CFG.signal?
     [[49,93],[61,86],[57,79],[64,91],[46,79],[58,92],[72,84],[66,73],[51,70],[68,80],[62,76],[58,71]]:
     [[24,88],[57,89],[30,75],[50,68],[58,79],[31,86],[39,94],[47,93],[54,83],[25,83],[46,63],[38,61],[21,66],[74,87],[60,64],[77,65]];
-  for(let i=0;i<n;i++){
-    const [x,y]=points[i%points.length];let p=C.closestPoint(r,{x:x+rand(r)*2-1,y:y+rand(r)*2-1});
-    if(!p||dist(p,r.hero)<6)continue;
-    const z=spawn(r,(i%7===5?'runner':'walker'),p.x,p.y,angle(p,at));
+  // Сначала берём боковые улицы, затем выходы за краем квартала.
+  // Гудок поднимает видимых соседей обычным шумом, прямо у Фила никто не возникает.
+  let arrived=0;
+  for(let i=0;arrived<n&&i<points.length+96;i++){
+    const [x,y]=points[i]||[at.x+21*Math.cos(i*2.4),at.y+21*Math.sin(i*2.4)];
+    const p=C.closestPoint(r,{x:x+rand(r)*2-1,y:y+rand(r)*2-1});
+    if(!p||room(p)||dist(p,r.hero)<7.5||dist(p,r.hero)<CFG.arrival&&see(r,r.hero,p))continue;
+    if(at===CFG.signal&&dist(p,at)>CFG.signal.range+1.5)continue;
+    if(r.zombies.some(b=>b.down<0&&dist(p,b)<.92))continue;
+    const z=spawn(r,(arrived%7===5?'runner':'walker'),p.x,p.y,angle(p,at));
     C.investigate(r,z,at,1);
+    arrived++;
   }
-  emit(r,'horde',{x:at.x,y:at.y,n});
+  emit(r,'horde',{x:at.x,y:at.y,n:arrived});
 }
 function complete(r){
   const q=r.task;if(!q)return;
@@ -307,10 +314,12 @@ function replenish(r){
     z.state='idle';z.tx=z.ox=z.x;z.ty=z.oy=z.y;z.seen=z.heard=-100;
     z.wind=z.sense=z.shouting=z.stun=z.strong=z.lost=z.rally=z.focus=0;
     z.path=null;z.alert=z.attack=z.shout=z.bang=0;
+    if(z.floorUntil){delete z.floorAt;delete z.floorUntil;delete z.rest;delete z.shoved;}
   }
   r.alarms.length=r.sound.length=0;
   C.restStreet(r);
-  for(let i=0;i<Math.min(5,77-r.zombies.length);i++){
+  const missing=Math.min(5,CFG.nightLimit-r.zombies.length);
+  for(let i=0;i<missing;i++){
     const x=5+74*rand(r),y=33+51*rand(r);
     if(C.free(r,x,y)&&!room({x,y}))spawn(r,i===2?'runner':'walker',x,y,TAUrand(r),true);
   }
@@ -381,7 +390,7 @@ function manage(r,c){
     case 'home':return home(r);
     case 'search':{
       const a=r.loot.find(l=>l.id===k);
-      if(!a||!mark(a,r)||a.open&&!C.contents(a))return false;
+      if(!a||!mark(a,r)||a.open&&!C.contents(a)||C.pinned(r))return false;
       if(a.open){browse(r,a);return true;}
       const quiet=!c.fast&&C.quiet(r);
       C.noise(r,h,c.fast?12:2,'search');
@@ -548,6 +557,11 @@ function load(s){
     if(count(r.bag)>capacity(r)||!['sneak','walk','run'].includes(r.hero.gait))return null;
     if(r.trick!==null&&!Object.hasOwn(tricks,r.trick))return null;
     C.alignSites(r);C.initStreet(r);
+    r.stats.knockdowns??=0;r.stats.ground??=0;
+    if(!r.populatedBlocks){
+      const party=[r.hero,...Object.values(r.survivors).filter(p=>p.state==='follow')];
+      C.populateBlocks(r,party,CFG.arrival);
+    }
     r.events=[];return r;
   }catch{return null;}
 }

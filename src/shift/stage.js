@@ -146,6 +146,37 @@ function fall(z,elapsed){
     a:face+wrap(body-face)*smooth((u-.02)/.95),tilt,roll,air,p,grounded:true,landed:ground>=1&&elapsed>=.66,land:ground};
 }
 const remains=z=>fall(z,5);
+// Толчок начинается там, где Фил встретил ходока. Вниз ведут плечи,
+// обратно ходок поднимается через бок и согнутое колено.
+function prone(z,t){
+  const age=Math.max(0,t-z.floorAt),b=fall(z,age);
+  const from=z.shoved||z,lead=smooth(age/.32);
+  b.x=lerp(from.x,b.x,lead);b.y=lerp(from.y,b.y,lead);
+  b.a=z.a+wrap(b.a-z.a)*smooth(age/.39);
+  const u=clamp(1-(z.floorUntil-t)/CFG.groundHit.rise);
+  if(u<=0)return b;
+  const side=z.rest?.side||1,k=smooth((u-.12)/.87);
+  const sit={cr:1.55,st:.23,sy:-.51*side,sx:.41,sz:.28*side,hx:.14,lo:.57,ro:.67,
+    ll:.13,rl:.58,lf:.34,rf:.19,lth:-.98,rth:-.32,lk:1.24,rk:.74};
+  const brace={...sit,sx:.74,hx:-.24,sy:-.28*side,cr:1.29,ll:.64,rl:1,lf:.73,
+    lth:-1.17,rth:-.72,rk:1.62,lk:1.34};
+  b.landed=false;b.p=pose([[0,b.p],[.41,sit],[.7,brace],[1,enemy]],u);
+  b.roll=lerp(b.roll,0,k)+.44*side*arc(u/.73);
+  b.tilt*=1-smooth(u/.86);
+  b.x=lerp(b.x,z.x,k);b.y=lerp(b.y,z.y,k);b.a+=wrap(z.a-b.a)*k;
+  return b;
+}
+// У короткого добивания есть отдельный шаг. Точка контакта общая с расчётом ядра.
+function press(s,now){
+  const up=clamp((now-s.at)/(s.contact-s.at)),down=clamp((now-s.contact)/(s.end-s.contact));
+  const lean=smooth(up)*(1-smooth((down-.07)/.93));
+  const lift=.48*smooth(up/.55)*(1-smooth((up-.59)/.41))+.058*arc((down-.18)/.78);
+  const weight=smooth((up-.49)/.51)*(1-smooth((down-.09)/.78));
+  const p={cr:.56+.19*lift+.52*weight,st:.21,sy:.18-.47*lean,sx:.21+.42*weight,
+    sz:-.09-.13*lift,hx:.12+.14*lift,lo:.32+.41*lean,ro:.36+.43*lean,
+    ll:.84-.41*lean,rl:.75-.63*lean,lf:.83,rf:.7,hy:.26*lean};
+  return {p,lift,lean:.19*lean,step:.63*smooth(up/.94)*(1-smooth((down-.18)/.76)),weight};
+}
 const weaponKeys={
   // Кисть в пространстве актёра (вперёд, вверх, вправо), затем направление предмета.
   // Встречный и прямой взмахи продолжают друг друга.
@@ -302,5 +333,5 @@ function depart(r,t){
     [3.15,{cr:.18,ro:.43,rl:.54,ll:.71,hx:-.21}]],t);
   return {x:lerp(h.x,42,u),y:lerp(h.y,train.y-3.41,u),a,air:.55*u+.39*grab,p};
 }
-return {at,pose,mix,smooth,arc,rail,remains,fall,swing,weaponKeys,depart,endTime};
+return {at,pose,mix,smooth,arc,rail,remains,fall,prone,press,swing,weaponKeys,depart,endTime};
 })();
