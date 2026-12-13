@@ -270,7 +270,7 @@ function details(r,G,k){
     case 'home':return r.drill==='ambulance'?aidResult(r):home(r);
     case 'aidIntro':return body(k,'Короткая вылазка · 12 ходоков','У скорой',
       unit('kit','Марта ждёт в аптеке','Забери сумку из скорой. Отдай её Марте и проводи врача к воротам.','','mission')+
-      unit('jar','Хочешь пройти тихо?','Нажми «Банка» и коснись дороги справа от Фила. Дай стае отойти, затем крадись к машине.')+
+      unit('jar','Хочешь пройти тихо?','Нажми «Банка» и коснись круга справа. Подожди, пока ходоки отойдут, и крадись к машине.')+
       para('Можешь попробовать снова. Твоя смена сохранится отдельно.'),
       row('rejoin','К игре','home')+action('begin','Начать','play'),'');
     case 'loot':return loot(r);
@@ -364,7 +364,7 @@ function details(r,G,k){
         subtitle('Спаслись')+para(rescued.join(' · '))+record(r)+para('Дней в районе '+d+' · Записок найдено '+r.notes.length+' из 6.')+
         row('diary','Полевой журнал','diary')+row('new','Начать заново','play'),action('stay','Вернуться в район','home'),'');
     }
-    case 'dev':return body(k,'Версия 0.8','Проверка',para('Скорость ×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
+    case 'dev':return body(k,'Версия 0.8.1','Проверка',para('Скорость ×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
       '<div class="tiles">'+[.5,1,2,4].map(v=>row('speed','×'+v,'time',v)).join('')+'</div>'+
       row('god','Бессмертие '+(G.invincible?'вкл.':'выкл.'),'shield')+
       row('bot',G.bot?'Остановить бота':'Автопилот','play','careful')+

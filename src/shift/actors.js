@@ -83,6 +83,12 @@ function occlusion(avatar){
   avatar.model.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o);});
   const mat=new T.MeshBasicMaterial({color:0x5dffe2,transparent:true,opacity:.55,
     depthWrite:false,depthFunc:T.GreaterDepth,toneMapped:false});
+  // Не подсвечиваем мелкие складки и детали, которые перекрывает сама модель.
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nvec4 testDepth = projectionMatrix * (mvPosition + vec4(0.,0.,.32,0.));\n'+
+      'gl_Position.z = testDepth.z * gl_Position.w / testDepth.w;');
+  };
   for(const src of meshes){
     const o=new T.SkinnedMesh(src.geometry,mat);
     o.bind(src.skeleton,src.bindMatrix);

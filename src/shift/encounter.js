@@ -339,11 +339,20 @@ function hear(r){
   }
   return bits;
 }
-function aim(r,c){
+function aimReason(r,c){
   const h=r.hero;
-  if(!c||!Number.isFinite(c.x)||!Number.isFinite(c.y)||r.phase!=='play'||r.task)return null;
+  if(!c||!Number.isFinite(c.x)||!Number.isFinite(c.y)||r.phase!=='play'||r.task)return 'busy';
   const d=dist(h,c);
-  if(d<CFG.jarMin||d>CFG.throwRange||!(r.bag.jar>0)||r.t-h.threw<.6||!free(r,c.x,c.y,.1)||!see(r,h,c))return null;
+  if(d<CFG.jarMin)return 'cancel';
+  if(!r.bag.jar)return 'empty';
+  if(r.t-h.threw<.6)return 'wait';
+  if(d>CFG.throwRange)return 'far';
+  if(!free(r,c.x,c.y,.1))return 'occupied';
+  return see(r,h,c)?'':'blocked';
+}
+function aim(r,c){
+  if(aimReason(r,c))return null;
+  const h=r.hero,d=dist(h,c);
   return {x:h.x,y:h.y,tx:c.x,ty:c.y,flight:.23+d*.035};
 }
 function flight(p,k){
@@ -533,7 +542,7 @@ function fightTick(r){
     }else endFight(r,false);
   }
 }
-Object.assign(C,{byId,night,radius,fov,reach,distracted,lureTargets,perceives,hear,aim,flight,pushCost,noise,investigate,wake,hurt,people,steer,waypoint,closestPoint,
+Object.assign(C,{byId,night,radius,fov,reach,distracted,lureTargets,perceives,hear,aim,aimReason,flight,pushCost,noise,investigate,wake,hurt,people,steer,waypoint,closestPoint,
   hears,nearby,prone,pressure,pinned,opportunity,action,current,routines,upcoming,sequence,startFight,cue,touchFor,fightTick,fightAct});
 })();
 /* КОНЕЦ ЯДРА */

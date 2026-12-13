@@ -155,7 +155,7 @@ function botInput(r,b){
     if(r.t<b.decoy)return wait();
   }
   if(ghost&&r.drill==='ambulance'&&target.id==='ambulance'){
-    if(!b.distract&&act(r,{type:'throw',x:36,y:33}))b.distract=r.t+5.7;
+    if(!b.distract&&act(r,{type:'throw',...CFG.aidBait}))b.distract=r.t+5.7;
     if(r.t<b.distract)return wait();
   }else if(ghost&&target.id==='ambulance'){
     // Увести ходоков от двух перекрёстков. Обе площадки доступны с дороги.
@@ -276,7 +276,7 @@ function botInput(r,b){
 function play(r,policy='careful',max=360,observe){
   const b=bot(policy);const until=r.real+max;
   let frames=0;
-  while(r.real<until&&!['won','dead'].includes(r.phase)&&frames++<Math.ceil(max*60)+120){
+  while(r.real<until&&!['won','dead'].includes(r.phase)&&!(r.drill==='ambulance'&&r.phase==='home')&&frames++<Math.ceil(max*60)+120){
     const before=r.event;
     const input=botInput(r,b);tick(r,input);
     if(observe&&r.event!==before)observe(r,b,r.events.filter(e=>e.num>before));

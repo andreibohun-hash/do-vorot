@@ -9,6 +9,8 @@ const pad=n=>String(Math.floor(n)).padStart(2,'0');
 const time=v=>pad(v%24)+':'+pad((v*60)%60);
 const icon=(id,i,label,cls='')=>'<button class="tool '+cls+'" data-do="'+id+'" aria-label="'+label+'">'+I(i,24)+'</button>';
 const pace={sneak:'Тихо',walk:'Шаг',run:'Бег'};
+const throwHint={occupied:'Место занято · выбери землю рядом',blocked:'На пути преграда · смести бросок',
+  far:'Слишком далеко · до '+CFG.throwRange+' м',empty:'Нужна пустая банка',wait:'Банка ещё летит',cancel:'Отпусти для отмены',busy:'Закончи действие'};
 const clips={turn:'Тихий захват',toss:'Переброс',sweep:'Подсечка',counter:'Перехват',cross:'В развороте',brace:'Сбить с шага'};
 const esc=txt=>String(txt).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function actions(r,G){
@@ -90,14 +92,18 @@ function create(scene,G){
       tag(id,v.x,v.y,html,cls,p,27,width);
     }
     const head=scene.project(h.x,h.y,.77);
-    for(const [i,p] of ear.entries()){
+    if(G.arm&&r.drill==='ambulance'&&!r.stats.throw&&r.stats.meters<2&&C.aim(r,CFG.aidBait)){
+      const p=scene.project(CFG.aidBait.x,CFG.aidBait.y);
+      if(p.x>=24&&p.x<=W-24)tag('bait',p.x,p.y,I('jar',23),'baitMark'+(G.aim?' aiming':''),14,46,46);
+    }
+    if(!G.arm)for(const [i,p] of ear.entries()){
       const u=p.close?49:67;
       const tip=scene.project(h.x+Math.cos(p.a),h.y+Math.sin(p.a),.77);
       const a=Math.atan2(tip.y-head.y,tip.x-head.x);
       tag('hear'+i,head.x+u*Math.cos(a),head.y+u*Math.sin(a),I('ear',16),'listening'+(p.close?' close':''),9);
     }
     const target=pressure.first;
-    const busy=pressure.crowd||pressure.winding||pressure.close&&r.street.eyes||h.swing||pressure.fallen;
+    const busy=G.arm||pressure.crowd||pressure.winding||pressure.close&&r.street.eyes||h.swing||pressure.fallen;
     for(const z of r.zombies){
       if(z.down>=0||!scene.cast.ids.has(z.id)||dist(z,h)>14.4)continue;
       const danger=z.state==='hunt',hold=z.stun>r.t,alert=z.state==='check'||z.sense>.08;
@@ -112,7 +118,14 @@ function create(scene,G){
       if(z===target&&(hot||hold||alert&&!danger)){
         const s=hold?'✦':hot?'!':'?';
         const gauge=z.hp<z.max&&dist(h,z)<5?'<i class="life" style="--remaining:'+Math.max(1,Math.round(100*z.hp/z.max))+'%"></i>':!danger&&!hold&&z.sense>.04?'<i style="width:'+Math.ceil(24*z.sense)+'px"></i>':'';
-        field('z'+z.id,z,z.kind==='walker'?2.41:2.65,s+gauge,'enemyMark '+(hold?'stun':hot&&z.wind-r.t<=CFG.melee.parry?'counter':danger?'red':alert?'gold':'sage')+(z.rally>r.t&&!hot&&!hold?' rally':''),4,15,s.length>3?63:25);
+        const cls='enemyMark '+(hold?'stun':hot&&z.wind-r.t<=CFG.melee.parry?'counter':danger?'red':alert?'gold':'sage')+(z.rally>r.t&&!hot&&!hold?' rally':'');
+        if(z.wind>r.t){
+          // На ближней стороне улицы голова нападающего проецируется на Фила.
+          // Держим предупреждение на луче к нападающему, вне обоих силуэтов.
+          const v=scene.project(z.x,z.y,.77),a=Math.atan2(v.y-head.y,v.x-head.x);
+          const d=clamp(Math.hypot(v.x-head.x,v.y-head.y)+27,47,72);
+          tag('z'+z.id,head.x+d*Math.cos(a),head.y+d*Math.sin(a),s+gauge,cls,13);
+        }else field('z'+z.id,z,z.kind==='walker'?2.41:2.65,s+gauge,cls,4,15,25);
       }
     }
     for(const n of Object.values(r.survivors)){
@@ -165,7 +178,11 @@ function create(scene,G){
     const h=r.hero,first=list[0];
     if(r.task)return '';
     if(G.bot)return 'Автопилот · '+({idle:'ожидание',random:'наугад',miss:'промахи',rush:'бег',careful:'через двери',ghost:'через окна',hush:'вызов по рации',family:'спасти обоих'}[G.bot.policy]||'по цели');
-    if(G.arm)return G.aim?(C.aim(r,G.aim.target)?(lure.length?'Услышат · '+lure.length+' · отпусти для броска':'Отпусти для броска · к Филу для отмены'):'Выбери свободное место ближе'):'Укажи на дороге место для броска';
+    if(G.arm){
+      if(!G.aim)return visible.has('bait')?'Коснись круга справа или выбери место':'Укажи на дороге место для броска';
+      return throwHint[C.aimReason(r,G.aim.target)]||
+        (lure.length?'Услышат · '+lure.length+' · отпусти для броска':'Отпусти для броска · к Филу для отмены');
+    }
     if(G.waiting)return 'Ждём ×'+CFG.signal.pass+' · шаг вернёт обычный темп';
     if(first?.type==='talk'&&first.id==='marta')return r.belt.kit?'Марта · «Фил, ты нашёл мою сумку!»':'Марта · «Моя сумка у скорой»';
     if(h.bleed>0)return 'Кровотечение · открой рюкзак';
@@ -326,8 +343,8 @@ function create(scene,G){
     const canFight=!r.task&&(h.swing||G.attack!=null||ops.n||floor||C.targets(r,w,Math.max(CFG.melee.ready,w.reach)).length);
     // Палец, который держит удар, остаётся на месте, даже если появился добивающий приём.
     const opList=[];
-    const verb=(action,icon,label,cls='')=>opList.push({action,icon,label,cls});
-    const add=(a,key)=>{if(a)verb(key,a.icon,a.label,(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''));};
+    const verb=(action,icon,label,cls='',id='')=>opList.push({action,icon,label,cls,id});
+    const add=(a,key)=>{if(a)verb(key,a.icon,a.label,(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''),a.type+':'+a.id);};
     if(G.arm)verb('arm','close','Отмена','primary');
     else{
       if(canFight){
@@ -338,12 +355,13 @@ function create(scene,G){
       if(shove)verb('push',counter?'shield':'push',counter?'Ответить':C.pushCost(r)?'Толкнуть':'Отпор',counter?'counter':'');
       if(!h.swing&&opList.length<3)add(act[1],'alt');
     }
-    const verbKey=opList.map(x=>x.action+x.label+x.icon+x.cls).join('|');
+    const verbKey=opList.map(x=>x.action+x.label+x.icon+x.cls+x.id).join('|');
     if(lastVerb!==verbKey){
       for(const [i,v] of opList.entries()){
         let b=verbs.children[i];
         if(!b){b=document.createElement('button');verbs.append(b);}
-        b.dataset.do=v.action;b.className='verb '+v.cls;
+        // main/alt переиспользуют DOM. Проверка при отпускании пальца сверяет также цель.
+        b.dataset.do=v.action;b.dataset.id=v.id;b.className='verb '+v.cls;
         put(b,I(v.icon,i===0?29:22)+'<span>'+v.label+'</span>');
       }
       while(verbs.children.length>opList.length)verbs.lastChild.remove();
@@ -422,10 +440,18 @@ function create(scene,G){
     frame.classList.toggle('calm',r.settings.calm);
     frame.classList.toggle('blood',r.hero.hp<=28&&mode);
   }
+  function throwTarget(p){
+    // Магнитная область совпадает с видимым кружком, только до первого броска в пробной сцене.
+    if(visible.has('bait')){
+      const v=scene.project(CFG.aidBait.x,CFG.aidBait.y);
+      if(Math.hypot(p.x-v.x,p.y-v.y)<=23)return CFG.aidBait;
+    }
+    return scene.ground(p.x,p.y);
+  }
   function resize(){W=frame.clientWidth;H=frame.clientHeight;}
   function refresh(){panelKey='';routeAt=0;}
   resize();
-  return {draw,resize,show,stick,react,refresh};
+  return {draw,resize,show,stick,react,refresh,throwTarget};
 }
-return {create,time,esc,actions};
+return {create,time,esc,actions,throwHint};
 })();

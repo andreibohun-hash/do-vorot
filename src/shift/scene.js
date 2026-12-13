@@ -386,7 +386,7 @@ function create(host){
     const streetWidth=inside?12.42:13.9;
     const spread=still?0:smooth(clamp((threat.length-1)/6))*2.15;
     let normal={x:h.x+(still?0:.18*h.vx),y:h.y+.78+(still?0:.18*h.vy),z:.67,
-      span:lerp(streetWidth+spread,24.7,aiming),az:-Math.PI*.30,el:.72};
+      span:lerp(streetWidth+spread,24.7,aiming),az:-Math.PI*.30,el:lerp(.72,1.18,aiming)};
     if(outro>0&&r.phase==='won'){
       const u=smooth(outro/(still?1.63:.836)),retreat=smooth((outro-1.55)/2.3);
       normal=mixCam(normal,{x:42,y:88.44+5.63*retreat,z:1.48,span:still?11.2:6.37+3.99*retreat,

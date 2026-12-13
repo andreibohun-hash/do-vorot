@@ -442,6 +442,12 @@ main {--gut:10px;--pad:max(12px,env(safe-area-inset-bottom));--corner:7px;--tool
 #world .enemyMark {border-radius:5px;min-width:20px;min-height:21px;padding:2px 5px;box-shadow:0 0 0 1px #fff5}
 #world .waypoint {border-radius:6px;width:29px;height:29px;color:#ffe197;border:1.5px solid var(--gold);background:#101d2bf2}
 #world .waypoint:not(.edge):after {left:8px;border-top-color:var(--gold)}
+#world .baitMark {
+  height:46px;width:46px;border:2px dashed #fff8cc;border-radius:50%;
+  background:#57350ca8;color:#ffe58a;box-shadow:0 0 0 2px #281c0e91,inset 0 0 0 2px #fdba3b80;
+}
+#world .baitMark.aiming {background:transparent;opacity:.63}
+#world .baitMark.aiming .icon {visibility:hidden}
 #world .itemMark {min-width:22px;min-height:22px;color:#e9fff7;border-color:#bad7d9;background:#152536c9}
 #world .npcMark {background:#122631ef;border:1px solid #7ac5b9}
 @container(max-width:365px){

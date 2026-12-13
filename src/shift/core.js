@@ -17,6 +17,7 @@ const CFG = {
   map:{x:6,y:7}, barricade:4, flashT:3, seed:7471,
   listenAfter:.86, ear:8.4, expertEar:11, quickVault:.55, freeShove:3.2, jarMin:1.6, jarRadius:13.6,
   focusRange:2.35, focusSeconds:3.3, aimSpeed:.32,
+  aidBait:{x:36,y:33},
   // Слышимость действий на улице. Деления шума, метры до отзыва и секунды памяти.
   attention:{step:6.1,brawl:23,flash:65,push:15,glass:34,rush:39,finish:16,vault:70,vaultSound:16,
     cap:100,warn:65,quiet:21,range:19.8,echo:6.5,haste:1.28,quickHaste:1.12,rearm:11,rest:.45,fall:8,sneak:15,

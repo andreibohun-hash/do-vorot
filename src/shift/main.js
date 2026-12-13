@@ -93,7 +93,8 @@ function act(c){
     const reason={gait:C.outOfBreath(r)?'Передохни до '+CFG.effort.again+' сил':'Закончи действие',switchArm:'Сначала заверши действие',strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Нужна передышка':'Подпусти ближе',
       mend:'Нужна деталь',door:'Освободи дверной проём',vault:'Нужны силы, чтобы перелезть',push:'Подпусти ближе и переведи дух',
       pack:'Рюкзак полон',use:'Сейчас это не нужно',build:'Собери нужные материалы',take:'Нет места. Освободи рюкзак',
-      throw:'Выбери свободное место в пределах 15 м',make:'Нужно 2 лоскута ткани'};
+      make:'Нужно 2 лоскута ткани'};
+    if(c.type==='throw')reason.throw=Interface.throwHint[C.aimReason(r,c)];
     ui.show(reason[c.type]||'Подойди ближе','bad',1.71);
   }
   return ok;
@@ -235,7 +236,7 @@ function gesture(e){
 function advanceJoy(e){
   if(gesture(e))return;
   if(G.aim?.id===e.pointerId){
-    const p=local(e);G.aim.target=scene.ground(p.x,p.y);return;
+    const p=local(e);G.aim.target=ui.throwTarget(p);return;
   }
   const j=G.joy;if(!j||e.pointerId!==j.id)return;
   const p=local(e),dx=p.x-j.ox,dy=p.y-j.oy,l=Math.hypot(dx,dy),k=l<3?0:Math.min(1,41/l);
@@ -270,7 +271,7 @@ function down(e){
   }
   if(G.arm){
     if(G.aim)return;
-    G.aim={id:e.pointerId,target:scene.ground(p.x,p.y)};
+    G.aim={id:e.pointerId,target:ui.throwTarget(p)};
     try{frame.setPointerCapture(e.pointerId);}catch{}
     draw();return;
   }
