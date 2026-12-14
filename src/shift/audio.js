@@ -142,7 +142,10 @@ function ev(e,r){
       hiss(650,166,.61,.112,.02,.78,.131);tone(332,267,.47,.057,.12);
       if(e.n)chord(392,[7,0],.067,.55);
       break;
-    case 'find':lastFind=r.real;chord(414,[0,7,12],.081,.55);break;
+    case 'find':
+      // Когда за тишину и задание награждают вместе, звучит только находка.
+      if(r.events.some(a=>a.t===e.t&&a.type==='taken'&&Shift.item[a.id]?.key))break;
+      lastFind=r.real;chord(414,[0,7,12],.081,.55);break;
     case 'fight':hiss(120,1511,.49,.43,0,.45,.279);tone(108,43,.77,.39,.02,'sine',.14);break;
     case 'cue':tone(710,703,.32,.115,0,'sine',.005,c);tone(1052,1027,.34,.047,.03);break;
     case 'beat':hiss(160,3010,.345,.7,.01,.58,.224);tone(357,64,.28,.19,.04,'triangle',.097);break;
@@ -187,8 +190,18 @@ function ev(e,r){
       kick(.48,.72);tone(809,793,1.39,.12,.87,'sine');tone(1212,1198,1.2,.053,.89,'sine');
       hiss(86,222,2.7,.3,1,.65,.3);chord(220,[0,7,12,16,19,24],.15,3.3);break;
     case 'taken':
+      if(Shift.item[e.id]?.key){
+        if(r.real-lastFind>.05){
+          hiss(2040,460,.19,.16);chord(392,[0,7,16],.128,.78);
+          tone(1568,1567,.51,.049,.223);vibe([11,52,16]);
+        }
+        lastFind=r.real;lastBag=ac.currentTime;break;
+      }
       if(ac.currentTime-lastBag<.05)break;
       lastBag=ac.currentTime;hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
+    case 'objective':
+      tone(523,523,.24,.093,.055,'triangle');tone(785,784,.43,.09,.19);
+      break;
     case 'transfer':case 'use':hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
     case 'home':chord(247,r.returned?.rescued?.length?[0,7,12,16,19]:[0,3,7,14],.087,1.34);break;
     case 'heal':case 'sleep':case 'follow':case 'build':chord(247,[0,3,7,14],.087,1.34);break;

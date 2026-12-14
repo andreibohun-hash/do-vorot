@@ -73,6 +73,11 @@ const shelf={
     ln('M44 21l8 13-9 10 10 13-7 12',ochre,5)+ln('M44 21l8 13-9 10 10 13-7 12',yellow,2)+
     box(27,10,42,18,5,grey,3)+box(27,67,42,17,5,grey,3)+box(30,11,25,14,3,pale)+box(30,69,25,12,3,pale)+
     ln('M36 15v7m0 50v6m2-48v26',paper,3),36)+shine(76,6),
+  switch:g(
+    box(16,12,64,70,7,steel,4)+box(18,13,56,64,6,grey)+box(25,20,42,45,5,ink,3)+
+    ln('M31 70h11m7 0h12',pale,4)+box(29,24,34,8,2,gold)+
+    ln('M35 55V37h22v18',pale,7)+box(23,47,45,14,4,hot,3)+box(25,48,40,8,3,red)+
+    ln('M31 51h23',pink,3)+p('M45 6l-7 11h7l-4 9 14-14h-7l5-6z',yellow,2),-7),
   water:g(
     p('M37 22q-1 6-10 13-5 7-3 13v25q0 11 14 11h20q14 0 14-10V48q3-11-8-16l-6-10z',navy,4)+
     p('M38 20l-7 12q-6 6-4 21l2 24h26q9-2 9-9V40l-9-18z',blue)+
@@ -120,7 +125,7 @@ const shelf={
     box(30,17,29,6,2,gold)+oval(31,60,5,5,milk)+oval(62,60,5,5,milk)+box(16,69,64,11,4,grey,3)+
     ln('M21 83h13M58 83h13',ink,6),-7)
 };
-shelf.ambulance=shelf.kit;shelf.switch=shelf.fuse;
+shelf.ambulance=shelf.kit;
 return (id,width=64)=>shelf[id]?'<svg class="illustration" aria-hidden="true" width="'+width+'" height="'+width+'" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">'+
   oval(48,83,34,6,'#07151647')+shelf[id]+'</svg>':glyph(id,Math.round(width*.65));
 })();

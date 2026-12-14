@@ -221,21 +221,37 @@ function storage(r,G,k){
       (atHome?'<small>'+(where==='stored'?'Склад':'Рюкзак')+'</small>':'')+'</h2>'+effect(id)+'</div>'+
       (tools?'<div class="tools">'+tools+'</div>':'')+'</aside>';
   }
-  const keyItems=belt.map(([k])=>'<span role="img" aria-label="'+item[k].name+'">'+art(k,30)+'</span>').join('')+
-    (r.ammo?value('ammo',r.ammo,'Зарядов '+r.ammo):'');
-  const contents=hero(r)+quickSupplies(r)+handTools(r)+(keyItems?'<div class="belt">Пояс'+keyItems+'</div>':'')+
+  const keyItems=belt.map(([k])=>'<span class="onBelt">'+art(k,37)+item[k].name+'</span>').join('');
+  const pocket=keyItems||r.ammo?'<section class="belt"><h3>Пояс '+(r.ammo?value('ammo',r.ammo,'Зарядов '+r.ammo):'')+
+    '</h3>'+(keyItems?'<small>Не занимает места в рюкзаке</small>'+keyItems:'')+'</section>':'';
+  const contents=hero(r)+pocket+quickSupplies(r)+handTools(r)+
     (atHome?subtitle(I('pack',18)+' Рюкзак · '+countLabel(r)):'')+items('bag')+
     (atHome?subtitle(I('box',18)+' Склад · '+count(r.stored))+items('stored'):'')+
     (available(r,'rag')>=2&&!r.task&&['play','home','loot'].includes(r.phase)?
       button('make','2 '+I('next',18)+I('band',21)+' Сшить бинт','rag','minor','band',false,'Сшить бинт из двух кусков ткани'):'');
   return body(k,'',k==='storehouse'?'Склад':'Рюкзак '+countLabel(r),contents,'','back',inspect());
 }
+// Вещь попадает на пояс непосредственно перед событием loot. Прежнее
+// содержимое пояса не говорит о том, что нашли именно в этом обыске.
+function discovery(r){
+  const i=r.events.findLastIndex(e=>e.type==='loot'),opened=r.events[i];
+  if(!opened||opened.id!==r.browse)return '';
+  const found=[];
+  for(let n=i-1;n>=0;n--){
+    const e=r.events[n];
+    if(e.type==='loot'||e.t!==opened.t)break;
+    if(e.type==='taken'&&item[e.id]?.key&&r.belt[e.id])found.unshift(e.id);
+  }
+  if(!found.length)return '';
+  return '<div class="claim" role="status" data-claim="'+opened.num+'">'+found.map(id=>
+    '<div class="prize" data-item="'+id+'"><b>'+art(id,76)+'</b><div><small>Найдено</small><strong>'+item[id].name+'</strong>'+
+    '<span>'+I('check',19)+'Уже на поясе</span></div></div>').join('')+'</div>';
+}
 function loot(r){
   const a=r.loot.find(l=>l.id===r.browse),main=C.lootOrder(r,a).filter(k=>a.goods[k]>0).map(k=>[k,a.goods[k]]),n=count(r.bag),max=capacity(r);
   const items=main.map(([id,n])=>'<button class="takeone" data-do="take" data-id="'+id+'" aria-label="Взять · '+item[id].name+' × '+n+'">'+
     art(id,42)+'<strong>'+item[id].name+(n>1?' ×'+n:'')+'</strong>'+effect(id)+I('plus',21)+'</button>').join('');
-  const bonus={battery:'battery',ambulance:'kit',garage:'fuse',parcel:'fuse',key:'key'}[a.id];
-  const taken=bonus&&r.belt[bonus]?'<div class="claim">'+art(bonus,51)+'<strong>'+item[bonus].name+'</strong>'+value('check','Пояс','На поясе, не занимает места')+'</div>':'';
+  const taken=discovery(r);
   const story=a.note&&C.notes[a.note]?message(...C.notes[a.note],a.note):'';
   const arms=(a.weapons||[]).map(o=>weaponCard(r,o,'loot')).join('');
   const canTake=main.some(([id])=>id==='ammo'?r.ammo<CFG.melee.maxAmmo:n<max);
@@ -245,7 +261,7 @@ function loot(r){
     (a.weapons?.length||0)<=r.arms.filter(arm=>!arm).length;
   const quiet=a.quiet&&a.extra&&a.goods[a.extra]?'<div class="quiet">'+I('eyeOff',22)+'За тишину '+I(a.extra,21)+' +1</div>':'';
   return body('loot','',a.name,taken+quiet+(n===max&&main.some(([k])=>k!=='ammo')?row('bag','Освободить место','pack'):'')+
-    (arms||items?arms+items:para('Пусто'))+story,
+    (arms||items?arms+items:taken?'':para('Пусто'))+story,
     button('bag',countLabel(r),'pack','mini','',false,'Рюкзак · '+countLabel(r))+(canTake||spare?
       fits?action('takeGo','Взять всё','next'):action('take','Взять часть','plus'):action('close','Дальше','next')),'close');
 }
@@ -263,13 +279,15 @@ function home(r){
     (log.evaded?value('trail',log.evaded,'Отрывов от погони'):'')+(log.finds?value('search',log.finds,'Находок за тишину'):'')+'</div>':'';
   const broadcast=recent?'<div class="dispatch">'+
     (portraits||'<span class="saved">'+art('radio',42)+'Рация работает</span>')+message(recent.title,recent.body,recent.id)+'</div>':'';
+  const g=C.goal(r);
+  const next=recent?'<div class="nextGoal">'+art(g.icon,44)+'<div><small>Новая цель</small><strong>'+esc(g.title)+'</strong></div></div>':'';
   const tricks=!r.flags.radio?'':'<div class="styles"><div>'+Object.entries(C.tricks).map(([id,it])=>
     '<button data-do="trick" data-id="'+id+'" aria-label="'+esc(it.name+'. '+it.desc)+'" aria-pressed="'+(pick===id)+'">'+I(it.icon,22)+it.name+'</button>').join('')+
     '</div><p aria-live="polite">'+trickHint[pick]+'</p></div>';
   const facilities='<nav class="places">'+row('storehouse','Склад','box')+row('build','Мастерская','build')+row('diary','Записи','diary')+row('map','Карта','map')+'</nav>';
   const sleep=button('sleep','До утра '+I('water',19)+' '+I('ration',19)+(r.up.bench||r.flags.teacher?' '+I('next',16):'')+
     (r.up.bench?I('water',19):'')+(r.flags.teacher?I('jar',19):''),'bed','minor','',false,'До утра за воду и консервы');
-  return body('home','День '+C.day(r)+' · '+time(r.clock),'Убежище',broadcast+report+facilities+hero(r)+
+  return body('home','День '+C.day(r)+' · '+time(r.clock),'Убежище',broadcast+next+report+facilities+hero(r)+
     (doc&&(r.hero.hp<100||r.hero.bleed)?action('heal','К Марте','kit'):'')+
     quickSupplies(r)+handTools(r)+tricks+sleep+(!recent?objective(r):''),
     sign('settings','Настройки','settings')+action('leave','За ворота','next'),'');
@@ -425,11 +443,11 @@ function details(r,G,k){
     case 'aidIntro':return body(k,I('crowd',17)+' 12','У скорой',
       steps([['kit','Сумка врача'],['marta','Марта в аптеке'],['home','Вместе до ворот']],'route')+
       tip('<i class="toss">'+I('throw',27)+I('next',17)+I('aim',23)+I('hand',23)+'</i>','Отвлеки стаю'),startDrill(),'');
-    case 'hush':return body(k,'Конечная','За кассой',
+    case 'hush':return body(k,I('key',17)+' Ключ найден','За кассой',
       steps([['sneak','Крадись'],['eyeOff','Замри'],['search','Обыщи кассу'],['eyeOff','Снова замри'],['radio','Вызови вагон']],'hideout')+
       tip(I('eyeOff',24,'mint'),'Замри дважды'),startDrill(),'');
     case 'medic':return body(k,'Аптека','Марта, врач',
-      para('«Моя сумка! Проводи до ворот. Там я смогу тебя лечить».'),
+      para('«Сумка из скорой! Проводи до ворот. Там смогу тебя лечить».'),
       sign('rejoin','К моей смене','home')+action('escort','Идём','next'),'');
     case 'spar':return spar(r);
     case 'sparResult':{
@@ -477,7 +495,7 @@ function details(r,G,k){
         '<div class="quiet">'+I('follow',24)+rescued.join(' · ')+' '+value('diary',r.notes.length+'/'+Object.keys(C.notes).length,'Записки')+'</div>'+record(r)+
         '<div class="tiles">'+row('diary','Журнал','diary')+row('new','Заново','retry')+'</div>',action('stay','В район','home'),'');
     }
-    case 'dev':return body(k,'Версия 0.8.6','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
+    case 'dev':return body(k,'Версия 0.8.7','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
       '<div class="tools">'+[.5,1,2,4].map(v=>row('speed','×'+v,'',v)).join('')+'</div>'+
       feature('god',G.invincible,'Бессмертие','shield')+
       row('bot',G.bot?'Остановить':'Автопилот','play','careful')+

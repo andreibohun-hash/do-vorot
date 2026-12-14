@@ -68,12 +68,40 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .meter.low b,.meter.chased b,#hand.worn u b{background:repeating-linear-gradient(115deg,currentColor 0 3px,transparent 3px 4px)}
 #streetHeader,#infoBar{top:calc(var(--top) + 52px)}
 #streetHeader{left:var(--gut);right:calc(var(--gut) + var(--tools) + 1px)}
-#goal{height:44px;max-width:100%;justify-content:flex-start;gap:7px;padding:0 10px 0 6px;border-color:#ffc35882;color:var(--gold);font-size:14px}
+#goal{height:44px;max-width:100%;justify-content:flex-start;gap:7px;padding:0 10px 0 6px;border-color:#ffc35882;color:var(--gold);font-size:14px;
+  transition:height .28s var(--snap),filter .22s var(--snap)}
 #goalIcon{display:grid;place-items:center;flex:none}
 #goalTitle{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:780}
 #goalSub{display:flex;align-items:center;gap:4px;color:var(--paper);font:670 13px/1 Roboto,sans-serif;white-space:nowrap}
 #goalSub:empty{display:none}
 #goal .cart{color:var(--ice);border-left:1px solid #fff4;padding-left:7px;width:30px}
+/* На новом шаге кнопка карты разворачивается там же. Её правый край
+   не заходит под угрозу и шум, расстояние и вход остаются видны. */
+#brief{display:none}
+#goal.announced,.nextGoal{background:linear-gradient(112deg,#ffe8a3,#ffc15c);color:#322312;border:1px solid #fff2c6;
+  box-shadow:inset 0 1px 0 #fff6,inset 0 -3px 0 #c473304f,0 3px 9px #0e182867}
+#goal.announced{display:grid;grid-template-columns:clamp(43px,13cqw,52px) minmax(0,1fr) auto 22px;
+  grid-template-rows:19px auto 18px;gap:2px 3px;width:100%;height:78px;min-height:min-content;
+  padding:6px 7px 8px 4px;position:relative;text-align:left;overflow:hidden;animation:briefIn .48s var(--snap)}
+#goal.announced :is(#goalTitle,#goalIcon){display:none}
+#goal.announced #brief{display:contents}
+#brief>:is(.illustration,.icon){grid-area:1/1/4/2;width:100%;height:auto;animation:prize .58s var(--pop)}
+#brief small,.nextGoal small,.claim small{font-size:11px;line-height:1.15;letter-spacing:1px;text-transform:uppercase;font-weight:840}
+#brief small{grid-area:1/2/2/4;color:#774115}
+#brief strong{grid-area:2/2/3/-1;font-size:clamp(15px,4.4cqw,18px);font-weight:860;line-height:1.05;letter-spacing:-.25px}
+#brief em{grid-area:3/2/4/3;font-size:clamp(12px,3.55cqw,14px);font-weight:640;line-height:1.08;color:#55331a}
+#goal.announced #goalSub{grid-area:3/3/4/-1;color:inherit;justify-self:end}
+#goal.announced .cart{grid-area:1/4/2/5;border:none;padding:0;width:21px;height:20px;color:inherit}
+#goal.detour #goalSub{display:none}
+#goal.detour #brief em{grid-column-end:-1}
+#goal.announced:after,.claim.fresh:after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 39%,#fff9d878,transparent 61%) 100% 0 / 300% 100% no-repeat;animation:glint .75s var(--snap)}
+#hud:has(#goal.announced)~#toast{top:calc(var(--top) + 146px)}
+@keyframes briefIn{
+  0%{transform:translateY(-5px);filter:brightness(1.38);clip-path:inset(0 0 25% 0 round 14px)}
+  58%{transform:translateY(2px);filter:brightness(1);clip-path:inset(0 round 14px)}
+  100%{transform:none;clip-path:inset(0 round 14px)}}
+@keyframes glint{0%,12%{background-position:100% 0}100%{background-position:0 0}}
 #infoBar{right:var(--gut);margin:0;flex-direction:column;align-items:flex-end;gap:4px;max-width:var(--tools)}
 #conditions,#sound,#conditions span,#sound div{display:flex;align-items:center;gap:4px}
 #conditions{max-width:100%;justify-content:flex-end;flex-wrap:wrap}
@@ -128,6 +156,8 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .verb.finish{border-radius:36%;background:linear-gradient(135deg,#afffe5,#5ae3c1);color:#082c32;border-color:#defdee}
 .verb.counter{background:#bd4033;border-color:#ffe8b5;box-shadow:0 0 0 2px #ff8873,0 0 22px #ff5b34a8}
 .verb small{position:absolute;bottom:-4px;right:-3px;border-radius:7px;background:#102633;border:1px solid currentColor;padding:2px 5px;color:var(--paper);font:800 12px/1 Roboto,sans-serif}
+.verb .target{position:absolute;right:-3px;top:-4px;display:grid;place-items:center;width:30px;height:30px;
+  border:1.5px solid var(--gold);color:var(--gold);background:#112530;border-radius:50%;box-shadow:0 2px 4px #07162288}
 .verb.strike{overflow:hidden;isolation:isolate}
 .verb.strike:before{content:'';position:absolute;inset:0;background:#843e1c61;transform-origin:top;transform:scaleY(calc(1 - var(--ready,1)));z-index:-1}
 .verb.strike.held,.verb:active{translate:0 2px;box-shadow:inset 0 2px 6px #0e141425,0 0 0 3px #ffefb794,0 2px 22px #ffc14c66}
@@ -259,6 +289,9 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 #world .enemyMark {border-radius:5px;min-width:20px;min-height:21px;padding:2px 5px;box-shadow:0 0 0 1px #fff5}
 #world .waypoint {border-radius:6px;width:29px;height:29px;color:#ffe197;border:1.5px solid var(--gold);background:#101d2bf2}
 #world .waypoint:not(.edge):after {left:8px;border-top-color:var(--gold)}
+#world .waypoint.source{width:39px;height:39px;border-radius:12px;background:linear-gradient(140deg,#ffe6a3,#efac44);
+  border:1.5px solid #fff4d5;animation:pulse 1.65s ease-out 3}
+#world .waypoint.source:after{left:13px}
 #world .baitMark {
   height:46px;width:46px;border:2px dashed #fff8cc;border-radius:50%;
   background:#57350ca8;color:#ffe58a;box-shadow:0 0 0 2px #281c0e91,inset 0 0 0 2px #fdba3b80;
@@ -331,9 +364,9 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .places .btn[data-do=build] .icon{color:var(--gold)}
 .unit,.equipment,.upgrade,.styles,.switches{border:1px solid var(--stroke);border-radius:16px;background:#1a303d;
   display:flex;flex-direction:column;gap:9px;padding:11px}
-.unit.mission,.claim,.upgrade.ready{background:linear-gradient(130deg,#493e2b,#2f302a);border:1px solid #dcb45099}
-.unit.mission h2,.claim strong,.upgrade.ready h2{color:var(--gold)}
-.claim,.summary,.topline,.takeone,.quiet,.gear,.attributes,.handTools,.belt,.effects,.saved,.mapintro{display:flex;align-items:center;gap:8px}
+.unit.mission,.upgrade.ready{background:linear-gradient(130deg,#493e2b,#2f302a);border:1px solid #dcb45099}
+.unit.mission h2,.upgrade.ready h2{color:var(--gold)}
+.summary,.topline,.takeone,.quiet,.gear,.attributes,.handTools,.effects,.saved,.mapintro{display:flex;align-items:center;gap:8px}
 .topline>div,.gear>div{flex:1;min-width:0}
 .topline p{margin-top:4px}
 .tile{display:grid;place-items:center;flex:none;color:var(--ice)}
@@ -343,7 +376,9 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .value .icon{flex-shrink:0}
 .quiet,.belt{flex-wrap:wrap;color:var(--ice);font-weight:650;font-size:14px}
 .quiet{justify-content:center;gap:12px;min-height:24px}
-.belt{color:var(--dim);gap:6px}
+.belt{background:#112933;border-radius:14px;border:1px solid #6ad8bb70;padding:8px 12px}
+.belt small{color:var(--dim);font-size:13px;display:block;margin-bottom:3px}
+.onBelt{display:flex;align-items:center;gap:9px;color:var(--paper);font-size:15px}
 .cost{display:flex;flex-wrap:wrap;gap:7px 15px;align-items:center;color:var(--ice)}
 .cost .red{color:#ff9d8c}
 .paper blockquote{padding:11px 13px;border-radius:13px;background:linear-gradient(160deg,#fff1ce,#eddbaf);
@@ -382,8 +417,19 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .picked .effects{margin-left:auto;color:var(--ice)}
 .picked .tools .btn[data-do=use]{color:#102a29;background:linear-gradient(140deg,#9ef8dc,#71dfc6);border-color:#baffed}
 .picked .tools .btn[data-do=use] .icon{color:inherit}
-.claim{padding:3px 10px 3px 6px;border-radius:15px}
-.claim .value{margin-left:auto;color:var(--ice)}
+.claim{position:relative;overflow:hidden;border:1px solid #abffe1;border-radius:16px;
+  background:radial-gradient(circle at 44px 50%,#fffacc 0,#a8ffdf 38px,transparent 74px),linear-gradient(123deg,#bffada,#73ddc1);color:#102a2e}
+.claim .prize,.nextGoal{display:flex;align-items:center;gap:10px;padding:5px 8px}
+.claim .prize+ .prize{border-top:1px solid #23524955}
+.claim .prize b{display:grid;place-items:center}
+.claim .prize strong,.nextGoal strong{display:block;font-size:clamp(18px,5.25cqw,21px);line-height:1.12;font-weight:840}
+.claim .prize small,.nextGoal small{display:block;margin-bottom:3px;color:#24504b}
+.claim .prize span{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:710;margin-top:4px;color:#17453f}
+.claim.fresh .prize .illustration{animation:prize .69s var(--pop)}
+.claim.fresh .prize span{animation:recognize .45s .26s var(--pop)}
+.nextGoal{border-radius:14px}
+.nextGoal strong{font-size:16px}
+.nextGoal small{color:#774115}
 .handTools,.takeone{background:#122631b5;border:1px solid var(--stroke);border-radius:14px;justify-content:flex-start;padding:3px 8px;min-height:50px}
 .handTools .icon,.takeone>.icon{color:var(--ice)}
 .handTools>.icon:last-child{margin-left:auto}
@@ -405,8 +451,8 @@ button>.icon,button>.illustration,button>span,a>.icon{transition:scale .28s var(
 .attributes .mend span .icon{margin:0}
 .dispatch .saved{padding-inline:7px;display:inline-flex;gap:9px;font-weight:735;color:var(--ice)}
 .dispatch blockquote{margin-top:3px}
-#sheet:not(.updating) :is(.dispatch .saved,.claim,.mission,.quiet) .illustration{animation:prize .58s var(--pop)}
-#sheet:not(.updating) :is(.claim,.dispatch .saved,.won .mission,.loot .quiet){animation:shine .82s ease-out}
+#sheet:not(.updating) :is(.dispatch .saved,.nextGoal,.mission,.quiet) .illustration{animation:prize .58s var(--pop)}
+#sheet:not(.updating) :is(.dispatch .saved,.won .mission,.loot .quiet){animation:shine .82s ease-out}
 @keyframes prize{
   0%{transform:rotate(-8deg) translateY(6px) scale(.68)}
   55%{transform:rotate(5deg) translateY(-4px) scale(1.16)}

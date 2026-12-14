@@ -767,8 +767,10 @@ function art(scene){
       b.box(x,y,1.06,k<2?.7:4.6,k<2?4.6:.7,2.12,0x3c5451);
     }
   }
+  // Высотки за оградой находятся дальше обычного выноса камеры. При
+  // отходе к воротам в объектив больше не попадает изнанка фасада.
   for(let i=0;i<60;i++){
-    const side=i%4, x=side<2?side*115-16+rand()*7:rand()*106-10,y=side<2?rand()*109-10:(side-2)*129-18+rand()*7;
+    const side=i%4, x=side<2?side*(CFG.W+76)-38+rand()*7:rand()*106-10,y=side<2?rand()*109-10:(side-2)*(CFG.H+76)-38+rand()*7;
     const b=borders[side],z=5+rand()*14;
     b.box(x,y,z*.45,6+rand()*6,9,z,0x2a4147).box(x,y,z,4,4,2,0x273b3c);
   }

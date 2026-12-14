@@ -339,6 +339,50 @@ function traces(scene,shadow){
   };
 }
 
+// Фил не меняет размеры декораций. Когда между ним и объективом есть
+// препятствие, просвечивает только участок перед силуэтом. Все слои кузова,
+// груза и листвы используют один просвет в проекции камеры, тени остаются целыми.
+function sightWindow(town){
+  const focus=new T.Vector3(),cache=new Map();
+  function masked(source){
+    if(cache.has(source))return cache.get(source);
+    const material=source.clone();
+    material.transparent=true;
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.streetFocus={value:focus};
+      shader.vertexShader='varying vec3 streetPoint;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>','#include <project_vertex>\n streetPoint = mvPosition.xyz;');
+      // Смещение вниз открывает кольцо под ногами, за крышей машины
+      // остаётся виден асфальт. Передние кроны просвечивают чуть шире.
+      shader.fragmentShader='varying vec3 streetPoint; uniform vec3 streetFocus;\n'+shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+        float ahead = streetPoint.z - streetFocus.z;
+        float coverage = 1.0;
+        if (ahead > -0.92) {
+          vec2 offset = streetPoint.xy * (streetFocus.z / streetPoint.z) - streetFocus.xy;
+          float depth = ahead - clamp(offset.y * 0.72, -0.60, 0.16);
+          offset.y = (offset.y + 0.17) * 0.82;
+          float radius = smoothstep(-0.32, 0.35, depth) * (1.29 + clamp((ahead-1.8)*0.28, 0.0, 3.5));
+          float d = length(offset);
+          if (d < radius) {
+            coverage = smoothstep(radius*0.72, radius, d);
+            if (coverage == 0.0) discard;
+          }
+        }`).replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a *= coverage;');
+    };
+    cache.set(source,material);return material;
+  }
+  function attach(g){
+    g.traverse(o=>{
+      if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(masked):masked(o.material);
+    });
+  }
+  town.edges.forEach(attach);
+  for(const [g] of town.props)attach(g);
+  for(const [g] of town.shrubs)attach(g);
+  return (h,cam)=>focus.set(h.x,.94,-h.y).applyMatrix4(cam.matrixWorldInverse);
+}
+
 function create(host){
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false,stencil:false});
   renderer.outputColorSpace=T.SRGBColorSpace;
@@ -359,7 +403,7 @@ function create(host){
   const shadow=radial([[0,1],[.39,.86],[.69,.41],[1,0]]);
   const flare=radial([[0,1],[.064,.74],[.21,.36],[.48,.13],[.72,.05],[1,0]]);
   const tile=new T.PlaneGeometry(1,1);
-  const town=Town.art(scene),sites=StreetArt.mount(town);
+  const town=Town.art(scene),sites=StreetArt.mount(town),sight=sightWindow(town);
   const circuit=town.houses.find(k=>k.circuit).circuit;
   const cast=Cast.create(scene,shadow),fx=traces(scene,shadow),air=weather(scene);
   const lights=town.lights.map(l=>{
@@ -493,14 +537,7 @@ function create(host){
     const shot=s?.take>.4||exit>.25&&!s;
     const foreground={x:h.x+3.4*Math.cos(a.az),y:h.y+3.4*Math.sin(a.az)};
     town.arch.visible=!shot&&!C.intersects(h,foreground,{x:38.85,y:5.72,w:6.3,h:1.04},.55)&&dist(h,CFG.gate)>3.94;
-    // Камера смотрит с юга. При отходе через ворота дальние кроны выходят
-    // из кадра до того, как закроют героя. При низкой камере оставляем больше места.
-    const treeLine=shot?12:lerp(5.5,9.43,clamp((.935-a.el)/.194));
-    const [west,east,south,north]=town.edges;
-    south.scale.y=.106+.894*smooth((h.y-1.6)/(treeLine+2.6));
-    west.scale.y=.124+.876*smooth((h.x-2.7)/6);
-    east.scale.y=.124+.876*smooth((CFG.W-h.x-2.7)/6);
-    north.scale.y=.124+.876*smooth((CFG.H-h.y-2.7)/6);
+    sight(h,cam);
     for(const v of town.houses){
       const {x,y,w,h:dy,id,cx,cy}=v.a,d=r.doors[id],vis=Math.abs(h.x-cx)<w*.5+22&&Math.abs(h.y-cy)<dy*.5+28;
       const inside=C.inside(h,v.a),p=C.local(v.a,h),view=C.local(v.a,camPos);
@@ -526,23 +563,14 @@ function create(host){
     }
     for(const [g,o] of town.props){
       const dx=h.x-o.x0,dy=h.y-o.y0;
-      const tree=o.kind==='tree';
-      const inFront=C.intersects(h,foreground,{x:o.x0-o.w*.5,y:o.y0-o.h*.5,w:o.w,h:o.h},.38);
-      const hidden=inFront||(tree?dy>=-o.w*.85&&dy<o.h*.74+5.25&&Math.abs(dx)<o.w*.95+.35:
-        dy>=-.33&&dy<o.h*.5+1.86&&Math.abs(dx)<o.w*.5+.38);
       g.visible=Math.abs(dx)<23+o.w&&Math.abs(dy)<27+o.h;
       if(!g.visible)continue;
-      const closeToSet=o.scenery&&Math.abs(dy)<o.h*.5+.4&&Math.abs(dx)<o.w*.5+.38;
-      g.scale.y=!shot&&(hidden||closeToSet)?o.kind==='tree'?.15:.43:1;
       if(shot&&Math.abs(dx)<o.w/2+3.1&&Math.abs(dy)<o.h/2+3.1){
         const m=o.angle?o:{x:o.x0-o.w*.5,y:o.y0-o.h*.5,w:o.w,h:o.h};
         if(C.intersects(a,camPos,m,.6)||dist({x:o.x0,y:o.y0},h)<1.17)g.visible=false;
       }
     }
-    for(const [g,o] of town.shrubs){
-      const d=dist(h,o);g.visible=d<27;
-      if(g.visible)g.scale.y=Math.max(.24,smooth((d-o.d+.1)/1.44));
-    }
+    for(const [g,o] of town.shrubs)g.visible=dist(h,o)<27;
   }
   function draw(r,dt=1/60,G={}){
     const t=performance.now();

@@ -29,6 +29,23 @@ const messages={
 const goals={'Найди аккумулятор':'Аккумулятор','Найди сумку врача':'Сумка врача','Найди вставку':'Вставка',
   'Найди ключ от кабины':'Ключ','Включи рубильник':'Рубильник','Вызови трамвай':'Вызов','Садись в вагон':'В вагон',
   'Скройся от стаи':'В укрытие','Вернись к воротам':'К воротам','Касса на конечной':'Касса'};
+// Смена входа, отметка на карте, метры и секунды не выдают задание заново.
+// У отставшего спутника и при выходе из укрытия меняется текущая подсказка.
+function chapter(r,g){
+  if(r.survivors.teacher.state==='follow')return 'teacher';
+  if(r.survivors.marta.state==='follow')return 'escort';
+  if(g.i===5&&r.tram)return r.tram.at<=r.t?'arrived':'waiting';
+  return g.i+'-'+g.icon;
+}
+function destination(g,step){
+  if(step==='teacher'||step==='escort')return g.target===CFG.gate?'К воротам':step==='teacher'?'Отстал':'Отстала';
+  return ({battery:'Продукты',kit:'У скорой',fuse:g.target.id==='parcel'?'Почта':'Сервис',key:'Квартира 7',
+    switch:'Подстанция',pack:'Потеряно',tram:'Конечная',marta:'Аптека',
+    home:g.i===1?'Для рации':'К воротам'})[g.icon]||'';
+}
+function prize(r,l){
+  return l&&Object.keys(l.goods).find(id=>C.item[id]?.key&&l.goods[id]&&!r.belt[id]&&!(id==='fuse'&&r.flags.power));
+}
 const signs={finish:'finish',vault:'window',talk:'talk',alarm:'alarm',relay:'radio',rush:'rush',tram:'signal',
   boardTram:'tram',board:'board'};
 function signFor(a,r,G){
@@ -48,7 +65,7 @@ function create(scene,G){
   const frame=$('frame'),hud=$('hud'),film=$('film'),joy=$('joy'),sheet=$('sheet'),world=$('world'),flash=$('flash'),toast=$('toast');
   const get=id=>document.getElementById(id);
   hud.innerHTML='<div id="status"><div id="clock"></div>'+icon('pause','pause','Пауза')+'</div>'+
-    '<div id="streetHeader"><button data-do="map" id="goal"><b id="goalIcon"></b><strong id="goalTitle"></strong><small id="goalSub"></small>'+I('map',22,'cart')+'</button></div>'+
+    '<div id="streetHeader"><button data-do="map" id="goal"><b id="goalIcon"></b><strong id="goalTitle"></strong><span id="brief" aria-live="polite" aria-atomic="true"></span><small id="goalSub"></small>'+I('map',22,'cart')+'</button></div>'+
     '<nav id="fieldTools" aria-label="Состояние Фила">'+
     '<button data-do="health" class="vital" aria-label="Здоровье, силы, сытость и вода">'+
     [[['hp','Здоровье','hp','red'],['energy','Силы','energy','mint']],[['food','Сытость','meal'],['water','Вода','sip']]]
@@ -67,7 +84,7 @@ function create(scene,G){
   const hName=get('goalTitle'),hSub=get('goalSub'),hIcon=get('goalIcon'),lClock=get('clock'),conditions=get('conditions');
   const rail=get('pace'),paceButtons=[...rail.children],bars=[...get('sound').querySelectorAll('i')],jar=get('jar'),bag=get('bag');
   const arrow=get('swipeGuide'),press=get('holdArc'),touch=cursor.querySelector('.touchTarget'),hand=get('hand');
-  const sound=get('sound'),volume=sound.querySelector('span'),goalButton=get('goal');
+  const sound=get('sound'),volume=sound.querySelector('span'),goalButton=get('goal'),brief=get('brief');
   const introduced=new Set();
   let helpUntil=0,goalKey='';
   const visible=new Map();
@@ -88,8 +105,41 @@ function create(scene,G){
   function pulse(r,icon,label,tone='mint',n=''){
     echo={icon,label,tone,n,at:r.real};
   }
+  let step='',briefUntil=0,briefTitle='',found='',lastClaim=0;
+  function announce(r,g){
+    const now=chapter(r,g);
+    const changed=step!==now;
+    // Если за время показа спутник отстал и догнал, меняем только подпись
+    // внутри той же карточки. После сворачивания снова привлекаем внимание.
+    if(changed||briefTitle!==g.title&&r.real>=briefUntil){
+      const first=!step;
+      step=now;briefTitle=g.title;briefUntil=0;
+      if(!G.lesson&&!G.spar&&!(first&&G.escapeDrill)){
+        const picture=now==='teacher'?'teacher':g.icon;
+        const label=!changed||first&&r.stats.meters>0&&!found?'Цель':'Новая цель';
+        brief.innerHTML=art(picture,50)+'<small>'+label+'</small><strong>'+esc(g.title)+'</strong><em>'+destination(g,now)+'</em>';
+        briefUntil=r.real+(changed?3.65:2.4);
+        if(changed&&(!G.bot||G.speed<=1))Sound.ev({type:'objective'},r);
+      }
+    }
+    if(found){
+      pulse(r,found,C.item[found].name+' на поясе','mint','✓');
+      found='';
+    }
+    const open=r.real<briefUntil;
+    goalButton.classList.toggle('announced',open);
+    goalButton.classList.toggle('detour',open&&!!r.pin&&(!r.pin.id||r.pin.id!==g.target.id));
+    if(open&&briefTitle!==g.title){
+      briefTitle=g.title;
+      str(brief.querySelector('strong'),g.title);
+      str(brief.querySelector('em'),destination(g,now));
+    }
+    if(!open&&brief.hasChildNodes())brief.replaceChildren();
+    return open;
+  }
   function react(e,r){
     const type=e.type;
+    if(type==='taken'&&C.item[e.id]?.key)found=e.id;
     if(['door','power','leave','retry','enter','taken','follow','called','return','loot'].includes(type))routeAt=0;
     if(['fight','beat','won','dead','home','loot'].includes(type)){
       toast.hidden=true;stick(null);effect=echo=null;return;
@@ -140,7 +190,7 @@ function create(scene,G){
       case 'sleep':show('Утренний развоз','brief',1.84,'map');break;
       case 'build':show(C.builds[e.id].name,'brief',1.48,'check');break;
       case 'craft':show('+1','brief',1.16,'band');break;
-      case 'equip':show(e.spare?'В запасе':'В руке','brief',1.16,e.id);break;
+      case 'equip':if(!found||!e.spare)show(e.spare?'В запасе':'В руке','brief',1.16,e.id);break;
       case 'breakArm':show(C.weapon(r).name,'bad',1.67,'wear');break;
       case 'message':{
         const reply=messages[e.text];
@@ -215,8 +265,16 @@ function create(scene,G){
     const pin=same&&!guide.via&&C.indoor(guide.dest);
     const close=pin?C.mark(guide.dest,r):dist(h,a)<1.9;
     let v=pin?scene.project(pin.x,pin.y,pin.z):scene.project(a.x,a.y,1.08);
-    if(!G.spar&&!G.arm&&!r.task&&!busy&&(!close||!same&&dist(h,a)>1.35)){
-      const l=21,u=H<630?128:151,R=W-l,b=H-(H<630?152:171);
+    const source=!busy&&(r.task?.kind==='search'?r.loot.find(l=>l.id===r.task.id):
+      r.loot.find(l=>dist(l,h)<4&&prize(r,l)&&C.mark(l,r)));
+    const key=prize(r,source);
+    if(key){
+      const location=C.siteOf(source)?.pin||C.indoor(source)||source;
+      const p=scene.project(location.x,location.y,location.z||1.15);
+      tag('source',p.x,p.y-23,art(key,34),'waypoint source',8,39,39);
+    }
+    if(!G.spar&&!G.arm&&!r.task&&!busy&&(!key||guide.dest.id!==source.id)&&(!close||!same&&dist(h,a)>1.35)){
+      const l=21,u=r.real<briefUntil?166:H<630?128:151,R=W-l,b=H-(H<630?152:171);
       const screen=scene.project(h.x,h.y,.88);
       const dx=v.x-screen.x,dy=v.y-screen.y;
       const k=Math.min(1,dx===0?1:((dx>0?R:l)-screen.x)/dx,dy===0?1:((dy>0?b:u)-screen.y)/dy);
@@ -229,7 +287,7 @@ function create(scene,G){
       field('booth',pin,pin.z+.68,I('radio',19),'npcMark',5,11);
     }
     if(!busy)for(const l of r.loot){
-      if(l.id==='siding'&&r.belt.key&&r.flags.power||l.id===guide.dest.id||l.open&&!C.contents(l)||dist(l,h)<1.54||dist(l,h)>8.3||!C.see(r,h,l))continue;
+      if(l===source||l.id==='siding'&&r.belt.key&&r.flags.power||l.id===guide.dest.id||l.open&&!C.contents(l)||dist(l,h)<1.54||dist(l,h)>8.3||!C.see(r,h,l))continue;
       const place=C.siteOf(l)?.pin||C.indoor(l);
       field('l'+l.id,place||l,place?.z||1.47,I(l.dropped?'pack':'search',15),'itemMark',2,9);
     }
@@ -240,14 +298,23 @@ function create(scene,G){
     }
     const taken=[{x:head.x,y:head.y,height:48,wide:28}];
     for(const v of pending.sort((a,b)=>b.priority-a.priority)){
-      if(v.y-v.height/2<108||v.y+v.height/2>H-137)continue;
       let node=visible.get(v.id);
       const overlaps=()=>taken.some(k=>Math.abs(k.y-v.y)<(v.height+k.height)*.53&&Math.abs(k.x-v.x)<(v.wide+k.wide)*.53);
+      if(v.id==='source'&&overlaps()){
+        // Если над прилавком слышны шаги, оставляем ухо на направлении
+        // звука. Маркер можно сдвинуть к краю предмета, в обход плеча.
+        const dx=v.x-head.x;
+        if(Math.abs(dx)>20){
+          v.x=head.x+Math.sign(dx)*Math.max(39,Math.abs(dx));
+          if(overlaps())v.y+=18;
+        }
+        if(overlaps())v.y=Math.min(v.y,head.y-51);
+      }
       if(v.id==='echo'&&overlaps()){
         v.y=head.y-24;v.x=head.x+48;
         if(overlaps())v.x=head.x-48;
       }
-      if(overlaps())continue;
+      if(overlaps()||v.y-v.height/2<(r.real<briefUntil?141:108)||v.y+v.height/2>H-137)continue;
       if(!node){node=document.createElement('span');world.append(node);visible.set(v.id,node);}
       taken.push(v);mark.add(v.id);
       if(node.key!==v.html){node.innerHTML=v.html;node.key=v.html;}
@@ -344,7 +411,8 @@ function create(scene,G){
   }
   function game(r){
     const h=r.hero,ops=C.opportunity(r),act=actions(r,G),first=act[0],goal=C.goal(r),pressure=C.pressure(r);
-    const key=(r.pin?.id||'')+' '+goal.i+goal.target.id;
+    const briefing=announce(r,goal);
+    const key=(r.pin?.id||'')+' '+goal.title+' '+goal.target.id;
     if(!route||routeAt<r.t||routeAt===0||key!==guideKey){
       route=C.guide(r);routeAt=r.t+.17;guideKey=key;
     }
@@ -377,11 +445,11 @@ function create(scene,G){
     }
     const remaining=r.tram&&!r.tram.ready?Math.ceil(Math.max(0,r.tram.at-r.t)):0;
     const distance=Math.round(route.distance),entry=route.via?(route.window?'window':'door'):'';
-    const targetKey=[G.spar?.count,r.stats.kills,route.icon,route.title,entry,distance,remaining].join('|');
+    const targetKey=[G.spar?.count,r.stats.kills,route.icon,route.title,entry,distance,remaining,briefing].join('|');
     if(goalKey!==targetKey){
       goalKey=targetKey;
       const title=G.spar?'Побеждено '+r.stats.kills+' из '+G.spar.count:route.title+' · '+route.hint+' · '+distance+' м';
-      goalButton.setAttribute('aria-label',title+' · Карта района');goalButton.title=title;
+      goalButton.setAttribute('aria-label',(briefing&&r.pin?goal.title+' · ':'')+title+' · Карта района');goalButton.title=title;
       const symbol=G.spar?'finish':route.icon;
       if(hIcon.dataset.i!==symbol){hIcon.dataset.i=symbol;hIcon.innerHTML=I(symbol,24);}
       str(hName,G.spar?r.stats.kills+' / '+G.spar.count:goals[route.title]||route.title);
@@ -435,17 +503,18 @@ function create(scene,G){
     prompt(hint(r,ops,act,seen,ear,lure),r);
     task.hidden=!r.task;
     if(r.task){
-      const quiet=r.task.quiet,extra=quiet&&r.task.kind==='search'&&r.loot.find(a=>a.id===r.task.id)?.extra;
+      const quiet=r.task.quiet,source=r.task.kind==='search'&&r.loot.find(a=>a.id===r.task.id);
+      const extra=quiet&&source?.extra,find=prize(r,source);
       const k=clamp((r.t-r.task.at)/r.task.duration),type=r.task.kind;
       const symbol={vault:'window',search:'search',power:'switch',escape:'tram'}[type];
       const loud=r.task.fast||r.task.loud||type==='power'&&!quiet;
-      const key=[type,quiet,loud,extra].join('|');
+      const key=[type,quiet,loud,extra,find].join('|');
       if(task.dataset.kind!==key){
         task.dataset.kind=key;
-        task.innerHTML='<span>'+I(symbol,22)+(loud?I('noise',21,'red'):quiet?I('eyeOff',21,'mint'):'')+
+        task.innerHTML='<span>'+I(symbol,22)+(find?art(find,34):'')+(loud?I('noise',21,'red'):quiet?I('eyeOff',21,'mint'):'')+
           (extra?I(extra,22)+'+1':'')+'</span><u><b></b></u>';
         task.setAttribute('aria-label',({vault:'Через окно',search:'Обыск',power:'Пуск',escape:'В вагон'})[type]+
-          (loud?' · с шумом':quiet?' · тихо':'')+(extra?' · '+C.item[extra].name+' +1':''));
+          (find?' · '+C.item[find].name:'')+(loud?' · с шумом':quiet?' · тихо':'')+(extra?' · '+C.item[extra].name+' +1':''));
       }
       task.querySelector('b').style.transform='scaleX('+k+')';
     }
@@ -456,7 +525,12 @@ function create(scene,G){
     // Палец, который держит удар, остаётся на месте, даже если появился добивающий приём.
     const opList=[];
     const verb=(action,icon,label,cls='',id='')=>opList.push({action,icon,label,cls,id});
-    const add=(a,key)=>{if(a)verb(key,signFor(a,r,G),a.label,(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''),a.type+':'+a.id);};
+    const add=(a,key)=>{
+      if(!a)return;
+      const find=a.type==='search'&&prize(r,r.loot.find(l=>l.id===a.id));
+      verb(key,signFor(a,r,G),a.label+(find?' · '+C.item[find].name:''),(a.type==='finish'?'finish ':'')+(!opList.length?'primary':''),a.type+':'+a.id);
+      if(find)opList.at(-1).find=find;
+    };
     if(G.arm)verb('arm','close','Отмена','primary');
     else{
       if(canFight){
@@ -477,7 +551,7 @@ function create(scene,G){
         b.setAttribute('aria-label',v.label);b.title=v.label;
         const sub=v.icon==='alarm'?'3 с':v.icon==='fast'?'×'+CFG.signal.pass:v.icon==='finish'?
           (ops.two||C.routines[C.upcoming(r)].moves.length===3?'×3':'×2'):'';
-        b.innerHTML=I(v.icon,i===0?34:29)+(sub?'<small>'+sub+'</small>':'');
+        b.innerHTML=I(v.icon,i===0?34:29)+(sub?'<small>'+sub+'</small>':'')+(v.find?'<b class="target">'+I(v.find,21)+'</b>':'');
       }
       while(verbs.children.length>opList.length)verbs.lastChild.remove();
       lastVerb=verbKey;
@@ -537,6 +611,11 @@ function create(scene,G){
     if(same)for(const el of sheet.querySelectorAll(controls))old.set(key(el),read(el));
     sheet.classList.toggle('updating',same);
     sheet.innerHTML=sheetHTML=html;
+    const claim=sheet.querySelector('[data-claim]');
+    if(claim&&claim.dataset.claim!==lastClaim){
+      lastClaim=claim.dataset.claim;
+      claim.classList.add('fresh');
+    }
     sheet.querySelector('.content').scrollTop=top;
     if(same)for(const el of sheet.querySelectorAll(controls)){
       const before=old.get(key(el));
@@ -549,7 +628,10 @@ function create(scene,G){
     }
   }
   function draw(r){
-    if(previous!==r){routeAt=0;panelKey=helpText=goalKey='';help.hidden=true;previous=r;effect=echo=null;lastSpot=-10;shotKey='';toast.hidden=true;}
+    if(previous!==r){
+      routeAt=briefUntil=lastClaim=0;panelKey=helpText=goalKey=step=found='';
+      help.hidden=true;previous=r;effect=echo=null;lastSpot=-10;shotKey='';toast.hidden=true;
+    }
     if(performance.now()>hold)toast.hidden=true;
     const leaving=r.phase==='won'&&G.outro>0&&G.outro<Stage.endTime;
     frame.classList.toggle('departing',leaving);
@@ -560,6 +642,7 @@ function create(scene,G){
     sheet.classList.toggle('portrait',overlay==='medic');
     if(overlay&&renderedSheet!==overlay)toast.hidden=true;
     if(overlay){
+      if(overlay==='map')briefUntil=0;
       const id=overlay+'|'+G.revision+'|'+r.event;
       if(panelKey!==id){
         const html=Sheets.view(r,G,overlay);
