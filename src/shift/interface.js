@@ -7,6 +7,8 @@ const str=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
 const pad=n=>String(Math.floor(n)).padStart(2,'0');
 const time=v=>pad(v%24)+':'+pad((v*60)%60);
 const icon=(id,i,label,cls='')=>'<button class="tool '+cls+'" data-do="'+id+'" aria-label="'+label+'">'+I(i,24)+'</button>';
+// Начальная точка, след и наконечник остаются при выключенной анимации.
+const dragDemo='<span class="dragDemo" aria-hidden="true"><b></b>'+I('hand',26)+'</span>';
 const pace={sneak:'Тихо',walk:'Шаг',run:'Бег'};
 const throwHint={occupied:'Занято',blocked:'Преграда',far:'До '+CFG.throwRange+' м',empty:'Нет банки',
   wait:'Уже летит',cancel:'Отмена',busy:'Заверши действие'};
@@ -32,7 +34,7 @@ function create(scene,G){
   const frame=$('frame'),hud=$('hud'),film=$('film'),joy=$('joy'),sheet=$('sheet'),world=$('world'),flash=$('flash'),toast=$('toast');
   const get=id=>document.getElementById(id);
   hud.innerHTML='<div id="status"><div id="clock"></div>'+icon('pause','pause','Пауза')+'</div>'+
-    '<div id="streetHeader"><button data-do="map" id="goal"><b id="goalIcon"></b><strong id="goalTitle"></strong><small id="goalSub"></small>'+I('map',19,'cart')+'</button></div>'+
+    '<div id="streetHeader"><button data-do="map" id="goal"><b id="goalIcon"></b><strong id="goalTitle"></strong><small id="goalSub"></small>'+I('map',22,'cart')+'</button></div>'+
     '<nav id="fieldTools" aria-label="Состояние Фила">'+
     '<button data-do="health" class="vital" aria-label="Здоровье, силы, сытость и вода">'+
     [[['hp','Здоровье','hp','red'],['energy','Силы','energy','mint']],[['food','Сытость','meal'],['water','Вода','sip']]]
@@ -264,8 +266,10 @@ function create(scene,G){
       const word=!t.once||first?t.label:'';
       help.className=(t.gesture?'gesture '+t.gesture:'')+(t.key==='prize'?' prize':'');
       help.dataset.tip=t.key;
-      help.innerHTML=t.signs.map(v=>typeof v==='number'||/^([+×]|\d)/.test(v)?'<b>'+esc(v)+'</b>':I(v,v==='next'?16:24)).join('')+
-        (t.gesture?'<i>'+I('hand',25)+'</i>':'')+(word?'<strong>'+esc(word)+'</strong>':'');
+      const picture=t.gesture==='move'?dragDemo:t.signs.map(v=>typeof v==='number'||/^([+×]|\d)/.test(v)?'<b>'+esc(v)+'</b>':I(v,v==='next'?16:24)).join('')+
+        (t.gesture?'<i>'+I('hand',25)+'</i>':'');
+      help.innerHTML=picture+(word?'<strong>'+esc(word)+'</strong>':'');
+      help.setAttribute('aria-label',t.gesture==='move'?'Веди пальцем по улице':t.label||t.signs.join(' '));
       helpUntil=t.once?r.real+(first?3.6:1.55):Infinity;
     }
     if(t&&r.real>=helpUntil)help.hidden=true;
@@ -427,8 +431,14 @@ function create(scene,G){
       const badges=f.shots.map((_,i)=>'<b class="'+(i<f.i||i===f.i&&k==='move'?'done':i===f.i?'now':'')+'"></b>').join('');
       const title=f.title&&!(G.lesson&&G.lesson.i<2)?f.title:clip==='brace'&&f.heavy?'Громила':clips[clip];
       flightName.innerHTML='<span>'+badges+'</span><strong>'+title+'</strong>';
-      const label={tap:'Коснись круга',swipe:'Проведи от круга по стрелке',hold:'Удерживай круг'};
-      caption.textContent=c?c.flash?'Попробуй ещё раз':label[c.gesture]:k==='miss'?'Срыв! Тебя слышно':k==='move'&&f.perfect?'Точно!':'';
+      const label={tap:'Коснись',swipe:'Проведи',hold:'Удерживай'};
+      const symbol=c?.gesture==='swipe'?'swipe':c?.gesture==='hold'?'hold':'hand';
+      const first=c&&!introduced.has('cue-'+c.gesture);
+      if(first)introduced.add('cue-'+c.gesture);
+      const word=c?c.flash?'Ещё раз':first?label[c.gesture]:'':k==='miss'?'Срыв':'';
+      const badge=c?c.flash?'retry':symbol:k==='miss'?'noise':k==='move'&&f.perfect?'check':'';
+      caption.innerHTML=(badge?I(badge,25):'')+word;
+      caption.setAttribute('aria-label',word||(c?label[c.gesture]:badge?'Точно':''));
       cursor.hidden=!c;arrow.hidden=c?.gesture!=='swipe';press.toggleAttribute('hidden',c?.gesture!=='hold');
       touch.innerHTML=I(c?.gesture==='swipe'?'next':c?.gesture==='hold'?'hold':'hand',39);
       caption.className=k;
@@ -465,7 +475,9 @@ function create(scene,G){
         // Смена размеров или повторная отрисовка между pointerdown и click
         // не должна удалять из DOM кнопку, на которой ещё лежит палец.
         if(renderedSheet!==overlay||sheetHTML!==html){
-          const prev=renderedSheet===overlay?sheet.querySelector('.content')?.scrollTop||0:0;
+          const same=renderedSheet===overlay;
+          const prev=same?sheet.querySelector('.content')?.scrollTop||0:0;
+          sheet.classList.toggle('updating',same);
           sheet.innerHTML=sheetHTML=html;
           const body=sheet.querySelector('.content');if(body)body.scrollTop=prev;
         }

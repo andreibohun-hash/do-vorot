@@ -19,6 +19,21 @@ function tin(c,t){
     oval(48,19,20,4,steel)+oval(46,19,8,2.4,paper)+ln('M24 32Q50 40 72 32M24 68Q49 76 72 68',linen,3),-10);
 }
 const shelf={
+  teacher:
+    p('M13 90Q15 68 35 65H62Q82 68 83 90Z',gold,3)+p('M31 67L48 87L63 67L55 61H40Z',brown,2)+
+    oval(48,39,33,32,'#494046',3)+oval(48,44,28,29,'#ffb982',2)+
+    oval(20,40,6,9,linen,2)+oval(76,40,6,9,linen,2)+
+    p('M18 37Q13 10 43 7T79 37L66 25Q49 28 38 21L27 28L21 37Z','#494046',2)+
+    ln('M25 29l11-6m25 1 8 6',pale,4)+ln('M23 44h50',ink,4)+
+    oval(35,44,11,10,milk,3)+oval(61,44,11,10,milk,3)+
+    oval(36,44,3.8,5.3,ink)+oval(60,44,3.8,5.3,ink)+oval(35,42,1.5,1.7,paper)+oval(59,42,1.5,1.7,paper)+
+    p('M48 56C42 52 38 59 32 59Q39 66 48 60Q57 66 64 59C57 59 52 52 48 56Z','#494046',2)+
+    ln('M44 64q4 3 8 0',hot,2)+ln('M25 73v15M70 73v15',ochre,6),
+  home:
+    box(10,26,76,51,4,steel,4)+box(13,30,69,43,3,navy)+box(22,39,53,39,2,ink)+
+    box(23,39,20,39,2,teal,3)+box(52,39,20,39,2,green,3)+ln('M24 42l18 33m12 0 16-32',pale,3)+
+    box(14,17,68,22,4,green,4)+box(17,21,62,14,2,teal)+ln('M39 28l9-5 9 5m-15 0v5h12v-5',milk,3)+
+    ln('M9 78h77',grey,5)+ln('M11 46v8M85 46v8',gold,6)+shine(85,17),
   marta:
     p('M14 91Q15 69 36 66H61Q81 69 82 91Z',teal,3)+p('M33 67L48 86L62 67L56 61H39Z',milk,2)+
     oval(68,18,16,15,brown,3)+oval(47,44,32,31,brown,3)+oval(47,49,26,26,'#ffb47d',2)+
@@ -105,7 +120,7 @@ const shelf={
     box(30,17,29,6,2,gold)+oval(31,60,5,5,milk)+oval(62,60,5,5,milk)+box(16,69,64,11,4,grey,3)+
     ln('M21 83h13M58 83h13',ink,6),-7)
 };
-shelf.ambulance=shelf.kit;shelf.home=shelf.radio;shelf.switch=shelf.fuse;
+shelf.ambulance=shelf.kit;shelf.switch=shelf.fuse;
 return (id,width=64)=>shelf[id]?'<svg class="illustration" aria-hidden="true" width="'+width+'" height="'+width+'" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">'+
   oval(48,83,34,6,'#07151647')+shelf[id]+'</svg>':glyph(id,Math.round(width*.65));
 })();

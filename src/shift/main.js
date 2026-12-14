@@ -12,12 +12,8 @@ const keys=new Set();
 // Действие принадлежит только тому элементу, на котором действительно началось касание.
 let pressed=null;
 const lessons=[
-  ['pair','Двое в переулке','Коснись первого круга. От второго проведи по стрелке. Заверши связку касанием.'],
-  ['heavy','Громила','Коснись круга, зажми следующий до заполнения и проведи по стрелке от последнего.'],
-  ['turn','Перехват','Коснись круга, затем проведи от второго по стрелке. При успехе никто не услышит.',0],
-  ['solo','Подсечка','Сначала проведи вниз по стрелке, затем коснись второго круга.',1],
-  ['solo','Переброс','Удерживай первый круг до заполнения. Затем проведи вверх и заверши касанием.',2],
-  ['solo','Разворот','Проведи вниз, зажми второй круг и заверши взмахом в сторону.',3]
+  ['pair','Двое в переулке'],['heavy','Громила'],
+  ...C.routines.map((a,i)=>[i?'solo':'turn',a.name,i])
 ];
 function log(kind,name,info={}){
   const line={t:+r.real.toFixed(3),kind,name,info};G.log.push(line);
@@ -447,10 +443,10 @@ function grant(){
   r.rack=['axe','flare'].map(id=>C.newArm(r,id));dirty();
 }
 function lesson(i,wait=false){
-  const [name,title,body,routine]=lessons[i],settings={...r.settings};
+  const [name,title,routine]=lessons[i],settings={...r.settings};
   goto(name,CFG.seed,routine);
   r.settings=settings;Sound.control(settings,!document.hidden);scene.quality(settings.low?'low':'full');
-  G.lesson={i,title,body,count:lessons.length};
+  G.lesson={i,title,count:lessons.length,shots:r.fight.shots};
   // Не запускаем отсчёт на заставке, даже если человек открыл ссылку и отвлёкся.
   for(let n=0;n<Math.floor((CFG.cue.intro-.044)/CFG.DT);n++)C.tick(r);
   if(wait)enter('training',true);
