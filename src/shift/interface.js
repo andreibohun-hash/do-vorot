@@ -59,8 +59,10 @@ function create(scene,G){
   const visible=new Map();
   let hold=0,previous=null,route=null,routeAt=0,weather='',lastVerb='',shotKey='',W=0,H=0;
   let panelKey='',renderedSheet='',sheetHTML='',mini='',guideKey='',helpText='',effect=null,filmMode=false;
-  function show(text,style='',seconds=2){
-    toast.hidden=false;toast.className=style;toast.textContent=text;hold=performance.now()+seconds*1000;
+  function show(text,style='',seconds=2,icon=''){
+    toast.hidden=false;toast.className=style;
+    toast.innerHTML=(icon?I(icon,22):'')+esc(text);
+    hold=performance.now()+seconds*1000;
   }
   function stick(j){
     joy.hidden=!j;if(!j)return;
@@ -70,9 +72,13 @@ function create(scene,G){
   function react(e,r){
     const text={tired:'Выдохся. Остановись на секунду',alarm:'Сигнализация через 3 с. Беги!',
       follow:(e.name||'')+' идёт за тобой',power:e.quiet?'Ток есть. Сирена не сработала':'Сирена! К рубильнику идёт стая',called:e.relay?'Гудок справа · оставайся в укрытии':'Гудок! Уходи с путей',arrive:'Вагон ждёт у перрона',
-      hurt:'Здоровье −'+e.n,board:'Дверь укреплена',heal:'Марта перевязала раны',
-      sleep:'Утренний развоз · ищи машину на карте',use:C.item[e.id]?.name+' · использовано',craft:'Бинт готов',message:e.text,
-      build:C.builds[e.id]?.name+' · готово',nightfall:'Стемнело. Ходоки вышли на улицы'};
+      hurt:'Здоровье −'+e.n,board:'Дверь укреплена',message:e.text,
+      nightfall:'Стемнело. Ходоки вышли на улицы'};
+    if(e.type==='use')show(({water:'Выпил',coffee:'Выпил',ration:'Поел',band:'Перевязался',pills:'Принял'})[e.id]||'Готово','brief',1.04,e.id);
+    if(e.type==='heal')show('Здоров','brief',1.24,'hp');
+    if(e.type==='sleep')show('Утренний развоз','brief',1.84,'map');
+    if(e.type==='build')show(C.builds[e.id].name,'brief',1.48,'check');
+    if(e.type==='craft')show('+1','brief',1.16,'band');
     if(text[e.type])show(text[e.type],['hurt','alarm','power'].includes(e.type)&&!e.quiet?'bad':'',e.type==='hurt'?1.5:2.55);
     if(e.type==='noise'&&e.kind==='glass'&&e.here&&e.radius>3)show('Хруст стекла. Тебя слышно','bad',1.65);
     if(e.type==='bang'&&e.broke&&dist(e,r.hero)<9)show('Дверь выломали','bad');
@@ -85,9 +91,8 @@ function create(scene,G){
     }
     if(e.type==='push'&&e.perfect)show(C.opportunity(r).ok?'Вовремя! Можно добить':e.crowd?'Оттолкнул двоих':'Есть проход · отходи','brief',1.14);
     if(e.type==='crowded')show('Обыск прерван · оттолкни ходоков','bad',1.7);
-    if(e.type==='equip')show((e.spare?'В запасе · ':'В руке · ')+C.weapons[e.id].name,'brief',1.16);
+    if(e.type==='equip')show(e.spare?'В запасе':'В руке','brief',1.16,e.id);
     if(e.type==='empty')show(e.id==='water'?'Фил хочет пить · нажми на шкалы':'Фил голоден · нажми на шкалы','bad',3);
-    if(e.type==='mended')show('Восстановлено · '+e.left+'/'+C.weapons[e.id].life,'brief',1.12);
     if(e.type==='breakArm')show(C.weapons[e.id].name+' · износ. Теперь '+C.weapon(r).name.toLowerCase(),'bad',1.94);
     if(['fight','beat','won','dead','home','loot'].includes(e.type)){toast.hidden=true;stick(null);effect=null;}
     if(e.type==='impact'||e.type==='hurt')effect={at:r.real,hurt:e.type==='hurt'};
@@ -457,6 +462,29 @@ function create(scene,G){
       timer.style.strokeDashoffset=String(100-100*c.left/c.duration);
     }
   }
+  // Переключатель и изменившийся счётчик получают отклик на месте.
+  // Соседние строки остаются неподвижны, фокус и прокрутку сохраняем.
+  function renderSheet(html,same){
+    const list=sheet.querySelector('.content'),top=same&&list?list.scrollTop:0;
+    const focus=same&&sheet.contains(document.activeElement)?document.activeElement.dataset:null;
+    const old=new Map();
+    const controls='[data-meter],[role=switch]';
+    const key=el=>el.dataset.meter||el.dataset.id;
+    const read=el=>el.getAttribute('aria-valuenow')??el.getAttribute('aria-checked');
+    if(same)for(const el of sheet.querySelectorAll(controls))old.set(key(el),read(el));
+    sheet.classList.toggle('updating',same);
+    sheet.innerHTML=sheetHTML=html;
+    sheet.querySelector('.content').scrollTop=top;
+    if(same)for(const el of sheet.querySelectorAll(controls)){
+      const before=old.get(key(el));
+      if(before==null||before===read(el))continue;
+      el.classList.add('changed');
+      if(el.dataset.meter)el.style.setProperty('--from',Number(before)/Math.max(1,Number(read(el))));
+    }
+    if(focus?.do)for(const el of sheet.querySelectorAll('button[data-do]')){
+      if(el.dataset.do===focus.do&&el.dataset.id===focus.id){el.focus({preventScroll:true});break;}
+    }
+  }
   function draw(r){
     if(previous!==r){routeAt=0;panelKey=helpText=goalKey='';help.hidden=true;previous=r;effect=null;shotKey='';toast.hidden=true;}
     if(performance.now()>hold)toast.hidden=true;
@@ -467,7 +495,7 @@ function create(scene,G){
     world.hidden=hud.hidden=!mode;film.hidden=!inFight||!!overlay;
     sheet.hidden=!overlay;
     sheet.classList.toggle('portrait',overlay==='medic');
-    if(overlay==='sparResult')toast.hidden=true;
+    if(overlay&&renderedSheet!==overlay)toast.hidden=true;
     if(overlay){
       const id=overlay+'|'+G.revision+'|'+r.event;
       if(panelKey!==id){
@@ -475,11 +503,7 @@ function create(scene,G){
         // Смена размеров или повторная отрисовка между pointerdown и click
         // не должна удалять из DOM кнопку, на которой ещё лежит палец.
         if(renderedSheet!==overlay||sheetHTML!==html){
-          const same=renderedSheet===overlay;
-          const prev=same?sheet.querySelector('.content')?.scrollTop||0:0;
-          sheet.classList.toggle('updating',same);
-          sheet.innerHTML=sheetHTML=html;
-          const body=sheet.querySelector('.content');if(body)body.scrollTop=prev;
+          renderSheet(html,renderedSheet===overlay);
         }
         renderedSheet=overlay;panelKey=id;
       }
@@ -487,6 +511,12 @@ function create(scene,G){
       panelKey=renderedSheet=sheetHTML='';
       if(inFight)cinematic(r);else if(!leaving)game(r);
     }
+    // В открытом листе короткий ответ временно занимает место заголовка.
+    // Не перекрываем ни предмет, ни действия с ним.
+    if(!toast.hidden){
+      const parent=overlay?sheet.querySelector('header'):frame;
+      if(toast.parentElement!==parent)parent.appendChild(toast);
+    }else if(toast.parentElement!==frame)frame.appendChild(toast);
     const fade=effect?clamp(1-(r.real-effect.at)/(effect.hurt?.48:.245)):0;
     if(fade>0&&effect){
       flash.className=effect.hurt?'damage':'hit';flash.style.opacity=String(fade**2*(r.settings.calm?.14:effect.hurt?.69:r.fight?.35:.5));

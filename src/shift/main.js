@@ -182,6 +182,7 @@ function choose(id,key,el,x,y){
     case 'rejoin':rejoin();break;
     case 'aidDrill':goto('ambulance',r.drill==='ambulance'?r.seed:CFG.seed);break;
     case 'lesson':lesson(0,true);break;
+    case 'series':lesson(2,true);break;
     case 'lessonNext':lesson((G.lesson.i+1)%lessons.length);break;
     case 'lessonRetry':lesson(G.lesson.i);break;
     case 'begin':resume();break;
