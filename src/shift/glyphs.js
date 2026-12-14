@@ -7,7 +7,11 @@ const paths={
   flare:'M3 10V6h13v6H9l-2 8H3l2-10zM15 5v8m4-8 2-2m-2 5h3m-3 3 2 2',
   ammo:'M4 5h5v15H4zM15 5h5v15h-5zM4 9h5m6 0h5M4 17h5m6 0h5',
   switchArm:'M3 8h17l-5-5M21 16H4l5 5',
-  hold:'M8 6v12m8-12v12M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+  hold:'M8 14V9a1.8 1.8 0 0 1 3.6 0v3q2-1 3 .3 2-.5 3 1 3-.1 2.4 3L18 22H9l-5-6q-.6-2.8 2-2zM3 9a7 7 0 1 1 14 0',
+  swipe:'M5 8h16l-5-5m5 5-5 5M3 16v-3m4 3v-6m4 7v-4M2 19l3 3h7l2-5',
+  drag:'M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m4 4 3 3 3-3m4-10 3 3-3 3',
+  retry:'M3 10a9 9 0 1 1 1 7M3 4v6h6',
+  fast:'M3 6l7 6-7 6m10-12 7 6-7 6',
   sip:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12zM9 14q0 3 3 3',
   pause:'M8 5v14 M16 5v14',
   play:'M7 4l12 8-12 8z',
@@ -27,17 +31,45 @@ const paths={
   energy:'M14 2L4 14h7l-1 8 10-13h-7z',
   shield:'M12 2l8 3v8q-1 5-8 9-7-4-8-9V5zM9 12l2 2 4-5',
   foot:'M4 3h8v6l3 3 5 1q2 .5 2 4H3l1-8zM3 20h18M5 7h6M10 10l3-1M12 13l3-2',
-  sneak:'M17 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0M4 13l3-4 5-1 2 5 5-1M12 9l-3 6 6 1 3 5M9 15l-1 5H3',
-  run:'M18 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0M4 11l4-4 5 1 3 4 5-1M13 8l-3 6 6 2 2 6M10 14l-2 4-6-2',
-  walk:'M15 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 13l2-4 5-1 4 4 3 1M12 8l-1 7 5 3 1 4M11 15l-5 7',
+  // Статика читается и без цвета. Присел, идёт прямо, оттолкнулся и летит.
+  sneak:'M4 13l4-4 5 1 3 4 5-1M13 10l-5 5 7 1 2 5M8 15l-1 5H2',
+  walk:'M5 13l3-4 4-1 3 4 4 1M12 8l-1 6 5 3 1 4M11 14l-2 4-4 3',
+  run:'M6 9l4-3 5 2 1 5 5-2M15 8l-5 6 5 2-1 5M10 14l-4 4-4-2',
+  meal:'M3 3v6q0 3 4 3t4-3V3M7 3v18M20 21V3c-3 0-5 5-5 12h5',
+  tired:'M12 2v7l-4 4m4-4 4 4M9 6C5 4 2 14 2 18q0 5 7 1v-5m6-8c4-2 7 8 7 12q0 5-7 1v-5',
+  wound:'M10 2C8 6 3 11 3 15a7 7 0 0 0 12 5M10 2l4 6m4 3v8m-4-4h8',
+  wear:'M4 5h7l-3 6 5 2-4 8H4zM16 5h4v16h-7l4-9-5-2z',
   noise:'M4 10h3l5-4v12l-5-4H4zM16 8q4 4 0 8M19 5q6 7 0 14',
   ear:'M4 11Q3 3 11 3a7 7 0 0 1 6 11l-2 3q-2 7-7 3M8 11a3 3 0 1 1 5 2l-1 2M21 6l1-1M21 10h1',
   eye:'M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  eyeOff:'M2 12Q12-2 22 12 12 26 2 12zM3 3l18 18',
+  eyeOff:'M2 9Q12 21 22 9M6 13l-2 3m8-1v4m6-6 2 3',
+  spotted:'M2 14Q12 2 22 14 12 26 2 14zM12 2v2M5 4l1 2m13-2-1 2',
+  trail:'M5 15C2 12 1 7 5 6c3-1 5 5 4 8zM6 19l4-1M15 10C14 6 16 1 19 2c4 1 2 7 0 9zM15 14l3 1',
+  crowd:'M5 21v-2a7 6 0 0 1 14 0v2zM15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M5 6a2.5 2.5 0 0 0 0 5m0 2q-3 .5-3 4M19 6a2.5 2.5 0 0 1 0 5m0 2q3 .5 3 4',
+  hide:'M3 4v16h18M8 11Q15 4 22 11 15 18 8 11zM8 5l13 13',
+  alert:'M12 5v8M12 18v.5',
+  strike:'M3 11l4-4q0-3 3-3l1 2q3-3 4 1 3-1 3 2 3 .5 2 3l-2 4-4 2-3 3-8-8zM7 7l4 4m0-5 3 3m1-2 2 2M2 18l3 3M18 3l1-1m1 4 2-1',
+  finish:'M10 21v-2H7l-1-3q-3-1-3-6a9 8 0 0 1 18 0q0 5-3 6l-1 3h-3v2M10 19h4M7.5 10l2 1m7-1-2 1M12 15v-.5',
+  stomp:'M3 10h7l2 3 7 2q2 1 2 5H3zM4 22h17M16 2v8m-3-3 3 3 3-3M4 6v4m5-4v4',
   fist:'M4 14V8q0-3 4-2Q8 2 12 4q2-2 4 1 4-1 4 3v6l-3 4v3H7v-4zM8 6v4m4-6v6m4-5v5M4 11h7q3 0 1 3H9m2 0 3 2',
   hand:'M9 13V5a1.65 1.65 0 0 1 3.3 0v5q1.6-2 3 .3 2-1 3 1 3-.1 2.4 3.3L19 21H9l-2-3-4-4q-1-4 2.6-2zM5 7a6 6 0 1 1 12-1',
   push:'M5 14l-2-4q-.6-2.5 2-2l3 4V5q0-3 3-1v6-7q1.6-2 3 0v7-5q1.6-2 3 0v6-3q1-2 3 0v7l-3 6H9z',
-  jar:'M8 4h8l1 2 2 2v11l-2 2H7l-2-2V8l2-2zM7 4V2h10v2M5 10h14m-14 7h14m-9-4v1',
+  jar:'M6 5h12l1 2v12l-2 2H7l-2-2V7zM6 2h12M5 10h14m-14 6h14',
+  throw:'M2 14l8-3 3 8-8 3zM2 6Q13-4 21 11m-5-1 5 1 1-5M4 17l6-2',
+  alarm:'M3 21h18M5 17v-4a7 7 0 0 1 14 0v4zM9 13q0-3 3-3M12 2v1M3 4l2 2m14 0 2-2',
+  rush:'M2 6l6 6-6 6m7-12 6 6-6 6m9-9q2 3 0 6m2-10q5 7 0 14',
+  shut:'M3 21h18M5 21V3h14v18M14 12h1',
+  board:'M3 18l15-15 3 3L6 21zM3 5h5m8 14h5M6 3v7m12 4v7',
+  talk:'M21 13a4 4 0 0 1-4 4h-6l-5 4v-4q-4 0-4-4V8q0-5 5-5h10q4 0 4 5zM7 10h.2m4.5 0h.2m4.5 0h.2',
+  follow:'M11 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M2 21v-4q0-4 6-4t6 4v4m1-12h7l-3-3m3 3-3 3',
+  signal:'M3 6q9-8 18 0M7 9q5-4 10 0M5 19v-6h14v6zM9 19l-3 3m9-3 3 3',
+  exit:'M12 4H4v16h8M9 12h13m-5-5 5 5-5 5',
+  collect:'M3 13v7h18v-7M12 2v13m-5-5 5 5 5-5',
+  glass:'M3 21l2-9 4 7zM9 3l6 1-3 12zM16 17l5-6v10z',
+  settings:'M3 6h5m4 0h9M3 18h10m4 0h4M8 3h4v6H8zM13 15h4v6h-4z',
+  mute:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6',
+  vibration:'M8 3h8v18H8zM5 7v10M2 9v6M19 7v10m3-8v6',
+  calm:'M3 12h5l2-7 4 14 2-7h5',
   door:'M3 21h18M5 21V3h14v18M9 4l8 2v13l-8 2zM12 12h1',
   window:'M3 19V3h18v16M1 20h22M3 11h18M12 3v8m0 11v-7m-3 3 3-3 3 3',
   search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0m-2 6 6 6M7 10q0-3 3-3',
@@ -68,6 +100,18 @@ const paths={
   aim:'M2 12h5m10 0h5M12 2v5m0 10v5M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
   box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 5l9 4'
 };
-const names={marta:'kit',bare:'fist',ambulance:'kit',throw:'jar',alarm:'noise',searching:'search'};
-return (id,s=22,style='')=>'<svg width="'+s+'" height="'+s+'" class="icon '+style+'" viewBox="0 0 24 24" fill="'+(['hp','energy','play'].includes(id)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(id==='pause'?4.2:id==='hp'?1:1.9)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[names[id]||id]||paths.star)+'"/></svg>';
+const names={marta:'kit',teacher:'person',bare:'fist',ambulance:'kit',searching:'search',food:'meal',lost:'eyeOff'};
+const solid={sneak:'<circle cx="17.5" cy="6.5" r="2.65"/>',walk:'<circle cx="13" cy="3.7" r="2.6"/>',
+  run:'<circle cx="18.2" cy="4" r="2.65"/><path d="M1 11h6l-2 2H1z"/>',
+  spotted:'<circle cx="12" cy="14" r="3"/>'};
+const bold={pause:4.2,hp:1,sneak:2.55,walk:2.55,run:2.55,alert:3};
+function icon(id,s=22,style=''){
+  const k=names[id]||id;
+  return '<svg width="'+s+'" height="'+s+'" class="icon '+style+'" data-glyph="'+k+'" viewBox="0 0 24 24" fill="'+
+    (['hp','energy','play'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(bold[k]||1.9)+
+    '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[k]||paths.star)+'"/>'+
+    (solid[k]?'<g fill="currentColor" stroke="none">'+solid[k]+'</g>':'')+'</svg>';
+}
+icon.ids=Object.freeze(Object.keys(paths));
+return icon;
 })();

@@ -165,6 +165,11 @@ function ev(e,r){
     case 'taken':case 'transfer':case 'use':hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
     case 'home':case 'heal':case 'sleep':case 'follow':case 'build':chord(247,[0,3,7,14],.087,1.34);break;
     case 'loot':case 'craft':chord(338,[0,7],.07,.79);break;
+    case 'gait':{
+      const pitch={sneak:294,walk:392,run:523}[e.mode];
+      if(pitch)tone(pitch,pitch*1.25,.092,.057,0,'triangle',.003);
+      break;
+    }
     case 'ui':tone(520,312,.063,.078,0,'triangle',.004);break;
   }
 }
