@@ -82,7 +82,7 @@ function atlas(r){
     .map(([x,y])=>X(x)+','+Y(y)).join(' ')+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="'+(d||'none')+'"/>';
   const rect=(x,y,w,d,c,b='none',s=.27)=>'<rect x="'+X(x)+'" y="'+Y(y+d)+'" width="'+w+'" height="'+d+'" fill="'+c+'" stroke="'+b+'" stroke-width="'+s+'"/>';
   const spot=(a,r,c,b='#122224')=>'<circle cx="'+X(a.x)+'" cy="'+Y(a.y)+'" r="'+r+'" fill="'+c+'" stroke="'+b+'" stroke-width=".37"/>';
-  const title=(x,y,t,c='#e1ddc2')=>'<text x="'+X(x)+'" y="'+Y(y)+'" text-anchor="middle" fill="'+c+'" stroke="#182d2d" stroke-width=".85" paint-order="stroke" font-size="3.15" font-weight="950">'+t+'</text>';
+  const title=(x,y,t,c='#f6ebc9',site='')=>'<text x="'+X(x)+'" y="'+Y(y)+'" data-site="'+site+'" text-anchor="middle" fill="'+c+'" stroke="#122324" stroke-width=".96" paint-order="stroke" font-size="3.35" font-weight="850">'+t+'</text>';
   const line=arr=>'<polyline points="'+arr.map(a=>X(a.x)+','+Y(a.y)).join(' ')+'" fill="none" stroke="#ffcd75" stroke-width=".62" stroke-linecap="round" stroke-dasharray=".68 1.4"/>';
   let drawing='<svg viewBox="0 0 84 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
   drawing+=rect(0,0,84,96,'#2c4841');
@@ -97,12 +97,13 @@ function atlas(r){
   }
   for(const x of [40.7,43.3])drawing+=rect(x,82,.35,14,'#738474');
   const short={flat:'Кв. 7',power:'Ток',cafe:'Кафе',garage:'Сервис',laundry:'Стирка',shop:'Магазин'};
+  let names='';
   for(const p of M.rooms){
     const dark=r.visited[p.id];
     drawing+=rotate(p.theta,p.cx,p.cy,
       rect(p.x,p.y,p.w,p.h,dark?'#254238':'#46584d',dark?'#64b6a0':'#aea98a',.43)+
       rect(p.cx-1.6,p.y-.5,3.2,1.1,'#eab368')+rect(p.wx-.65,p.cy-1.53,1.3,3.06,'#91d7ce'));
-    drawing+=title(p.cx,p.cy-1,short[p.id]||p.name,dark?'#a2e8c7':'#f6ebc9');
+    names+=title(p.cx-.7*p.side,p.cy-1.24,short[p.id]||p.name,dark?'#a2e8c7':'#f6ebc9',p.id);
   }
   for(const p of M.props.filter(o=>!o.owner)){
     drawing+=rotate(p.angle,p.x0,p.y0,rect(p.x,p.y,p.w,p.h,p.kind==='ambulance'?'#ff8b67':p.kind==='tram'?'#edb75f':p.kind==='fence'?'#a29276':'#6e7466'));
@@ -112,8 +113,17 @@ function atlas(r){
     if(a.dropped&&C.contents(a))drawing+=spot(a,1.44,'#ef7a60');
     else if(a.open&&C.contents(a))drawing+=spot(a,.83,a.weapons?.length?'#ffae5d':'#f1e5bf');
   }
-  drawing+=title(42,1.46,'Убежище')+title(53,91,r.tram?.ready?'Вагон':'Перрон')+title(6,89,'↑ С');
+  drawing+=names+title(42,1.46,'Убежище')+title(53,91,r.tram?.ready?'Вагон':'Перрон')+title(6,89,'↑ С');
   drawing+=line([h,...guide.line]);
+  // Отметка должна совпадать с выбором входа даже на повёрнутых фасадах.
+  if(guide.via){
+    const p=C.roomBy[guide.via],win=guide.window;
+    const mark=win?rect(p.wx-.77,p.cy-1.9,1.54,3.8,'#91d7ce','#13242b',.5):
+      rect(p.cx-1.9,p.y-.77,3.8,1.54,'#ffc156','#13242b',.5);
+    const edge=win?rect(p.wx-1.17,p.cy-2.3,2.34,4.6,'none','#fff6da',.52):
+      rect(p.cx-2.3,p.y-1.17,4.6,2.34,'none','#fff6da',.52);
+    drawing+='<g data-entry="'+(win?'window':'door')+'">'+rotate(p.theta,p.cx,p.cy,mark+edge)+'</g>';
+  }
   const pin=(a,c)=>'<g transform="translate('+X(a.x)+' '+Y(a.y)+')"><path d="M0 0C-1.8-2.2-3.1-3.6-3.1-5.3A3.1 3.1 0 1 1 3.1-5.3Q3.1-3.6 0 0Z" fill="'+c+'" stroke="#102528" stroke-width=".6"/><circle cy="-5.4" r="1" fill="#192a22"/></g>';
   for(const z of r.zombies)if(z.down<0&&dist(z,h)<10&&C.see(r,h,z))drawing+='<path d="M'+X(z.x)+' '+Y(z.y+1.53)+'l1.42 2.75h-2.84Z" fill="#ff896c" stroke="#291516" stroke-width=".34"/>';
   drawing+=pin(g.target,'#ffc156');if(r.pin)drawing+=pin(r.pin,'#e0f6ef');
@@ -467,7 +477,7 @@ function details(r,G,k){
         '<div class="quiet">'+I('follow',24)+rescued.join(' · ')+' '+value('diary',r.notes.length+'/'+Object.keys(C.notes).length,'Записки')+'</div>'+record(r)+
         '<div class="tiles">'+row('diary','Журнал','diary')+row('new','Заново','retry')+'</div>',action('stay','В район','home'),'');
     }
-    case 'dev':return body(k,'Версия 0.8.5','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
+    case 'dev':return body(k,'Версия 0.8.6','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
       '<div class="tools">'+[.5,1,2,4].map(v=>row('speed','×'+v,'',v)).join('')+'</div>'+
       feature('god',G.invincible,'Бессмертие','shield')+
       row('bot',G.bot?'Остановить':'Автопилот','play','careful')+

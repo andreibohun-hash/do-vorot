@@ -535,7 +535,7 @@
     {
       "file": "index.html",
       "bytes": 2724,
-      "sha256": "efdbfe73f61baf99c5923ac11b808fee02e047a83d37145d54d89867f469d9ce"
+      "sha256": "5f35eee35c50d1de3b2ce1cf5ddda9b9e40eb5362e9ca4f3faec6e8c6d67d7c9"
     },
     {
       "file": "src/app.js",
@@ -724,13 +724,13 @@
     },
     {
       "file": "src/shift/sheets.js",
-      "bytes": 39398,
-      "sha256": "79ae2f24a36c1ed5b4ea3eaa7bbdd537362eff4a155849bf906c62a3219393b9"
+      "bytes": 40044,
+      "sha256": "ab0216121beaf50d94d845ce5b95430bcedb80ae13e79788c74977ee1b080060"
     },
     {
       "file": "src/shift/shift.css",
-      "bytes": 44986,
-      "sha256": "2c28ca03f7ac555ed945090fbb517daf31bea43912b96426b628bb024a63dd77"
+      "bytes": 45687,
+      "sha256": "d11c3b62015c0a681bb7beed6189d14d0de68a3d88480bef2110e5d40812a48f"
     },
     {
       "file": "src/shift/stage.js",
