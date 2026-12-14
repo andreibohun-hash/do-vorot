@@ -3,6 +3,9 @@
 const Stage=(()=>{
 'use strict';
 const {clamp,wrap,CFG}=Shift;
+// Настройка ОС может поменяться во время смены. Хранимый выбор игрока остаётся прежним.
+const systemMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+const reduced=settings=>!!(settings?.calm||systemMotion?.matches);
 const smooth=k=>(k=clamp(k),k*k*(3-2*k));
 const arc=k=>Math.sin(Math.PI*clamp(k)),lerp=(a,b,k)=>a+(b-a)*k;
 function mix(a,b,k){
@@ -304,7 +307,7 @@ function at(r){
   // К концу кадра центр пары смещается от стоп к упавшим плечам.
   const drift=(s.big?.409:.241)*k,course=z?.rest?.dir??a;
   const focus={x:lerp(h.x,foe.x,.48)+drift*Math.cos(course),y:lerp(h.y,foe.y,.48)+drift*Math.sin(course),z:(s.big?1.19:1.12)-.288*k};
-  const calm=r.settings.calm;
+  const calm=reduced(r.settings);
   return {h,foe,kind,t,stage,focus,motion:t>0&&t<.75?step:0,
     azimuth:calm?-Math.PI/2:az,elevation:calm?.67:elevation,take,
     span:calm?4.6:(s.big?3.92:sweep?3.49:toss?3.52:3.26)-.18*contact+(s.big?1.2:.81)*k+.093*Math.sin(r.real*1.45),
@@ -333,5 +336,5 @@ function depart(r,t){
     [3.15,{cr:.18,ro:.43,rl:.54,ll:.71,hx:-.21}]],t);
   return {x:lerp(h.x,42,u),y:lerp(h.y,train.y-3.41,u),a,air:.55*u+.39*grab,p};
 }
-return {at,pose,mix,smooth,arc,rail,remains,fall,prone,press,swing,weaponKeys,depart,endTime};
+return {at,pose,mix,smooth,arc,reduced,rail,remains,fall,prone,press,swing,weaponKeys,depart,endTime};
 })();

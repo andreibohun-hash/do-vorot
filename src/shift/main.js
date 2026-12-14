@@ -86,12 +86,12 @@ function act(c){
   if(ok){dirty();if(!G.bot)save();}
   else if(r.event===before&&!['tap','swipe','hold','release'].includes(c.type)){
     if(r.hero.swing&&c.type==='strike')return ok;
-    const reason={gait:C.outOfBreath(r)?'Передохни до '+CFG.effort.again+' сил':'Закончи действие',switchArm:'Сначала заверши действие',strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Нужна передышка':'Подпусти ближе',
-      mend:'Нужна деталь',door:'Освободи дверной проём',vault:'Нужны силы, чтобы перелезть',push:'Подпусти ближе и переведи дух',
-      pack:'Рюкзак полон',use:'Сейчас это не нужно',build:'Собери нужные материалы',take:'Нет места. Освободи рюкзак',
-      make:'Нужно 2 лоскута ткани'};
+    const reason={gait:C.outOfBreath(r)?'До '+CFG.effort.again+' сил':'Заверши действие',switchArm:'Заверши действие',
+      strike:C.weapon(r).ranged&&!r.ammo?'Нет зарядов':r.hero.energy<C.strikeCost(r,C.weapon(r))?'Передохни':'Подпусти ближе',
+      mend:'Нужна деталь',door:'Проём занят',vault:'Передохни',push:r.hero.energy<C.pushCost(r)||r.t-r.hero.push<CFG.pushCD?'Передохни':'Подпусти ближе',
+      pack:'Рюкзак полон',use:'Не нужно',build:'Нужны материалы',take:'Нет места',make:'Нужно 2 лоскута'};
     if(c.type==='throw')reason.throw=Interface.throwHint[C.aimReason(r,c)];
-    ui.show(reason[c.type]||'Подойди ближе','bad',1.71);
+    ui.show(reason[c.type]||'Подойди ближе','bad',1.45,'alert');
   }
   return ok;
 }
@@ -123,7 +123,7 @@ function choose(id,key,el,x,y){
     case 'hand':{
       if(r.arms[1]&&!r.hero.swing&&!r.task){G.arm=false;act({type:'switchArm'});}
       else if(!r.arms[1])enter('arms');
-      else ui.show('Дождись конца движения');
+      else ui.show('Заверши движение');
       break;
     }
     case 'fightAgain':{
@@ -151,15 +151,15 @@ function choose(id,key,el,x,y){
       break;
     }
     case 'arm':
-      if(r.task){ui.show('Закончи действие или отойди');break;}
-      if(!r.bag.jar){ui.show('Нужна пустая банка');break;}
+      if(r.task){ui.show('Заверши действие');break;}
+      if(!r.bag.jar){ui.show('Нужна банка','bad',1.35,'jar');break;}
       stop();G.arm=!G.arm;break;
     case 'toggle':toggle(k);break;
     case 'approach':act({type:id,mode:k});break;
-    case 'mark':if(act({type:id,id:k})){resume();ui.show('Метка на карте · '+r.pin.name);}break;
+    case 'mark':if(act({type:id,id:k})){resume();ui.show(r.pin.name,'brief',1.5,'pin');}break;
     case 'inspect':G.inspect=k;dirty();break;
     case 'supplies':G.building=k;enter('supplies');break;
-    case 'supplyPin':if(act({type:'mark',id:k})){resume();ui.show('Метка на карте · '+r.pin.name);}break;
+    case 'supplyPin':if(act({type:'mark',id:k})){resume();ui.show(r.pin.name,'brief',1.5,'pin');}break;
     case 'chooseHard':G.newHard=!G.newHard;dirty();break;
     case 'start':{
       const seed=(r.seed+6457+Math.floor(performance.now()))>>>0;
@@ -392,7 +392,7 @@ function frameLoop(now){
     const active=!G.panel&&(r.phase==='fight'||r.phase==='play'||G.bot&&['loot','home'].includes(r.phase));
     if(G.panel==='medic'){
       // Знакомство можно рассмотреть сколько угодно. Двигается только портрет.
-      if(!r.settings.calm&&now-latest>=30)draw(Math.min(.1,(now-latest)/1000));
+      if(!Stage.reduced(r.settings)&&now-latest>=30)draw(Math.min(.1,(now-latest)/1000));
     }else if(G.outro>0&&G.outro<Stage.endTime&&!G.panel){
       G.outro+=Math.min(.2,elapsed);draw(elapsed);
     }else if(active&&G.speed>0){

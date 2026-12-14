@@ -3,6 +3,7 @@ const Sound=(()=>{
 'use strict';
 let ac,bus,buffer,rumble,wind,beat=0,sceneAt=0,nextGasp=0,nextEar=0,enable=true,settings={},sources=0;
 const seed={rng:126},rnd=()=>Shift.rand(seed);
+let street=null,lastSpot=-10,lastWarning=-10,lastFind=-10,lastBag=-10;
 function wake(){
   try{
     if(!ac){
@@ -60,9 +61,13 @@ function kick(scale=1,delay=0){
   tone(238,82,.095,.34*scale,delay+.003,'triangle',.003);
 }
 function vibe(ms){
-  if(settings.vibrate&&!settings.calm&&enable&&document.visibilityState==='visible'&&navigator.vibrate)try{navigator.vibrate(ms);}catch{}
+  if(settings.vibrate&&!Stage.reduced(settings)&&enable&&document.visibilityState==='visible'&&navigator.vibrate)try{navigator.vibrate(ms);}catch{}
 }
 function ev(e,r){
+  if(street!==r){
+    street=r;lastSpot=lastWarning=lastFind=lastBag=-10;
+    nextGasp=nextEar=0;
+  }
   if(e.type==='impact')vibe(e.quiet?19:[18,21,24]);
   if(e.type==='cue')vibe(12);
   if(e.type==='uproar')vibe([28,40,47]);
@@ -132,8 +137,12 @@ function ev(e,r){
       }
       break;
     }
-    case 'evade':hiss(650,166,.61,.112,.02,.78,.131);tone(332,267,.47,.057,.12);break;
-    case 'find':chord(414,[0,7,12],.059,.55);break;
+    case 'evade':
+      lastSpot=-10;
+      hiss(650,166,.61,.112,.02,.78,.131);tone(332,267,.47,.057,.12);
+      if(e.n)chord(392,[7,0],.067,.55);
+      break;
+    case 'find':lastFind=r.real;chord(414,[0,7,12],.081,.55);break;
     case 'fight':hiss(120,1511,.49,.43,0,.45,.279);tone(108,43,.77,.39,.02,'sine',.14);break;
     case 'cue':tone(710,703,.32,.115,0,'sine',.005,c);tone(1052,1027,.34,.047,.03);break;
     case 'beat':hiss(160,3010,.345,.7,.01,.58,.224);tone(357,64,.28,.19,.04,'triangle',.097);break;
@@ -148,7 +157,22 @@ function ev(e,r){
     case 'push':hiss(127,1364,.34,.47,0,.68,.14);kick(.56,.18);
       if(e.perfect){tone(483,696,.23,.077,0,'sine',.005);tone(937,933,.25,.056,.065);}
       break;
-    case 'spotted':case 'wind':if(v>.24){hiss(82,314,.65,.38*v,0,1.6,.19,c);tone(131,89,.54,.11*v,0,'sawtooth',.19,c);}break;
+    case 'spotted':{
+      // Общий акцент, даже когда на Фила разом обернулась вся улица.
+      const gap=r.real-lastSpot;lastSpot=r.real;
+      if(gap>2.25&&v>.24){
+        tone(186,373,.24,.14*v,0,'triangle',.012,c);
+        tone(354,289,.32,.11*v,.097,'triangle',.015,-c);
+        hiss(94,362,.55,.31*v,0,1.6,.09,c);
+      }
+      break;
+    }
+    case 'wind':
+      if(v>.24&&r.real-lastWarning>.155){
+        lastWarning=r.real;
+        hiss(82,314,.65,.38*v,0,1.6,.19,c);tone(131,89,.54,.11*v,0,'sawtooth',.19,c);
+      }
+      break;
     case 'cry':tone(176,824,1.22,.075*v,0,'sawtooth',.31,c);hiss(730,2450,1.27,.41*v,0,3.8,.22,c);break;
     case 'listen':if(v>.24)hiss(134,324,.65,.16*v,.1,2.1,.17,c);break;
     case 'throw':hiss(431,2312,.48,.24,0,.57,.21);break;
@@ -162,9 +186,14 @@ function ev(e,r){
     case 'won':
       kick(.48,.72);tone(809,793,1.39,.12,.87,'sine');tone(1212,1198,1.2,.053,.89,'sine');
       hiss(86,222,2.7,.3,1,.65,.3);chord(220,[0,7,12,16,19,24],.15,3.3);break;
-    case 'taken':case 'transfer':case 'use':hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
-    case 'home':case 'heal':case 'sleep':case 'follow':case 'build':chord(247,[0,3,7,14],.087,1.34);break;
-    case 'loot':case 'craft':chord(338,[0,7],.07,.79);break;
+    case 'taken':
+      if(ac.currentTime-lastBag<.05)break;
+      lastBag=ac.currentTime;hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
+    case 'transfer':case 'use':hiss(1180,492,.14,.12);tone(468,508,.12,.074);break;
+    case 'home':chord(247,r.returned?.rescued?.length?[0,7,12,16,19]:[0,3,7,14],.087,1.34);break;
+    case 'heal':case 'sleep':case 'follow':case 'build':chord(247,[0,3,7,14],.087,1.34);break;
+    case 'loot':if(r.real-lastFind>.25)chord(338,[0,7],.07,.79);break;
+    case 'craft':chord(338,[0,7],.07,.79);break;
     case 'gait':{
       const pitch={sneak:294,walk:392,run:523}[e.mode];
       if(pitch)tone(pitch,pitch*1.25,.092,.057,0,'triangle',.003);

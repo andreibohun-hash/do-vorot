@@ -118,9 +118,15 @@ function atlas(r){
   for(const z of r.zombies)if(z.down<0&&dist(z,h)<10&&C.see(r,h,z))drawing+='<path d="M'+X(z.x)+' '+Y(z.y+1.53)+'l1.42 2.75h-2.84Z" fill="#ff896c" stroke="#291516" stroke-width=".34"/>';
   drawing+=pin(g.target,'#ffc156');if(r.pin)drawing+=pin(r.pin,'#e0f6ef');
   drawing+=spot(h,2.1,'#83ebd2')+'<path transform="translate('+X(h.x)+' '+Y(h.y)+') rotate('+(-h.a*180/Math.PI)+')" d="M3.3 0L-1.2-1.25 -1.2 1.25Z" fill="#113639"/></svg>';
-  return '<div class="mapintro">'+I(guide.icon,24)+'<strong>'+esc(guide.title)+'</strong><span>'+esc(C.roomBy[guide.via]?.name||guide.hint)+'</span></div>'+
-    (entrances(r,guide)||'<div class="quiet">'+I('pin',18)+' '+Math.round(guide.distance)+' м</div>')+
-    (g.i===5&&!r.tram?objective(r):'')+
+  const choice=g.i===5&&!r.tram;
+  const distance=Math.round(guide.distance)+' м';
+  const entries=entrances(r,guide);
+  const named=entries?esc(C.roomBy[guide.via]?.name||guide.hint):distance;
+  const call=choice?'<div class="tools callChoice">'+
+    tab('siding','mark','К кассе<small>Гудок вдали</small>','radio')+
+    tab('tram','mark','К путям<small>Стая рядом</small>','signal')+'</div>':'';
+  return '<div class="mapintro">'+I(guide.icon,24)+'<strong>'+esc(guide.title)+'</strong><span>'+named+'</span></div>'+
+    entries+call+
     '<button data-do="pin" id="atlas" aria-label="Поставить метку на карте">'+drawing+'</button>'+
     '<div class="legend"><span>Ты</span><span>Цель</span><span>Окно</span><span>Угроза</span></div>'+
     (r.phase==='play'&&guide.dest.id!=='home'?row('mark','К воротам','home','home'):'')+
@@ -286,7 +292,7 @@ function supplies(r,G){
   }).join('');
   return body('supplies','Не хватает',upgrade.name,costs(upgrade.cost,r)+places);
 }
-const feature=(key,on,label,i,more='',description='')=>'<button data-do="'+(key==='new'?'chooseHard':'toggle')+
+const feature=(key,on,label,i,more='',description='')=>'<button data-do="'+(key==='new'?'chooseHard':key==='god'?'god':'toggle')+
   '" class="setting" data-id="'+key+'" role="switch" aria-label="'+esc(label+(description?' · '+description:''))+'" aria-checked="'+!!on+'">'+
   I(i,23)+'<span>'+label+(more?'<small>'+more+'</small>':'')+'</span><i class="switch"></i></button>';
 function record(r,rows){
@@ -346,7 +352,7 @@ function training(r,G){
   const next=G.lesson.i===a.count-1?'Ещё круг':'Дальше';
   const result=!a.done?'':a.miss?tip(I('noise',24,'red'),r.stats.kills?'Второй вырвался':'Срыв · шум'):
     tip(I('check',24,'mint'),a.i===a.count-1?'Все серии!':a.i===0?'Оба повержены':'Получилось!');
-  return body('training',summary,a.title,pattern+result,sign('rejoin','К моей смене','home')+
+  return body('training',summary,a.title,(a.done&&!a.miss?'':pattern)+result,sign('rejoin','К моей смене','home')+
     (!a.done?action('begin','Начать','play'):a.miss?action('lessonRetry','Повторить','retry'):action('lessonNext',next,'next')),'');
 }
 function exercises(){
@@ -461,14 +467,14 @@ function details(r,G,k){
         '<div class="quiet">'+I('follow',24)+rescued.join(' · ')+' '+value('diary',r.notes.length+'/'+Object.keys(C.notes).length,'Записки')+'</div>'+record(r)+
         '<div class="tiles">'+row('diary','Журнал','diary')+row('new','Заново','retry')+'</div>',action('stay','В район','home'),'');
     }
-    case 'dev':return body(k,'Версия 0.8.4','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
-      '<div class="tiles">'+[.5,1,2,4].map(v=>row('speed','×'+v,'time',v)).join('')+'</div>'+
-      row('god',G.invincible?'Бессмертие вкл.':'Бессмертие выкл.','shield')+
+    case 'dev':return body(k,'Версия 0.8.5','Проверка',para('×'+G.speed+' · '+Math.round(r.real)+' с · '+r.seed)+
+      '<div class="tools">'+[.5,1,2,4].map(v=>row('speed','×'+v,'',v)).join('')+'</div>'+
+      feature('god',G.invincible,'Бессмертие','shield')+
       row('bot',G.bot?'Остановить':'Автопилот','play','careful')+
-      (!G.bot?'<div class="tools">'+tab('ghost','bot','Обход','sneak')+tab('family','bot','Оба','person')+'</div>':'')+
-      (G.preview?row('rejoin','К своей смене','home'):'')+
-      button('unlock','Открыть всё','key','minor dashed')+para('Твоя смена сохранится.')+
-      '<div class="tiles">'+[['pair','Двое'],['heavy','Громила'],['room','Магазин'],['rain','Дождь'],['station','Перрон'],['home','Убежище']].map(([id,t])=>row('peek',t,'play',id)).join('')+'</div>');
+      (!G.bot?'<div class="tools">'+tab('ghost','bot','Обход','sneak')+tab('family','bot','Спасти обоих','person')+'</div>':'')+
+      '<nav class="previews">'+[['pair','Двое','finish'],['heavy','Громила','crowd'],['room','Магазин','battery'],
+        ['rain','Дождь','rain'],['station','Перрон','tram'],['home','Убежище','home']].map(([id,t,i])=>sign('peek',t,i,id)).join('')+'</nav>'+
+      para('Твоя смена сохранится.'),(G.preview?sign('rejoin','К своей смене','back'):'')+button('unlock','Открыть всё','key','minor dashed'));
   }
   throw Error('Нет экрана '+k);
 }

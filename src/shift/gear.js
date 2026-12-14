@@ -95,7 +95,7 @@ function attach(a,r,action=null,stowed=false){
   group.updateMatrixWorld(true);
   obj.tip.set(0,lengths[id],0).applyMatrix4(group.matrixWorld);
   const show=action&&s&&id!=='flare'&&action.wind>.58&&action.follow<.72;
-  if(!show||r.settings.calm){obj.n=0;obj.stamp=null;return;}
+  if(!show||Stage.reduced(r.settings)){obj.n=0;obj.stamp=null;return;}
   if(obj.stamp!==s){obj.n=0;obj.stamp=s;}
   if(obj.t!==t){
     obj.t=t;obj.n=Math.min(obj.n+1,obj.pts.length/6);obj.pts.copyWithin(6,0);

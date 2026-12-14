@@ -19,6 +19,13 @@ function groundMesh(parent,geom,mat,order=2){
   const o=new T.Mesh(geom,mat);
   o.rotation.x=-TAU/4;o.renderOrder=order;parent.add(o);return o;
 }
+// Разрывы видны и без цвета. Один буфер на форму, один меш независимо от числа делений.
+function segmented(segments,fill){
+  const shape=new T.RingGeometry(.895,1.034,72,1,Math.PI/2);
+  const all=shape.index.array,indices=[],step=72/segments;
+  for(let i=0;i<72;i++)if(i%step<step*fill)indices.push(...all.subarray(i*6,(i+1)*6));
+  shape.setIndex(indices);return shape;
+}
 function fading(scene){
   // Один полупрозрачный сектор. Предел каждого луча вычисляется тем же запросом, что и у ходока.
   const steps=26,N=steps+1;
@@ -73,8 +80,8 @@ function weather(scene){
   grit.frustumCulled=false;scene.add(grit);
   const animate=function(r,s,outro=0){
     const x=Math.floor(r.hero.x/10)*10,y=Math.floor(r.hero.y/10)*10;
-    const wet=rain.visible=r.weather==='rain'&&!r.settings.calm;
-    grit.visible=!wet&&!r.settings.calm;
+    const wet=rain.visible=r.weather==='rain'&&!Stage.reduced(r.settings);
+    grit.visible=!wet&&!Stage.reduced(r.settings);
     const t=s?r.t+.1*(r.real-r.fight.started):r.t+outro;
     if(wet){
       rain.position.x=x;rain.position.z=-y;
@@ -159,7 +166,7 @@ function combatSigns(scene,shadow){
         }
         flare.visible=radius.visible=true;pos(flare,e.tx,e.ty,1.3*(1-smooth(t/.4))+.09);pos(radius,e.tx,e.ty,.083);
         radius.scale.setScalar(CFG.melee.radial*(.1+.9*smooth(t/.23)));radius.material.opacity=.78*(1-k);
-        flare.scale.setScalar(6-3*k);flare.material.opacity=(r.settings.calm?.32:.93)*(1-k);
+        flare.scale.setScalar(6-3*k);flare.material.opacity=(Stage.reduced(r.settings)?.32:.93)*(1-k);
         break;
       }
     }
@@ -172,7 +179,9 @@ function traces(scene,shadow){
   const border=groundMesh(scene,new T.RingGeometry(.629,.838,52,1,.41,TAU-.82),flat(0x031826,.86),1);
   const arrow=new T.Mesh(new T.ConeGeometry(.198,.46,4),flat(0x71ffe4,1));scene.add(arrow);
   const arcs=[],rings=[],bags=new Map();
-  const cover=groundMesh(scene,new T.RingGeometry(.863,.94,60,1,Math.PI/2,-TAU),flat(teal,.95));
+  const cover=groundMesh(scene,new T.RingGeometry(.88,1.043,60,1,Math.PI/2,-TAU),flat(teal,.95),4);
+  const segments={seen:segmented(12,.53),trail:segmented(4,.59),weak:segmented(2,.76)};
+  const rim=groundMesh(scene,segments.weak,flat(amber),3);
   const wave=groundMesh(scene,new T.RingGeometry(.935,1,54),flat(0xff754f,.92));
   let lootList=null;
   const jar=new T.Group();scene.add(jar);
@@ -225,21 +234,34 @@ function traces(scene,shadow){
     let count=0,n=0;
     pointer.visible=border.visible=arrow.visible=!s&&r.phase==='play'&&G.panel!=='medic';
     combat(r,cast,pointer.visible&&!G.arm&&!r.task);
-    const street=r.street,alarm=street.alarm;
+    const street=r.street,alarm=street.alarm,still=Stage.reduced(r.settings);
     const age=alarm?(r.t-alarm.at)/1.17:2;
     cover.visible=pointer.visible&&street.cover;
-    if(cover.visible){
-      pos(cover,h.x,h.y,.089);
-      cover.geometry.setDrawRange(0,6*Math.floor(60*clamp((r.t-street.start)/CFG.attention.hide)));
-      cover.material.opacity=street.hiding?.48:.98;
+    const urgent=h.bleed||h.hp<29,weak=urgent||C.outOfBreath(r)||Math.min(h.food,h.water)<25;
+    const status=street.eyes?'seen':street.tail?'trail':weak?'weak':'';
+    rim.visible=pointer.visible&&!!status&&!cover.visible&&!G.arm;
+    if(rim.visible){
+      rim.geometry=segments[status];
+      rim.material.color.setHex(urgent||status==='seen'?0xff694c:0xffbe53);
+      rim.material.opacity=still?.91:.84+.14*Math.sin(r.real*(urgent?7.5:4.7));
+      pos(rim,h.x,h.y,.088);
     }
-    wave.visible=pointer.visible&&age<1;
+    if(cover.visible){
+      pos(cover,h.x,h.y,.095);
+      cover.geometry.setDrawRange(0,6*Math.floor(60*clamp((r.t-street.start)/CFG.attention.hide)));
+      const settle=still?0:Math.sin(Math.PI*clamp((r.t-street.start-CFG.attention.hide)/.42));
+      cover.scale.setScalar(1+.22*settle);
+      cover.material.opacity=street.hiding?.59+settle*.4:1;
+    }
+    wave.visible=!still&&pointer.visible&&age<1;
     if(wave.visible){
       pos(wave,alarm.x,alarm.y,.14);
       wave.scale.setScalar(.81+(alarm.radius||CFG.attention.range)*.51*age);
       wave.material.opacity=.93*(1-age);
     }
     if(pointer.visible){
+      const marker=street.hiding?0x9bffe7:0x71ffe4;
+      pointer.material.color.setHex(marker);arrow.material.color.setHex(marker);
       pos(pointer,h.x,h.y,.076);pointer.rotation.z=h.a;
       pos(border,h.x,h.y,.073);border.rotation.z=h.a;
       pos(arrow,h.x+Math.cos(h.a)*.94,h.y+Math.sin(h.a)*.94,.131);arrow.rotation.set(0,h.a,-TAU/4,'YXZ');
@@ -256,14 +278,14 @@ function traces(scene,shadow){
       }
       for(const e of r.sound){
         const t=r.t-e.at,u=clamp(t/(e.kind==='step'?.64:1.42));
-        if(u>=1||dist(e,h)>e.radius+14)continue;
+        if(u>=1||dist(e,h)>e.radius+14||still&&e.kind==='step')continue;
         if(!rings[n])rings.push(groundMesh(scene,ringGeo,flat(white,.49)));
         const ring=rings[n++];ring.visible=true;
-        pos(ring,e.x,e.y,.086);ring.scale.setScalar(.04+e.radius*(1-(1-u)**2));
-        ring.material.opacity=(e.kind==='step'?.32:.83)*(1-u)**1.62;
+        pos(ring,e.x,e.y,.086);ring.scale.setScalar(.04+e.radius*(still?1:1-(1-u)**2));
+        ring.material.opacity=(still?.47:e.kind==='step'?.32:.83)*(1-u)**1.62;
         ring.material.color.setHex(e.kind==='jar'?teal:e.kind==='struggle'?0xff5038:e.radius>=8?0xff9659:white);
       }
-      if(r.t-h.push<.52){
+      if(!still&&r.t-h.push<.52){
         const t=(r.t-h.push)/.52;
         halo.visible=true;pos(halo,h.x,h.y,.3);halo.scale.setScalar(3.21*Math.sqrt(t));halo.material.opacity=.62*(1-t);
       }
@@ -276,10 +298,10 @@ function traces(scene,shadow){
       if(r.real-e.at>1.17)break;
       if(e.type==='throw'&&r.t-e.t<e.flight){
         const k=clamp((r.t-e.t)/e.flight);
-        jar.visible=true;jar.rotation.z=k*18;
+        jar.visible=true;jar.rotation.z=still?0:k*18;
         const xyz=C.flight(e,k);pos(jar,xyz.x,xyz.y,xyz.z);
       }
-      if(!spark&&r.real-e.at<.5&&(e.type==='impact'||e.type==='connect'&&e.main&&r.real-e.at<.34||e.type==='noise'&&['jar','glass'].includes(e.kind))){
+      if(!still&&!spark&&r.real-e.at<.5&&(e.type==='impact'||e.type==='connect'&&e.main&&r.real-e.at<.34||e.type==='noise'&&['jar','glass'].includes(e.kind))){
         pop(r,e,e.type==='connect'?.34:.5);spark=true;
       }
     }
@@ -378,7 +400,7 @@ function create(host){
       az:a.az+wrap(b.az-a.az)*t,el:lerp(a.el,b.el,t),span:lerp(a.span,b.span,t)};
   }
   function compose(r,s,dt,portrait){
-    const h=r.hero,inside=C.room(h),still=r.settings.calm;
+    const h=r.hero,inside=C.room(h),still=Stage.reduced(r.settings);
     const k=1-Math.exp(-dt*(aiming?29:10.1));
     const sw=h.swing;
     // Ширина видимого квартала сохраняется при первом ударе; стая помещается в кадр целиком.
@@ -533,11 +555,11 @@ function create(host){
     circuit.bulb.material.color.setHex(r.flags.power?0x74ffcc:task?0xffbe55:0xfb5e31);
     railcar.visible=train.state!=='away'&&train.y<100;
     pos(railcar,42,train.y,.08);
-    signal.material.color.setHex(r.tram?.ready?0x76ffc8:r.tram&&Math.sin(r.t*9)>0?0xffefb8:r.flags.power?0xffb444:0xef5039);
+    signal.material.color.setHex(r.tram?.ready?0x76ffc8:r.tram&&(Stage.reduced(r.settings)||Math.sin(r.t*9)>0)?0xffefb8:r.flags.power?0xffb444:0xef5039);
     const portrait=G.panel==='medic';
-    const portraitTime=portrait?(r.settings.calm?.6:(t-G.meetAt)/1000):null;
+    const portraitTime=portrait?(Stage.reduced(r.settings)?.6:(t-G.meetAt)/1000):null;
     const s=Stage.at(r),a=compose(r,s,dt,portrait);
-    town.water(r.hero,r.settings.calm?0:r.real);
+    town.water(r.hero,Stage.reduced(r.settings)?0:r.real);
     light(r,s,a);cutaway(r,s,a);
     if(portrait){
       face.position.set(r.hero.x,2.84,-r.hero.y);face.intensity=6.4;

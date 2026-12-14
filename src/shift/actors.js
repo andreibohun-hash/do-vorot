@@ -163,8 +163,8 @@ function hero(a,h,r,s,dt){
       [.54,{rl:1.9,rf:.21,ll:.16,lo:.77,sy:.41,st:.46,sx:.21}],[.74,{rl:.32,ry:.39,ll:.05,ro:.45,sy:.89,sx:.43}],[1,Crouch]],throwT));
   }else{
     const time=h.hurt!=null?r.t-h.hurt:100;
-    rig?.hero({ph:h.step||0,amp,t,hurt:time,calm:r.settings.calm});
-    const low=h.gait==='sneak'?(h.hidden?1.17:1):0;
+    rig?.hero({ph:h.step||0,amp,t,hurt:time,calm:Stage.reduced(r.settings)});
+    const low=h.gait==='sneak'?(r.street.hiding?1.31:h.hidden?1.17:1):0;
     a.crouch=(a.crouch??low)+(low-(a.crouch??low))*(1-Math.exp(-dt*12));
     if(a.crouch>.015)rig?.pose(mix({},Crouch,a.crouch),true);
     const aim=Shift.targets(r,Shift.weapon(r),Shift.CFG.melee.ready)[0];
@@ -173,10 +173,13 @@ function hero(a,h,r,s,dt){
     a.ready=(a.ready??target)+(target-(a.ready??target))*blend;
     const look=aim?wrap(angle(h,aim)-h.a):0;
     a.gaze=(a.gaze||0)+(clamp(look,-1,1)*a.ready-(a.gaze||0))*blend;
-    const tired=clamp(1-h.energy/32),breath=Math.sin(t*5.7);
-    rig?.pose({hyw:a.gaze*.68,sy:a.gaze*.19,sx:tired*(.27+.041*breath),hx:-tired*.104,
+    const tired=Math.max(clamp(1-h.energy/32),Shift.outOfBreath(r)?.77:0);
+    const breath=Stage.reduced(r.settings)?0:Math.sin(t*5.7);
+    const weak=clamp(1-Math.min(h.food,h.water)/25)*(1-amp);
+    rig?.pose({hyw:a.gaze*.68,sy:a.gaze*.19,sx:tired*(.31+.077*breath)+.21*weak,hx:-tired*.104+.09*weak,
       sz:(h.hp<29?.125:.02)*Math.sin(h.step),st:a.ready*.17*(1-amp),lo:a.ready*.17},true);
-    if(h.hp<29)rig?.pose({sx:.23,hy:.13,ll:.43,lf:1,ly:-.62},true);
+    // При ране свободная рука ближе к боку. Силуэт остаётся читаемым и без вспышки.
+    if(h.hp<29||h.bleed)rig?.pose({sx:h.hp<29?.23:.12,hy:.13,ll:.43,lf:1,ly:-.62},true);
     if(time<.4&&Number.isFinite(h.hitFrom)){
       const pull=arc(time/.4),rel=h.hitFrom-h.a;
       rig?.pose({sx:-Math.cos(rel)*.37*pull,sz:-Math.sin(rel)*.31*pull,hx:.225*pull,sy:.33*pull,cr:.3*pull},true);
@@ -219,7 +222,7 @@ function animateZombie(a,z,r,s,outro=0){
     const step=z.step+z.phase+outro*2.35;
     rig?.zombie({kind:z.kind,t:r.real+(s?-.97*(r.real-r.fight.started):0)+outro,ph:step,
       amp:clamp(z.cv/1.82,.019,1),run:clamp(z.cv/3.32),recoil:stun?clamp((t-z.hit)/.52):0,
-      cast:shout?'scream':'',castK:shout,calm:r.settings.calm});
+      cast:shout?'scream':'',castK:shout,calm:Stage.reduced(r.settings)});
     if(swinging||lunge)rig?.pose({sy:-.54*swinging+.58*lunge,rl:.88*swinging+.53*lunge,ro:.56*swinging,ll:.43*lunge,sx:-.12*swinging+.38*lunge,st:.22*lunge},true);
     if(stun)rig?.pose({cr:.84,sx:.55,hx:.13,rf:.62,lf:.46,ro:.24,sz:.14},true);
     if(z.reaction&&t-z.reaction.at<.5){
