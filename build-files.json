@@ -625,8 +625,8 @@
     },
     {
       "file": "src/drum/main.js",
-      "bytes": 15833,
-      "sha256": "00651622fc20e5e667b8cf0848c6df3e4af510ee31606036c4bc39646c2cc43a"
+      "bytes": 16032,
+      "sha256": "1467ced4e0c7d8ede89b597b1a3d32e720208b1640b207c798c20312dd7c4910"
     },
     {
       "file": "src/drum/night.js",

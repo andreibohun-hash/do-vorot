@@ -116,6 +116,8 @@ addEventListener('keyup',e=>{keys.delete(e.code);keyboard();});
 addEventListener('blur',()=>{keys.clear();keyboard();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();if(r)keep();}else last=performance.now();});
 addEventListener('pagehide',()=>{if(r)keep();});
+// долгое нажатие и правая кнопка не открывают меню браузера поверх игры
+$('#frame').addEventListener('contextmenu',e=>e.preventDefault());
 // ---------- кадр ----------
 const fps={n:0,t:0,worst:0,list:[]};
 let slowN=0,slowHits=0,lowQ=false;
