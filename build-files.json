@@ -1,6 +1,7 @@
 {
   "saveVersion": 6,
   "classicSaveVersion": 4,
+  "drumSaveVersion": 1,
   "files": [
     {
       "file": "assets/icons/alarm.png",
@@ -533,6 +534,11 @@
       "sha256": "a2257e886bacc5a25e13c55691c12144e12370c355b99cd2ac5f95450fb8068e"
     },
     {
+      "file": "drum.html",
+      "bytes": 2364,
+      "sha256": "86bae2e125584da7052073d2d967028f1b19f1bfea3da99e3c827cf95a0bc81d"
+    },
+    {
       "file": "index.html",
       "bytes": 2724,
       "sha256": "f57d9fef62264e07e924d15913b56abb5d3c2f1d512f4a6fa5a76de7b3f1cd4b"
@@ -576,6 +582,71 @@
       "file": "src/core.js",
       "bytes": 118691,
       "sha256": "79835761f4a186c68173877af9decbde316da177fee5097bebca673ec8428f54"
+    },
+    {
+      "file": "src/drum/arena.js",
+      "bytes": 27000,
+      "sha256": "745806366e9206d81e61f0d0c6ec3b2d6097bc8c8d2c0d3aeb43dbec2f1fac38"
+    },
+    {
+      "file": "src/drum/audio.js",
+      "bytes": 11166,
+      "sha256": "2280e751384b6f096d93e8085e68bb59831c3565fceff99499d585d4ac394d28"
+    },
+    {
+      "file": "src/drum/bots.js",
+      "bytes": 16518,
+      "sha256": "2e15a3047b1e7424e0619b14f845a7fe4a4755a5f4f7e9d650fdc6bc7fffa96d"
+    },
+    {
+      "file": "src/drum/cast.js",
+      "bytes": 21324,
+      "sha256": "75e78798e500de09e78bf1afa782e6355c879e56ebf9f9a50a10ae6f7766a35d"
+    },
+    {
+      "file": "src/drum/core.js",
+      "bytes": 31433,
+      "sha256": "cf9a79d130e6d50e0d056517bc51f2a7d6c89beb7a7b5ce46737e29a92c6c1f9"
+    },
+    {
+      "file": "src/drum/drum.css",
+      "bytes": 20414,
+      "sha256": "d319cb497f4fe6f9c4b9194567f69f5c25118c97627086dc44c2e413c4317ac7"
+    },
+    {
+      "file": "src/drum/field.js",
+      "bytes": 9135,
+      "sha256": "a9f798a70708021e646f3b0782013fa43c3b913d04d8d259237ed04473da821a"
+    },
+    {
+      "file": "src/drum/fx.js",
+      "bytes": 23161,
+      "sha256": "8f055811f5a5ac42ee55aad1d2723f10ee26ebd5bd816ca44e3ec849ab8e9703"
+    },
+    {
+      "file": "src/drum/main.js",
+      "bytes": 15833,
+      "sha256": "00651622fc20e5e667b8cf0848c6df3e4af510ee31606036c4bc39646c2cc43a"
+    },
+    {
+      "file": "src/drum/night.js",
+      "bytes": 9475,
+      "sha256": "c81a1865aec0a4840f8f549cf91b3d2fd005f3187cd1e44d00bca6b008711566"
+    },
+    {
+      "file": "src/drum/scene.js",
+      "bytes": 8964,
+      "sha256": "5620a8c4b2b85971b25619a16a3402069afcb25d5428d30b6822ece210885b7d"
+    },
+    {
+      "file": "src/drum/signs.js",
+      "bytes": 7373,
+      "sha256": "4e9b695b1af3a8613c7de90b1d5ba1d6e22c41f858a6d69e16544144d63b0916"
+    },
+    {
+      "file": "src/drum/ui.js",
+      "bytes": 33060,
+      "sha256": "11f3b2525b46f100bb1c57e39c80b399d9cf025dddbb6147643727b62dba2d61"
     },
     {
       "file": "src/fonts/nunito-cyr.woff2",
@@ -749,8 +820,8 @@
     },
     {
       "file": "src/shift/town.js",
-      "bytes": 41768,
-      "sha256": "77d7d6dec654136ee05c6b0d0d4a8adfa0b1d01d0092cea7121a7e5d928e354e"
+      "bytes": 41781,
+      "sha256": "fb1f25c0066e7eb2cb1bb2d57c8a2184cc22f9f300e4676ffc5328d7918e42a5"
     },
     {
       "file": "src/ui.css",

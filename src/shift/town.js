@@ -802,5 +802,5 @@ function art(scene){
   }
   return {root,ground,houses,props,cars,shrubs,lights,arch,rail,water,edges};
 }
-return {canvas,Batch,art,geo,plate};
+return {canvas,Batch,art,geo,plate,vehicle,grow};
 })();
